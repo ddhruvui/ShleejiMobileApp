@@ -52,6 +52,9 @@ export default function EditTaskModal({
   // this task by name and owns its weekday schedule, so name and ECD are
   // locked — only notes stay editable.
   goalManaged,
+  // { kind: "goal" | "project", name? } — which view owns the task, named at
+  // the top of the sheet (with that view's glyph from the panel switcher)
+  origin,
   onConfirm,
   onCancel,
 }) {
@@ -158,6 +161,37 @@ export default function EditTaskModal({
         </SheetActions>
       }
     >
+      {origin ? (
+        <View
+          style={styles.origin}
+          accessible
+          accessibilityLabel={
+            origin.kind === "goal"
+              ? "From a goal"
+              : `From project ${origin.name || ""}`.trim()
+          }
+        >
+          <View style={styles.originIcon}>
+            <Ionicons
+              name={origin.kind === "goal" ? "footsteps-outline" : "rocket-outline"}
+              size={13}
+              color={colors.primaryText}
+            />
+          </View>
+          <Text style={styles.originText}>
+            {origin.kind === "goal" ? (
+              "From a goal"
+            ) : origin.name ? (
+              <>
+                From project <Text style={styles.originName}>{origin.name}</Text>
+              </>
+            ) : (
+              "From a project"
+            )}
+          </Text>
+        </View>
+      ) : null}
+
       {formError && <Text style={styles.errorText}>{formError}</Text>}
 
       <TextField
@@ -225,6 +259,28 @@ export default function EditTaskModal({
 }
 
 const styles = StyleSheet.create({
+  origin: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  originIcon: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.primarySoft,
+  },
+  originText: {
+    ...type.footnote,
+    color: colors.textSecondary,
+  },
+  originName: {
+    fontWeight: "600",
+    color: colors.text,
+  },
   errorText: {
     ...type.footnote,
     color: colors.dangerText,

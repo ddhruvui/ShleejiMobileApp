@@ -1,6 +1,5 @@
 import React, { useState } from "react";
 import { View, Text, Pressable, StyleSheet } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
 import EditTaskModal from "./EditTaskModal";
 import { ActionSheet, Badge, Checkbox, IconButton } from "./ui";
 import { daysLabel } from "../utils/goalSync";
@@ -72,17 +71,9 @@ export function resolveEcd(task, today = todayDateKey()) {
   }
 }
 
-/**
- * Goal habits and project tasks carry their view's icon (the same glyph as in
- * the Todo panel switcher) instead of a "Step towards …" note.
- */
-const ORIGINS = {
-  goal: { icon: "footsteps-outline", label: "Part of a goal" },
-  project: { icon: "rocket-outline", label: "Part of a project" },
-};
-
-/** The note goal/project tasks were created with before the origin icon;
-    older tasks still carry it, so the card hides it for them. */
+/** The note goal/project tasks used to be created with, before the edit
+    sheet's origin line replaced it. Older tasks still carry it, so the card
+    and the edit sheet hide it for them (ordinary tasks keep it). */
 const LEGACY_ORIGIN_NOTE = /^Step towards ".*"$/;
 
 export default function TaskCard({
@@ -98,8 +89,8 @@ export default function TaskCard({
   // the same "🔥 N" badge the Goals view puts on the matching step. Absent for
   // ordinary tasks, and for a habit the nightly archive has no results for yet.
   streak,
-  // "goal" | "project" when another view owns the task — shown as that
-  // view's icon. Absent for ordinary tasks.
+  // { kind: "goal" | "project", name? } when another view owns the task —
+  // named in the edit sheet; the card itself stays plain. Absent otherwise.
   origin,
   onToggleDone,
   onEdit,
@@ -118,9 +109,8 @@ export default function TaskCard({
       ? daysLabel(task.ecd.value)
       : null;
 
-  const originInfo = origin ? ORIGINS[origin] : null;
   const notes =
-    originInfo && task.notes && LEGACY_ORIGIN_NOTE.test(task.notes.trim())
+    origin && task.notes && LEGACY_ORIGIN_NOTE.test(task.notes.trim())
       ? ""
       : task.notes;
 
@@ -179,47 +169,48 @@ export default function TaskCard({
           onPressOut={() => setPressed(false)}
           accessibilityRole="button"
           accessibilityLabel={`${task.name}${task.done ? ", done" : ""}${
-            originInfo ? `, ${originInfo.label.toLowerCase()}` : ""
-          }${due ? `, ${due.label}` : ""}${
+            due ? `, ${due.label}` : ""
+          }${
             due && due.schedule ? `, repeats ${due.schedule}` : ""
           }`}
           accessibilityHint="Opens the task. Long press for more actions."
           style={styles.body}
         >
-          <Text style={[styles.name, task.done && styles.nameDone]} numberOfLines={2}>
-            {task.name}
-          </Text>
-          {originInfo || due || streak ? (
-            <View style={styles.metaRow}>
-              {originInfo ? (
-                <View
-                  testID={`task-origin-${origin}`}
-                  accessible
-                  accessibilityLabel={originInfo.label}
-                  style={styles.origin}
-                >
-                  <Ionicons name={originInfo.icon} size={12} color={colors.textSecondary} />
-                </View>
-              ) : null}
-              {due ? <Badge label={due.label} tone={due.tone} icon={due.icon} /> : null}
-              {/* Habit streak, same badge the Goals view shows on the step this
-                  task belongs to — counted over the days the task is due, so an
-                  untouched off-day never breaks it. */}
-              {streak ? (
-                <Badge
-                  label={String(streak.current)}
-                  icon="flame"
-                  tone="accent"
-                  outline
-                  accessibilityLabel={`Current streak: ${streak.current} scheduled ${
-                    streak.current === 1 ? "day" : "days"
-                  } in a row (best ${streak.longest})${
-                    streakDays ? `, counting only ${streakDays}` : ""
-                  }`}
-                />
-              ) : null}
-            </View>
-          ) : null}
+          {/* One line — due badge, name, streak — and a second line only
+              when there are notes */}
+          <View style={styles.titleRow}>
+            {due ? (
+              <Badge
+                label={due.label}
+                tone={due.tone}
+                icon={due.icon}
+                style={styles.dueBadge}
+              />
+            ) : null}
+            <Text
+              style={[styles.name, task.done && styles.nameDone]}
+              numberOfLines={2}
+            >
+              {task.name}
+            </Text>
+            {/* Habit streak, same badge the Goals view shows on the step this
+                task belongs to — counted over the days the task is due, so an
+                untouched off-day never breaks it. */}
+            {streak ? (
+              <Badge
+                label={String(streak.current)}
+                icon="flame"
+                tone="accent"
+                outline
+                style={styles.dueBadge}
+                accessibilityLabel={`Current streak: ${streak.current} scheduled ${
+                  streak.current === 1 ? "day" : "days"
+                } in a row (best ${streak.longest})${
+                  streakDays ? `, counting only ${streakDays}` : ""
+                }`}
+              />
+            ) : null}
+          </View>
           {notes ? (
             <Text style={styles.notesText} numberOfLines={1}>
               {notes}
@@ -247,11 +238,12 @@ export default function TaskCard({
       <EditTaskModal
         visible={editModalOpen}
         taskName={task.name}
-        notes={task.notes}
         createdAt={task.createdAt}
         updatedAt={task.updatedAt}
         ecd={task.ecd}
         goalManaged={goalManaged}
+        origin={origin}
+        notes={notes}
         onConfirm={(payload) => {
           onEdit(task._id, payload);
           setEditModalOpen(false);
@@ -284,6 +276,7 @@ const styles = StyleSheet.create({
     paddingRight: spacing.xs,
   },
   name: {
+    flexShrink: 1,
     ...type.callout,
     fontWeight: "500",
     lineHeight: 21,
@@ -292,20 +285,14 @@ const styles = StyleSheet.create({
     textDecorationLine: "line-through",
     color: colors.textTertiary,
   },
-  metaRow: {
+  titleRow: {
     flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: 6,
-    marginTop: 6,
+    alignItems: "flex-start",
+    gap: 8,
   },
-  origin: {
-    width: 20,
-    height: 20,
-    borderRadius: 6,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.surfaceMuted,
+  dueBadge: {
+    marginTop: 2,
+    flexShrink: 0,
   },
   notesText: {
     ...type.footnote,

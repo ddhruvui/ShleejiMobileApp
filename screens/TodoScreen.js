@@ -480,16 +480,17 @@ export default function TodoScreen() {
   const oneStepHeaderIds = new Set(
     headers.filter((h) => isOneStepHeaderName(h.name)).map((h) => h._id),
   );
-  // Project headers hold their project's dated tasks; with the goal header
-  // above they decide which view icon a TaskCard carries.
-  const projectHeaderIds = new Set(
-    headers.filter((h) => h.projectId != null).map((h) => h._id),
+  // Project headers hold their project's dated tasks (the header carries the
+  // project's name); with the goal header above they decide which origin the
+  // edit sheet names for a task.
+  const projectHeaderNames = new Map(
+    headers.filter((h) => h.projectId != null).map((h) => [h._id, h.name]),
   );
   const originOf = (headerId) =>
     oneStepHeaderIds.has(headerId)
-      ? "goal"
-      : projectHeaderIds.has(headerId)
-        ? "project"
+      ? { kind: "goal" }
+      : projectHeaderNames.has(headerId)
+        ? { kind: "project", name: projectHeaderNames.get(headerId) }
         : undefined;
 
 

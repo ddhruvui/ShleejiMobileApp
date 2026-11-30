@@ -116,22 +116,38 @@ describe("TaskCard", () => {
     expect(screen.getByText("↻ Mon, Wed, for life")).toBeTruthy();
   });
 
-  it("marks goal and project tasks with their view's icon and hides the old Step towards note", () => {
-    setup({ notes: 'Step towards "Improve Health"' }, { origin: "goal" });
-    expect(screen.getByLabelText("Part of a goal")).toBeTruthy();
+  it("keeps the card plain for goal tasks and names the goal in the edit sheet", () => {
+    setup({ notes: 'Step towards "Improve Health"' }, { origin: { kind: "goal" } });
+    expect(screen.queryByLabelText(/From a/)).toBeNull();
+    // The old placeholder note is hidden on the card…
     expect(screen.queryByText(/Step towards/)).toBeNull();
+    fireEvent.press(screen.getByTestId("task-t1"));
+    expect(screen.getByLabelText("From a goal")).toBeTruthy();
+    // …and doesn't pre-fill the notes field either
+    expect(screen.queryByDisplayValue(/Step towards/)).toBeNull();
   });
 
-  it("shows the project icon for project tasks", () => {
-    setup({ notes: "use the v2 API key" }, { origin: "project" });
-    expect(screen.getByLabelText("Part of a project")).toBeTruthy();
+  it("names the project in the edit sheet for project tasks", () => {
+    setup(
+      { notes: "use the v2 API key" },
+      { origin: { kind: "project", name: "Stock Bot" } },
+    );
     expect(screen.getByText("use the v2 API key")).toBeTruthy();
+    fireEvent.press(screen.getByTestId("task-t1"));
+    expect(screen.getByLabelText("From project Stock Bot")).toBeTruthy();
   });
 
-  it("shows no origin icon, and keeps the notes, for ordinary tasks", () => {
+  it("shows no origin, and keeps the notes, for ordinary tasks", () => {
     setup({ notes: 'Step towards "something"' });
-    expect(screen.queryByLabelText(/Part of a/)).toBeNull();
     expect(screen.getByText('Step towards "something"')).toBeTruthy();
+    fireEvent.press(screen.getByTestId("task-t1"));
+    expect(screen.queryByLabelText(/^From /)).toBeNull();
+  });
+
+  it("renders no notes line when the task has no notes", () => {
+    setup({ notes: "" });
+    expect(screen.getByText("Review Q4 roadmap")).toBeTruthy();
+    expect(screen.queryByText("Infra first")).toBeNull();
   });
 
   it("shows only the repeat badge, not the days, for a recurring task", () => {

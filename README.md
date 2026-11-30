@@ -77,7 +77,11 @@ configured in `api/client.js`).
   as an abandonment signal; deleting a done task doesn't ask. **Postponing** a
   dated task (editing it to a later date) offers an optional reason field — a
   reason-less postpone is treated as procrastination, a valid reason as a
-  legitimate deferral by the AI coach. Tap a task to edit it; its "⋯" menu
+  legitimate deferral by the AI coach. A task row is one line — the due badge
+  left of the name (recurring tasks show only "Repeats", or "Today" when due,
+  never the days), then the streak — with a second line only for notes. Tap a
+  task to edit it; the edit sheet of a task owned by a goal or project says so
+  at the top ("From a goal" / "From project <name>"). Its "⋯" menu
   has Edit, Move up, Move down and Delete. A header's "+" adds a task and its
   "⋯" menu has Rename, Move up, Move down and Delete
 - **Views**: a swipeable chip row under the title — **Tasks**, **Insights**,
@@ -169,7 +173,7 @@ configured in `api/client.js`).
   into the todo as a one-time date task under the project's own header
   (created on demand and kept in the projects' order by the backend), and
   the task's notes are mirrored onto that todo task (no placeholder note: the
-  todo marks it with the Projects icon instead); a progress line and bar (e.g. "1/3 done") track
+  todo task's edit sheet names the project instead); a progress line and bar (e.g. "1/3 done") track
   completion.
   The two views stay in sync both ways: toggling done on
   either side flips the other, editing the todo task's name, date or notes
