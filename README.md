@@ -168,13 +168,14 @@ configured in `api/client.js`).
   the task name), just like a todo task. Giving a task a **date** mirrors it
   into the todo as a one-time date task under the project's own header
   (created on demand and kept in the projects' order by the backend), and
-  the task's notes are mirrored onto that todo task (an empty note falls back to a
-  "Step towards …" default); a progress line and bar (e.g. "1/3 done") track
+  the task's notes are mirrored onto that todo task (no placeholder note: the
+  todo marks it with the Projects icon instead); a progress line and bar (e.g. "1/3 done") track
   completion.
   The two views stay in sync both ways: toggling done on
   either side flips the other, editing the todo task's name, date or notes
   updates the project task (clearing the date sets it to none there, and the
-  "Step towards …" placeholder note mirrors back as empty), reordering on
+  legacy "Step towards …" placeholder note older tasks carry mirrors back as
+  empty), reordering on
   either side mirrors the relative order of linked tasks on the other,
   deleting the todo task (or its header) unlinks the project task (clearing
   its date), removing a task's date removes its todo entry, and renaming

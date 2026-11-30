@@ -480,6 +480,17 @@ export default function TodoScreen() {
   const oneStepHeaderIds = new Set(
     headers.filter((h) => isOneStepHeaderName(h.name)).map((h) => h._id),
   );
+  // Project headers hold their project's dated tasks; with the goal header
+  // above they decide which view icon a TaskCard carries.
+  const projectHeaderIds = new Set(
+    headers.filter((h) => h.projectId != null).map((h) => h._id),
+  );
+  const originOf = (headerId) =>
+    oneStepHeaderIds.has(headerId)
+      ? "goal"
+      : projectHeaderIds.has(headerId)
+        ? "project"
+        : undefined;
 
 
   /* ── By Date view: group tasks by calendar date into present, past and
@@ -585,6 +596,7 @@ export default function TodoScreen() {
       key={task._id}
       task={task}
       goalManaged={oneStepHeaderIds.has(task.headerId)}
+      origin={originOf(task.headerId)}
       streak={
         oneStepHeaderIds.has(task.headerId)
           ? streakFor(streaks, task.name)

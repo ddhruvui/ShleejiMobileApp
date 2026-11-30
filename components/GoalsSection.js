@@ -243,7 +243,9 @@ export default function GoalsSection({ onTasksChanged, addRef }) {
         await tasksApi.create({
           name: step.name,
           headerId: header._id,
-          notes: `Step towards "${goal.name}"`,
+          // No "Step towards …" note: the todo marks the task with the
+          // Goals icon instead (TaskCard's `origin`).
+          notes: "",
           ecd: daysToEcd(days),
         });
       }

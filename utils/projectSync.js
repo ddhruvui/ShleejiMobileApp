@@ -53,9 +53,9 @@ export async function syncProjectTasksForTodoEdit(taskId, name, ecd, notes) {
   const date = ecd && ecd.type === "date" ? ecd.value : null;
   const projects = await projectsApi.getAll();
   for (const project of projects) {
-    // The todo task shows a `Step towards "<project>"` placeholder when the
-    // project task has no notes of its own — mirroring that back would turn
-    // the placeholder into real project notes, so it reads as empty here.
+    // Todo tasks linked before the project icon replaced it still carry a
+    // `Step towards "<project>"` placeholder note — mirroring that back would
+    // turn it into real project notes, so it reads as empty here.
     const mirroredNotes =
       notes === `Step towards "${project.name}"` ? "" : notes;
     let changed = false;

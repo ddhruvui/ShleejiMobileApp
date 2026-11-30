@@ -364,7 +364,7 @@ describe("project task rows", () => {
     expect(tasksApi.create).toHaveBeenCalledWith({
       name: "Paper trade",
       headerId: "h1",
-      notes: 'Step towards "Automated Stock Market"',
+      notes: "",
       ecd: { type: "date", value: tomorrow },
     });
     expect(projectsApi.update).toHaveBeenCalledWith("p1", {

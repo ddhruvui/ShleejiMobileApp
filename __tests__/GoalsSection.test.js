@@ -346,7 +346,7 @@ describe("GoalsSection — step lifecycle", () => {
       expect(tasksApi.create).toHaveBeenCalledWith({
         name: "Have 1 fruit a day",
         headerId: "h1",
-        notes: `Step towards "${HEALTH.name}"`,
+        notes: "",
         ecd: { type: "day_of_week", value: ["Sun", "Sat"] },
       }),
     );

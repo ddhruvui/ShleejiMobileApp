@@ -43,9 +43,13 @@ describe("resolveEcd", () => {
     expect(r).toMatchObject({ label: "11/07", tone: "neutral" });
   });
 
-  it("describes recurring schedules and shows nothing for undated tasks", () => {
-    expect(resolveEcd({ ecd: { type: "day_of_week", value: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] } }).label).toBe("Daily");
-    expect(resolveEcd({ ecd: { type: "day_of_month", value: [15, 1] } }).label).toBe("1st, 15th");
+  it("marks recurring tasks without listing their days, and shows nothing for undated tasks", () => {
+    const daily = resolveEcd({ ecd: { type: "day_of_week", value: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] } });
+    expect(daily).toMatchObject({ label: "Today", tone: "primary", icon: "repeat", schedule: "Daily" });
+    const monthly = resolveEcd({ ecd: { type: "day_of_month", value: [15, 1] } }, "2026-11-09");
+    expect(monthly.schedule).toBe("1st, 15th");
+    expect(monthly.label).not.toMatch(/1st|15th/);
+    expect(resolveEcd({ done: true, ecd: { type: "day_of_month", value: [15, 1] } }).label).toBe("Repeats");
     expect(resolveEcd({ ecd: null })).toBeNull();
   });
 });
@@ -110,5 +114,28 @@ describe("TaskCard", () => {
     fireEvent.press(screen.getByTestId("task-t1"));
     expect(screen.getByLabelText("Task name").props.editable).toBe(false);
     expect(screen.getByText("↻ Mon, Wed, for life")).toBeTruthy();
+  });
+
+  it("marks goal and project tasks with their view's icon and hides the old Step towards note", () => {
+    setup({ notes: 'Step towards "Improve Health"' }, { origin: "goal" });
+    expect(screen.getByLabelText("Part of a goal")).toBeTruthy();
+    expect(screen.queryByText(/Step towards/)).toBeNull();
+  });
+
+  it("shows the project icon for project tasks", () => {
+    setup({ notes: "use the v2 API key" }, { origin: "project" });
+    expect(screen.getByLabelText("Part of a project")).toBeTruthy();
+    expect(screen.getByText("use the v2 API key")).toBeTruthy();
+  });
+
+  it("shows no origin icon, and keeps the notes, for ordinary tasks", () => {
+    setup({ notes: 'Step towards "something"' });
+    expect(screen.queryByLabelText(/Part of a/)).toBeNull();
+    expect(screen.getByText('Step towards "something"')).toBeTruthy();
+  });
+
+  it("shows only the repeat badge, not the days, for a recurring task", () => {
+    setup({ notes: "", ecd: { type: "day_of_month", value: [15, 1] } });
+    expect(screen.queryByText(/1st|15th/)).toBeNull();
   });
 });

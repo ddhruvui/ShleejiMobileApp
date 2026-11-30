@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { View, Text, Pressable, StyleSheet } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import EditTaskModal from "./EditTaskModal";
 import { ActionSheet, Badge, Checkbox, IconButton } from "./ui";
 import { daysLabel } from "../utils/goalSync";
@@ -23,8 +24,9 @@ function shortDate(value) {
 
 /**
  * The due label for a task's ECD, with a tone that says how urgent it is:
- * today (brand), overdue and not done (red), recurring (repeat icon, brand
- * when it is due today), otherwise neutral. Undated tasks show no label — the
+ * today (brand), overdue and not done (red), recurring (repeat icon, "Today"
+ * in brand when it is due today, else "Repeats" — never the days), otherwise
+ * neutral. Undated tasks show no label — the
  * missing date chip says it. Date keys compare as strings (YYYY-MM-DD), never
  * through `new Date("YYYY-MM-DD")`.
  */
@@ -45,21 +47,43 @@ export function resolveEcd(task, today = todayDateKey()) {
     case "day_of_week":
     case "day_of_month":
     case "day_of_year": {
-      let label;
-      if (ecd.type === "day_of_week") label = daysLabel(ecd.value);
+      // The todo only marks a task as repeating — the days it repeats on
+      // stay off the badge (they are in the edit modal) and only reach
+      // screen readers, via `schedule`.
+      let schedule;
+      if (ecd.type === "day_of_week") schedule = daysLabel(ecd.value);
       else if (ecd.type === "day_of_month")
-        label = [...ecd.value]
+        schedule = [...ecd.value]
           .sort((a, b) => a - b)
           .map((d) => getOrdinal(d))
           .join(", ");
-      else label = ecd.value;
+      else schedule = ecd.value;
       const dueToday = !task.done && isTaskDueToday(ecd);
-      return { label, tone: dueToday ? "primary" : "neutral", icon: "repeat", recurring: true };
+      return {
+        label: dueToday ? "Today" : "Repeats",
+        schedule,
+        tone: dueToday ? "primary" : "neutral",
+        icon: "repeat",
+        recurring: true,
+      };
     }
     default:
       return null;
   }
 }
+
+/**
+ * Goal habits and project tasks carry their view's icon (the same glyph as in
+ * the Todo panel switcher) instead of a "Step towards …" note.
+ */
+const ORIGINS = {
+  goal: { icon: "footsteps-outline", label: "Part of a goal" },
+  project: { icon: "rocket-outline", label: "Part of a project" },
+};
+
+/** The note goal/project tasks were created with before the origin icon;
+    older tasks still carry it, so the card hides it for them. */
+const LEGACY_ORIGIN_NOTE = /^Step towards ".*"$/;
 
 export default function TaskCard({
   task,
@@ -74,6 +98,9 @@ export default function TaskCard({
   // the same "🔥 N" badge the Goals view puts on the matching step. Absent for
   // ordinary tasks, and for a habit the nightly archive has no results for yet.
   streak,
+  // "goal" | "project" when another view owns the task — shown as that
+  // view's icon. Absent for ordinary tasks.
+  origin,
   onToggleDone,
   onEdit,
   onMoveUp,
@@ -90,6 +117,12 @@ export default function TaskCard({
     task.ecd && task.ecd.type === "day_of_week"
       ? daysLabel(task.ecd.value)
       : null;
+
+  const originInfo = origin ? ORIGINS[origin] : null;
+  const notes =
+    originInfo && task.notes && LEGACY_ORIGIN_NOTE.test(task.notes.trim())
+      ? ""
+      : task.notes;
 
   // Not-done tasks must stay above done tasks
   const canMoveUp = !isFirst && !(task.done && prevTaskDone === false);
@@ -146,7 +179,9 @@ export default function TaskCard({
           onPressOut={() => setPressed(false)}
           accessibilityRole="button"
           accessibilityLabel={`${task.name}${task.done ? ", done" : ""}${
-            due ? `, ${due.label}` : ""
+            originInfo ? `, ${originInfo.label.toLowerCase()}` : ""
+          }${due ? `, ${due.label}` : ""}${
+            due && due.schedule ? `, repeats ${due.schedule}` : ""
           }`}
           accessibilityHint="Opens the task. Long press for more actions."
           style={styles.body}
@@ -154,8 +189,18 @@ export default function TaskCard({
           <Text style={[styles.name, task.done && styles.nameDone]} numberOfLines={2}>
             {task.name}
           </Text>
-          {due || streak ? (
+          {originInfo || due || streak ? (
             <View style={styles.metaRow}>
+              {originInfo ? (
+                <View
+                  testID={`task-origin-${origin}`}
+                  accessible
+                  accessibilityLabel={originInfo.label}
+                  style={styles.origin}
+                >
+                  <Ionicons name={originInfo.icon} size={12} color={colors.textSecondary} />
+                </View>
+              ) : null}
               {due ? <Badge label={due.label} tone={due.tone} icon={due.icon} /> : null}
               {/* Habit streak, same badge the Goals view shows on the step this
                   task belongs to — counted over the days the task is due, so an
@@ -175,9 +220,9 @@ export default function TaskCard({
               ) : null}
             </View>
           ) : null}
-          {task.notes ? (
+          {notes ? (
             <Text style={styles.notesText} numberOfLines={1}>
-              {task.notes}
+              {notes}
             </Text>
           ) : null}
         </Pressable>
@@ -253,6 +298,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
     marginTop: 6,
+  },
+  origin: {
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.surfaceMuted,
   },
   notesText: {
     ...type.footnote,
