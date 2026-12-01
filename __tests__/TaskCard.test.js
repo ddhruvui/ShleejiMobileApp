@@ -116,6 +116,59 @@ describe("TaskCard", () => {
     expect(screen.getByText("↻ Mon, Wed, for life")).toBeTruthy();
   });
 
+  it("offers a missed habit day as a make-up from the ⋯ menu, behind a confirm", async () => {
+    const onMakeUp = jest.fn();
+    setup(
+      { name: "Walk 20 min", ecd: { type: "day_of_week", value: ["Mon", "Wed"] } },
+      {
+        goalManaged: true,
+        streak: { current: 0, longest: 4, makeUp: { dueDate: "2026-11-30", restores: 4 } },
+        onMakeUp,
+      },
+    );
+    // The row hints at it without becoming a nested control…
+    expect(
+      screen.getByLabelText(
+        "Missed Mon: can be made up from the more actions menu to keep a 4-day streak",
+      ),
+    ).toBeTruthy();
+
+    // …and the action itself lives in the menu, first
+    fireEvent.press(screen.getByLabelText("More actions for Walk 20 min"));
+    fireEvent.press(screen.getByRole("button", { name: "Make up Mon" }));
+    expect(await screen.findByText("Make up Mon?")).toBeTruthy();
+    expect(onMakeUp).not.toHaveBeenCalled();
+
+    fireEvent.press(screen.getByRole("button", { name: "I made it up" }));
+    expect(onMakeUp).toHaveBeenCalledWith("t1");
+  });
+
+  it("cancelling the make-up confirm records nothing", async () => {
+    const onMakeUp = jest.fn();
+    setup(
+      { name: "Walk 20 min", ecd: { type: "day_of_week", value: ["Mon", "Wed"] } },
+      {
+        streak: { current: 0, longest: 4, makeUp: { dueDate: "2026-11-30", restores: 4 } },
+        onMakeUp,
+      },
+    );
+    fireEvent.press(screen.getByLabelText("More actions for Walk 20 min"));
+    fireEvent.press(screen.getByRole("button", { name: "Make up Mon" }));
+    await screen.findByText("Make up Mon?");
+    fireEvent.press(screen.getAllByRole("button", { name: "Cancel" }).pop());
+    expect(onMakeUp).not.toHaveBeenCalled();
+  });
+
+  it("offers no make-up when nothing is open", () => {
+    setup(
+      { name: "Walk 20 min", ecd: { type: "day_of_week", value: ["Mon", "Wed"] } },
+      { streak: { current: 3, longest: 4, makeUp: null }, onMakeUp: jest.fn() },
+    );
+    expect(screen.queryByLabelText(/can be made up/)).toBeNull();
+    fireEvent.press(screen.getByLabelText("More actions for Walk 20 min"));
+    expect(screen.queryByRole("button", { name: /Make up/ })).toBeNull();
+  });
+
   it("keeps the card plain for goal tasks and names the goal in the edit sheet", () => {
     setup({ notes: 'Step towards "Improve Health"' }, { origin: { kind: "goal" } });
     expect(screen.queryByLabelText(/From a/)).toBeNull();

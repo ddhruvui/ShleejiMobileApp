@@ -353,6 +353,21 @@ export default function TodoScreen() {
     }
   };
 
+  /**
+   * Cover a habit's missed day ("skipped Mon, doing it twice today"). The
+   * server holds every rule and only the archive changes, so there is no task
+   * to reload — only the streaks, which now include the day.
+   */
+  const handleMakeUp = async (taskId) => {
+    try {
+      await tasksApi.makeUp(taskId);
+      await refreshStreaks();
+      setActionError(null);
+    } catch (err) {
+      setActionError(err.message);
+    }
+  };
+
   const handleToggleDone = (headerId) => async (taskId) => {
     const header = headers.find((h) => h._id === headerId);
     const task = header?.tasks.find((t) => t._id === taskId);
@@ -608,6 +623,7 @@ export default function TodoScreen() {
       onMoveUp={handleMoveTaskUp(task.headerId)}
       onMoveDown={handleMoveTaskDown(task.headerId)}
       onDelete={handleDeleteTask(task.headerId)}
+      onMakeUp={handleMakeUp}
       {...extra}
     />
   );

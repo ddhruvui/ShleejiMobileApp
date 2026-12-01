@@ -6,6 +6,7 @@
  *   POST   /tasks               – create new task
  *   PUT    /tasks/:id           – update task
  *   DELETE /tasks/:id           – delete task
+ *   POST   /tasks/:id/makeup    – make up a habit's latest missed day
  */
 
 import { apiFetch } from "./client";
@@ -32,6 +33,16 @@ export const update = (id, body) =>
     method: "PUT",
     body: JSON.stringify(body),
   });
+
+/**
+ * POST /tasks/:id/makeup — covers a habit's latest missed day so its streak
+ * survives. Returns the stored `habit_makeup` event plus `restores` (the
+ * streak it brought back). The server owns every rule (only the latest day,
+ * never a vacation day, never two misses in a row) and answers 400 with the
+ * reason otherwise.
+ */
+export const makeUp = (id) =>
+  apiFetch(`/tasks/${id}/makeup`, { method: "POST" });
 
 /**
  * DELETE /tasks/:id — deletes a task.

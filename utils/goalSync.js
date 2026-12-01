@@ -66,6 +66,17 @@ export function daysLabel(days) {
  * up from either side. Returns null on failure: streaks are decoration on
  * both views, never a reason to show an error.
  */
+/**
+ * The weekday a make-up covers, for menu and dialog copy ("Mon"). Parsed
+ * component-wise: `new Date("YYYY-MM-DD")` would shift a day west of UTC.
+ */
+export function makeUpDayLabel(dueDate) {
+  const [y, m, d] = dueDate.split("-").map(Number);
+  return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][
+    new Date(y, m - 1, d).getDay()
+  ];
+}
+
 export async function fetchOneStepStreaks() {
   try {
     const stats = await insightsApi.getStats();
@@ -75,6 +86,10 @@ export async function fetchOneStepStreaks() {
       map[habit.taskName.trim().toLowerCase()] = {
         current: habit.currentStreak,
         longest: habit.longestStreak,
+        // { dueDate, restores } while the latest missed day can still be
+        // covered (POST /tasks/:id/makeup); null otherwise or on an older
+        // backend. The todo card offers the make-up only when it is set.
+        makeUp: habit.makeUp ?? null,
       };
     }
     return map;

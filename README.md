@@ -145,7 +145,12 @@ configured in `api/client.js`).
   the same badge** (in the header list and in By Date), so the streak is
   visible where the habit is actually ticked off, not only in the Goals view.
   Only the nightly run moves the number — ticking a habit off today shows up
-  tomorrow. A progress line and bar under the goal name (e.g. "1 of 4 under
+  tomorrow. **Missed a day?** While the habit's latest day is a miss, its todo
+  row shows a "Missed Mon · make up to keep 🔥 N" hint and its "⋯" menu
+  starts with **Make up Mon**: do an extra session, confirm, and the streak
+  keeps going (`POST /tasks/:id/makeup`, same rules as the web app — only the
+  latest missed day, never a vacation day, never two misses in a row; the day
+  still counts as missed in the completion rate). A progress line and bar under the goal name (e.g. "1 of 4 under
   progress") track how many steps are running. Goals are ordered with Move
   up/down in the goal's "⋯" menu (a server-side contiguous priority, like
   headers and projects), and each step's "⋯" menu has its own Move up/down
@@ -347,7 +352,7 @@ npm run test:watch   # re-run on save
 ```
 
 Tests use `jest-expo` and React Native Testing Library and live in
-`__tests__/`: the UI kit, the ECD/date helpers, TaskCard and the task forms,
+`__tests__/`: the UI kit, the ECD/date helpers, the habit-streak lookup (`goalSync`), TaskCard and the task forms,
 every screen (Todo, Dream with its board and affirmations, Calls, Counter), every Todo panel
 (Insights, Events, Life Events, Goals, Projects, Vacation, On-call) and tab
 navigation. All API modules are mocked per test file, so **tests never

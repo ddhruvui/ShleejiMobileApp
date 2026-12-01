@@ -1,8 +1,9 @@
 import React, { useState } from "react";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import EditTaskModal from "./EditTaskModal";
+import ConfirmModal from "./ConfirmModal";
 import { ActionSheet, Badge, Checkbox, IconButton } from "./ui";
-import { daysLabel } from "../utils/goalSync";
+import { daysLabel, makeUpDayLabel } from "../utils/goalSync";
 import { addDaysToDateKey, isTaskDueToday, todayDateKey } from "../utils/ecd";
 import { colors, spacing, type } from "../theme";
 
@@ -97,8 +98,16 @@ export default function TaskCard({
   onMoveUp,
   onMoveDown,
   onDelete,
+  // Cover the habit's open missed day (after this card's own confirm). The
+  // action shows only when this is passed and `streak.makeUp` is set.
+  onMakeUp,
 }) {
   const [editModalOpen, setEditModalOpen] = useState(false);
+  const [makeUpOpen, setMakeUpOpen] = useState(false);
+  // A missed habit day still open for a make-up — "skipped Mon, doing it
+  // twice today" keeps the streak.
+  const makeUp = onMakeUp && streak ? streak.makeUp || null : null;
+  const makeUpDay = makeUp ? makeUpDayLabel(makeUp.dueDate) : null;
   const [menuOpen, setMenuOpen] = useState(false);
   const [pressed, setPressed] = useState(false);
   const due = resolveEcd(task);
@@ -119,6 +128,16 @@ export default function TaskCard({
   const canMoveDown = !isLast && !(!task.done && nextTaskDone === true);
 
   const menuActions = [
+    ...(makeUp
+      ? [
+          {
+            key: "makeup",
+            label: `Make up ${makeUpDay}`,
+            icon: "refresh",
+            onPress: () => setMakeUpOpen(true),
+          },
+        ]
+      : []),
     {
       key: "edit",
       label: "Edit task",
@@ -211,6 +230,19 @@ export default function TaskCard({
               />
             ) : null}
           </View>
+          {/* A hint, not a control: the row's controls stay siblings, so the
+              make-up itself lives in the "⋯" menu. Its own line, so it never
+              squeezes the name on a phone. */}
+          {makeUp ? (
+            <View style={styles.hintRow}>
+              <Badge
+                label={`Missed ${makeUpDay} · make up to keep 🔥 ${makeUp.restores}`}
+                icon="refresh"
+                tone="accent"
+                accessibilityLabel={`Missed ${makeUpDay}: can be made up from the more actions menu to keep a ${makeUp.restores}-day streak`}
+              />
+            </View>
+          ) : null}
           {notes ? (
             <Text style={styles.notesText} numberOfLines={1}>
               {notes}
@@ -250,6 +282,22 @@ export default function TaskCard({
         }}
         onCancel={() => setEditModalOpen(false)}
       />
+
+      {makeUp ? (
+        <ConfirmModal
+          visible={makeUpOpen}
+          tone="accent"
+          icon="refresh"
+          title={`Make up ${makeUpDay}?`}
+          message={`You missed "${task.name}" on ${makeUpDay}. Do an extra session to cover it and your 🔥 ${makeUp.restores}-day streak keeps going. ${makeUpDay} still counts as missed in your completion rate. This can't be undone.`}
+          confirmLabel="I made it up"
+          onConfirm={() => {
+            setMakeUpOpen(false);
+            onMakeUp(task._id);
+          }}
+          onCancel={() => setMakeUpOpen(false)}
+        />
+      ) : null}
     </>
   );
 }
@@ -293,6 +341,10 @@ const styles = StyleSheet.create({
   dueBadge: {
     marginTop: 2,
     flexShrink: 0,
+  },
+  hintRow: {
+    flexDirection: "row",
+    marginTop: 6,
   },
   notesText: {
     ...type.footnote,

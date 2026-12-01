@@ -15,6 +15,9 @@ export default function ConfirmModal({
   title = "Are you sure?",
   confirmLabel = "Delete",
   icon = "trash-outline",
+  // "danger" for destructive confirmations; "accent" for a permanent but
+  // positive one (a habit make-up), in the streak colour with a primary button.
+  tone = "danger",
   onConfirm,
   onCancel,
   // When true, show a required reason field; Delete stays disabled until it is filled.
@@ -55,8 +58,12 @@ export default function ConfirmModal({
           accessibilityLabel="Cancel"
         />
         <View style={styles.dialog} accessibilityViewIsModal>
-          <View style={styles.iconWrap}>
-            <Ionicons name={icon} size={24} color={colors.danger} />
+          <View style={[styles.iconWrap, tone === "accent" && styles.iconWrapAccent]}>
+            <Ionicons
+              name={icon}
+              size={24}
+              color={tone === "accent" ? colors.accent : colors.danger}
+            />
           </View>
           <Text style={styles.title} accessibilityRole="header">
             {title}
@@ -83,7 +90,7 @@ export default function ConfirmModal({
             />
             <Button
               title={confirmLabel}
-              variant="danger"
+              variant={tone === "accent" ? "primary" : "danger"}
               onPress={handleConfirm}
               disabled={!canConfirm}
               style={styles.flex}
@@ -119,6 +126,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     marginBottom: spacing.md,
+  },
+  iconWrapAccent: {
+    backgroundColor: colors.accentSoft,
   },
   title: {
     ...type.title,

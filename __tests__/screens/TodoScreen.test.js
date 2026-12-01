@@ -5,7 +5,7 @@ import * as headersApi from "../../api/headers";
 import * as tasksApi from "../../api/tasks";
 import * as vacationsApi from "../../api/vacations";
 import { addDaysToDateKey, todayDateKey } from "../../utils/ecd";
-import { pauseAllStartedSteps } from "../../utils/goalSync";
+import { fetchOneStepStreaks, pauseAllStartedSteps } from "../../utils/goalSync";
 import {
   syncProjectTasksForTodoDone,
   unlinkProjectTasksForTodoTasks,
@@ -22,6 +22,7 @@ jest.mock("../../api/tasks", () => ({
   create: jest.fn(() => Promise.resolve({})),
   update: jest.fn(() => Promise.resolve({})),
   remove: jest.fn(() => Promise.resolve({})),
+  makeUp: jest.fn(() => Promise.resolve({ restores: 4 })),
 }));
 jest.mock("../../api/vacations", () => ({
   getStatus: jest.fn(),
@@ -195,6 +196,43 @@ describe("TodoScreen", () => {
     expect(within(banner).getByText(/day 2 of 5 · Goa/)).toBeTruthy();
     fireEvent.press(banner);
     expect(screen.getByText("Vacation panel")).toBeTruthy();
+  });
+
+  it("makes up a missed habit day and refreshes the streaks", async () => {
+    fetchOneStepStreaks.mockResolvedValue({
+      "walk 20 min": {
+        current: 0,
+        longest: 4,
+        makeUp: { dueDate: "2026-11-30", restores: 4 },
+      },
+    });
+    await renderTodo();
+    fetchOneStepStreaks.mockClear();
+
+    fireEvent.press(screen.getByLabelText("More actions for Walk 20 min"));
+    fireEvent.press(screen.getByRole("button", { name: "Make up Mon" }));
+    fireEvent.press(await screen.findByRole("button", { name: "I made it up" }));
+
+    await waitFor(() => expect(tasksApi.makeUp).toHaveBeenCalledWith("h1"));
+    await waitFor(() => expect(fetchOneStepStreaks).toHaveBeenCalled());
+  });
+
+  it("reports a refused make-up in the action banner", async () => {
+    fetchOneStepStreaks.mockResolvedValue({
+      "walk 20 min": {
+        current: 0,
+        longest: 4,
+        makeUp: { dueDate: "2026-11-30", restores: 4 },
+      },
+    });
+    tasksApi.makeUp.mockRejectedValueOnce(new Error("2026-11-30 has already been made up"));
+    await renderTodo();
+
+    fireEvent.press(screen.getByLabelText("More actions for Walk 20 min"));
+    fireEvent.press(screen.getByRole("button", { name: "Make up Mon" }));
+    fireEvent.press(await screen.findByRole("button", { name: "I made it up" }));
+
+    expect(await screen.findByText(/already been made up/)).toBeTruthy();
   });
 
   it("reports a failed action in a dismissible banner", async () => {
