@@ -20,23 +20,29 @@ export default function ConfirmModal({
   tone = "danger",
   onConfirm,
   onCancel,
-  // When true, show a required reason field; Delete stays disabled until it is filled.
+  // When true, show a required reason field; Delete stays disabled until it is
+  // filled — or until "No longer required" is ticked, a valid delete that needs
+  // no reason and is not archived (onConfirm(undefined, true)).
   requireReason = false,
   reasonLabel = "Why are you deleting this?",
 }) {
   const [reason, setReason] = useState("");
+  const [noLongerRequired, setNoLongerRequired] = useState(false);
 
-  // Reset the field whenever the modal opens/closes (matches the app's modal convention)
+  // Reset the fields whenever the modal opens/closes (matches the app's modal convention)
   useEffect(() => {
     setReason("");
+    setNoLongerRequired(false);
   }, [visible]);
 
   const trimmed = reason.trim();
-  const canConfirm = !requireReason || trimmed.length > 0;
+  const canConfirm = !requireReason || noLongerRequired || trimmed.length > 0;
 
   const handleConfirm = () => {
     if (!canConfirm) return;
-    onConfirm(requireReason ? trimmed : undefined);
+    if (!requireReason) onConfirm(undefined);
+    else if (noLongerRequired) onConfirm(undefined, true);
+    else onConfirm(trimmed);
   };
 
   return (
@@ -70,11 +76,33 @@ export default function ConfirmModal({
           </Text>
           <Text style={styles.message}>{message}</Text>
           {requireReason && (
+            <Pressable
+              onPress={() => setNoLongerRequired((v) => !v)}
+              accessibilityRole="checkbox"
+              accessibilityLabel="No longer required"
+              accessibilityHint="A valid delete — not archived, no reason needed"
+              accessibilityState={{ checked: noLongerRequired }}
+              style={[styles.option, noLongerRequired && styles.optionOn]}
+            >
+              <Ionicons
+                name={noLongerRequired ? "checkbox" : "square-outline"}
+                size={22}
+                color={noLongerRequired ? colors.primary : colors.textTertiary}
+              />
+              <View style={styles.flex}>
+                <Text style={styles.optionLabel}>No longer required</Text>
+                <Text style={styles.optionHint}>
+                  A valid delete — not archived, no reason needed
+                </Text>
+              </View>
+            </Pressable>
+          )}
+          {requireReason && !noLongerRequired && (
             <TextField
               label={reasonLabel}
               value={reason}
               onChangeText={setReason}
-              placeholder="e.g. no longer needed, too big, ran out of time…"
+              placeholder="e.g. too big, ran out of time, lost interest…"
               multiline
               minHeight={72}
               autoFocus
@@ -142,6 +170,31 @@ const styles = StyleSheet.create({
   },
   reason: {
     marginTop: -spacing.xs,
+  },
+  option: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: spacing.md,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    borderRadius: radii.md,
+    marginTop: -spacing.xs,
+    marginBottom: spacing.lg,
+  },
+  optionOn: {
+    borderColor: colors.primaryBorder,
+    backgroundColor: colors.primarySoft,
+  },
+  optionLabel: {
+    ...type.bodyStrong,
+    fontSize: 15,
+  },
+  optionHint: {
+    ...type.body,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.textSecondary,
   },
   actions: {
     flexDirection: "row",

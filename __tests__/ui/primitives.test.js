@@ -177,6 +177,23 @@ describe("ConfirmModal", () => {
     expect(onConfirm).toHaveBeenCalledWith("dup");
   });
 
+  it("confirms a no-longer-required delete without a reason", () => {
+    const onConfirm = jest.fn();
+    render(
+      <ConfirmModal
+        visible
+        message='Delete task "Fix CI"?'
+        requireReason
+        onConfirm={onConfirm}
+        onCancel={() => {}}
+      />,
+    );
+    fireEvent.press(screen.getByRole("checkbox", { name: "No longer required" }));
+    expect(screen.queryByLabelText("Why are you deleting this?")).toBeNull();
+    fireEvent.press(screen.getByRole("button", { name: "Delete" }));
+    expect(onConfirm).toHaveBeenCalledWith(undefined, true);
+  });
+
   it("confirms without a reason when none is required", () => {
     const onConfirm = jest.fn();
     render(<ConfirmModal visible message="Delete?" onConfirm={onConfirm} onCancel={() => {}} />);
