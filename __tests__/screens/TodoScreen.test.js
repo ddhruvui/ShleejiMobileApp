@@ -89,10 +89,62 @@ beforeEach(() => {
   vacationsApi.getStatus.mockResolvedValue({ onVacation: false });
 });
 
-async function renderTodo() {
+// The tab opens on Today; most tests exercise the Tasks view.
+async function renderToday() {
   render(<TodoScreen />);
   await screen.findByText("Review roadmap");
 }
+
+async function renderTodo() {
+  await renderToday();
+  fireEvent.press(screen.getByTestId("chip-tasks"));
+  await screen.findByText("Work");
+}
+
+describe("TodoScreen — Today", () => {
+  it("opens on Today: open tasks due today or earlier, names only", async () => {
+    await renderToday();
+    expect(screen.getByTestId("chip-today")).toBeTruthy();
+    const list = screen.getByTestId("today-list");
+    // Header order, then task order — the done and undated task stay off.
+    expect(within(list).getAllByRole("checkbox").map((c) => c.props.accessibilityLabel)).toEqual([
+      'Mark "Review roadmap" done',
+      'Mark "Fix flaky CI" done',
+      'Mark "Walk 20 min" done',
+    ]);
+    expect(screen.queryByText("Book flights")).toBeNull();
+    // No headers, dates, menus or add button on Today.
+    expect(screen.queryByText("Work")).toBeNull();
+    expect(screen.queryByText(/^Overdue/)).toBeNull();
+    expect(screen.queryByLabelText(/^More actions/)).toBeNull();
+    expect(screen.queryByLabelText(/^Add /)).toBeNull();
+  });
+
+  it("marks a task done from Today and mirrors it like the task list does", async () => {
+    await renderToday();
+    tasksApi.getAll.mockImplementation((id) =>
+      Promise.resolve(
+        id === "w" ? TASKS.w.map((t) => (t._id === "t1" ? { ...t, done: true } : t)) : TASKS[id],
+      ),
+    );
+    fireEvent.press(screen.getByRole("checkbox", { name: 'Mark "Review roadmap" done' }));
+    await waitFor(() => expect(tasksApi.update).toHaveBeenCalledWith("t1", { done: true }));
+    await waitFor(() => expect(syncProjectTasksForTodoDone).toHaveBeenCalledWith("t1", true));
+    await waitFor(() => expect(screen.queryByText("Review roadmap")).toBeNull());
+    expect(screen.getByText("Fix flaky CI")).toBeTruthy();
+  });
+
+  it("stays on Today when its chip is tapped again, and returns from Tasks", async () => {
+    await renderToday();
+    fireEvent.press(screen.getByTestId("chip-today"));
+    expect(screen.getByTestId("today-list")).toBeTruthy();
+    fireEvent.press(screen.getByTestId("chip-tasks"));
+    expect(await screen.findByText("Work")).toBeTruthy();
+    fireEvent.press(screen.getByTestId("chip-today"));
+    expect(screen.getByTestId("today-list")).toBeTruthy();
+    expect(screen.queryByText("Work")).toBeNull();
+  });
+});
 
 describe("TodoScreen", () => {
   it("shows today's date and how many open tasks are due today", async () => {
@@ -144,7 +196,7 @@ describe("TodoScreen", () => {
     expect(await screen.findByText('Delete task "Fix flaky CI"?')).toBeTruthy();
     fireEvent.changeText(screen.getByLabelText("Why are you deleting this?"), "duplicate");
     fireEvent.press(screen.getByRole("button", { name: "Delete" }));
-    await waitFor(() => expect(tasksApi.remove).toHaveBeenCalledWith("t2", "duplicate"));
+    await waitFor(() => expect(tasksApi.remove).toHaveBeenCalledWith("t2", "duplicate", undefined));
     await waitFor(() => expect(screen.queryByText('Delete task "Fix flaky CI"?')).toBeNull());
   });
 

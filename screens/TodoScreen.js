@@ -14,6 +14,8 @@ import GoalsSection from "../components/GoalsSection";
 import ProjectsSection from "../components/ProjectsSection";
 import VacationSection from "../components/VacationSection";
 import OnCallSection from "../components/OnCallSection";
+import TodayList from "../components/TodayList";
+import { todayTasks } from "../utils/today";
 import {
   ActionSheet,
   Banner,
@@ -60,12 +62,14 @@ import {
 
 /**
  * The views reachable from the chip row, in the web FE's toolbar order.
- * `null` is the task list itself; every other entry is a full panel that
- * replaces it. Panels are mutually exclusive (one `panel` value), so the
- * tapped chip is always the view shown, and tapping the active chip again
- * returns to the list — mirrors web FE App.tsx.
+ * "today" (open tasks due today or overdue, one flat list) is the view the
+ * tab opens on; `null` is the task list itself; every other entry is a full
+ * panel that replaces it. Panels are mutually exclusive (one `panel` value),
+ * so the tapped chip is always the view shown, and tapping the active chip
+ * again returns to the list (Today stays put) — mirrors web FE App.tsx.
  */
 export const PANELS = [
+  { key: "today", label: "Today", icon: "today-outline" },
   { key: null, label: "Tasks", icon: "list" },
   { key: "insights", label: "Insights", icon: "analytics-outline" },
   { key: "events", label: "Events", icon: "albums-outline" },
@@ -106,8 +110,9 @@ export default function TodoScreen() {
   // By Date is a way of showing the task list (a segmented toggle inside the
   // Tasks view), not a panel — it stays independent of `panel`.
   const [byDateMode, setByDateMode] = useState(false);
-  // Which panel replaces the task list: null (the list) or a PANELS key.
-  const [panel, setPanel] = useState(null);
+  // Which view is showing: "today" (the default, mirrors the web FE's landing
+  // page), null (the task list) or another PANELS key.
+  const [panel, setPanel] = useState("today");
   const bottomClearance = useBottomClearance();
 
   // On-call shifts are screen-level so the "on call now" banner shows from
@@ -124,9 +129,11 @@ export default function TodoScreen() {
   const [vacations, setVacations] = useState([]);
 
   // Tapping a chip shows that panel; tapping the active chip (or "Tasks")
-  // returns to the task list.
+  // returns to the task list. Today always shows Today.
   const togglePanel = (key) => {
-    setPanel((prev) => (key === null || prev === key ? null : key));
+    setPanel((prev) =>
+      key === "today" ? "today" : key === null || prev === key ? null : key,
+    );
   };
 
   // Modal states
@@ -573,7 +580,8 @@ export default function TodoScreen() {
     onCall: { label: "Add on-call shift", ref: onCallAddRef },
   };
   const titleBarAdd = (() => {
-    if (panel === "insights") return null;
+    // Nothing to add in Insights or Today
+    if (panel === "insights" || panel === "today") return null;
     if (panel && PANEL_ADD[panel]) {
       const { label, ref } = PANEL_ADD[panel];
       return { label, onPress: () => ref.current?.openAdd() };
@@ -733,6 +741,13 @@ export default function TodoScreen() {
               {formatDuration(minutesLeft(currentShift, clock))} left
             </BannerText>
           </Banner>
+        )}
+
+        {panel === "today" && (
+          <TodayList
+            tasks={todayTasks(headers, todayDateKey())}
+            onToggleDone={(task) => handleToggleDone(task.headerId)(task._id)}
+          />
         )}
 
         {panel === "insights" && <InsightsSection />}

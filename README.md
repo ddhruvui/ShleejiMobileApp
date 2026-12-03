@@ -18,7 +18,7 @@ screen title** — there are no labelled "+ Add X" buttons. On **Todo** that one
 button follows the view that is showing: it adds a header in the Lists and By
 date views, a project in Projects, a goal in Goals, an event in Events, a life
 event in Life Events, a vacation in Vacation, an on-call shift in On-call,
-and is hidden in Insights
+and is hidden in Today and Insights
 (nothing to add there).
 **Counter** is the exception — it keeps a pair of labelled buttons,
 **Reset** and **+ Add**, at the right of its header (a bare "+" next to a
@@ -84,11 +84,18 @@ configured in `api/client.js`).
   at the top ("From a goal" / "From project <name>"). Its "⋯" menu
   has Edit, Move up, Move down and Delete. A header's "+" adds a task and its
   "⋯" menu has Rename, Move up, Move down and Delete
-- **Views**: a swipeable chip row under the title — **Tasks**, **Insights**,
-  **Events**, **Life Events**, **Goals**, **Projects**, **Vacation**,
-  **On-call** (each described below). The panels are mutually exclusive:
-  tapping a chip opens that view, and tapping the active chip (or Tasks)
-  returns to the task list. Inside Tasks, a **Lists / By date** toggle
+- **Views**: a swipeable chip row under the title — **Today**, **Tasks**,
+  **Insights**, **Events**, **Life Events**, **Goals**, **Projects**,
+  **Vacation**, **On-call** (each described below). The panels are mutually
+  exclusive: tapping a chip opens that view, and tapping the active chip (or
+  Tasks) returns to the task list; tapping Today always shows Today.
+- **Today** (the view the Todo tab opens on; mirrors the web app's landing
+  page) — one flat list of the open tasks that need doing today or earlier:
+  undone tasks dated today or in the past, plus recurring tasks due today.
+  No headers, dates, menus, edit, delete, move or sorting — each row is just a
+  checkbox and the task name, in the todo's own order (header order, then
+  task order). Ticking one marks it done (same project / life-event sync as
+  the task list) and drops it from the list Inside Tasks, a **Lists / By date** toggle
   switches between the header lists and **By date** (open tasks grouped by
   calendar date under *Today*, *Overdue* and *Upcoming* labels, recurring
   tasks surfacing under today when due, "No date" last). By date is
@@ -297,6 +304,7 @@ Shleeji/
 │   │                          #   Skeleton, Empty/Loading/Error states, ProgressBar, Avatar
 │   ├── TabBar.js              # Floating tab bar (active tab labelled)
 │   ├── TaskCard.js  AddTaskModal.js  EditTaskModal.js
+│   ├── TodayList.js           # Today view: checkbox + name rows of tasks due today/overdue
 │   ├── AddButton.js           # Shared icon-only "+" (sits beside the screen title)
 │   ├── HeaderModal.js  ConfirmModal.js  EcdPicker.js
 │   ├── DreamBoard.js          # Vision board grid + swipeable full-screen photo viewer (AsyncStorage)
@@ -327,6 +335,7 @@ Shleeji/
 │   └── insights.js            # /insights/stats, /insights/latest, /insights/generate
 └── utils/
     ├── ecd.js                 # ECD due-today/date-key helpers
+    ├── today.js               # todayTasks — which tasks Today lists (mirrors web utils/today.ts)
     ├── goalSync.js            # goal step ↔ todo sync + habit-day helpers
     ├── projectSync.js         # project task ↔ todo sync helpers
     ├── lifeEventSync.js       # life event ↔ todo sync helpers
@@ -352,7 +361,7 @@ npm run test:watch   # re-run on save
 ```
 
 Tests use `jest-expo` and React Native Testing Library and live in
-`__tests__/`: the UI kit, the ECD/date helpers, the habit-streak lookup (`goalSync`), TaskCard and the task forms,
+`__tests__/`: the UI kit, the ECD/date helpers, the Today task filter (`today`), the habit-streak lookup (`goalSync`), TaskCard, TodayList and the task forms,
 every screen (Todo, Dream with its board and affirmations, Calls, Counter), every Todo panel
 (Insights, Events, Life Events, Goals, Projects, Vacation, On-call) and tab
 navigation. All API modules are mocked per test file, so **tests never
