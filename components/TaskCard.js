@@ -90,6 +90,10 @@ export default function TaskCard({
   // the same "🔥 N" badge the Goals view puts on the matching step. Absent for
   // ordinary tasks, and for a habit the nightly archive has no results for yet.
   streak,
+  // The task's header name, shown as a tag after the name — passed only in the
+  // By Date view, where tasks from every header are mixed (mirrors the web
+  // FE's `.task-card__header-tag`). Absent in the header list.
+  headerName,
   // { kind: "goal" | "project", name? } when another view owns the task —
   // named in the edit sheet; the card itself stays plain. Absent otherwise.
   origin,
@@ -187,7 +191,7 @@ export default function TaskCard({
           onPressIn={() => setPressed(true)}
           onPressOut={() => setPressed(false)}
           accessibilityRole="button"
-          accessibilityLabel={`${task.name}${task.done ? ", done" : ""}${
+          accessibilityLabel={`${task.name}${headerName ? `, in ${headerName}` : ""}${task.done ? ", done" : ""}${
             due ? `, ${due.label}` : ""
           }${
             due && due.schedule ? `, repeats ${due.schedule}` : ""
@@ -230,6 +234,13 @@ export default function TaskCard({
               />
             ) : null}
           </View>
+          {/* By Date's header tag — its own line, so a long header name
+              never squeezes the task name on a phone */}
+          {headerName ? (
+            <View style={styles.hintRow}>
+              <Badge label={headerName} tone="neutral" outline testID="task-header-tag" />
+            </View>
+          ) : null}
           {/* A hint, not a control: the row's controls stay siblings, so the
               make-up itself lives in the "⋯" menu. Its own line, so it never
               squeezes the name on a phone. */}

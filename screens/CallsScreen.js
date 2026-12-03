@@ -75,8 +75,9 @@ export default function CallsScreen() {
       setModalState(null);
       setActionError(null);
     } catch (err) {
+      // The sheet stays open with the draft for a retry (as on the web FE)
       setActionError(err.message);
-      setModalState(null);
+      setModalState((s) => (s ? { ...s, error: err.message } : s));
     }
   };
 
@@ -264,6 +265,7 @@ export default function CallsScreen() {
       <CallModal
         visible={modalState !== null}
         call={modalState?.mode === "edit" ? modalState.call : null}
+        error={modalState?.error}
         onConfirm={handleSave}
         onCancel={() => setModalState(null)}
       />

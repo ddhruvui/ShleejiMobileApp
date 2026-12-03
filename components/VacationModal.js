@@ -40,7 +40,7 @@ function lengthOf(startDate, endDate) {
  * planning. Coming home early, or forgetting to book it on the first morning,
  * are both edits to a stored range rather than a different state to carry.
  */
-export default function VacationModal({ vacation, onConfirm, onCancel, visible = true }) {
+export default function VacationModal({ vacation, onConfirm, onCancel, visible = true, error }) {
   const today = dateKey(new Date());
   const [startDate, setStartDate] = useState(vacation?.startDate ?? today);
   const [endDate, setEndDate] = useState(vacation?.endDate ?? today);
@@ -67,6 +67,7 @@ export default function VacationModal({ vacation, onConfirm, onCancel, visible =
     <Sheet
       visible={visible}
       onClose={onCancel}
+      error={error}
       title={vacation ? "Edit vacation" : "Book vacation"}
       testID="vacation-sheet"
       footer={

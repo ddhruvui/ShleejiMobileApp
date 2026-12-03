@@ -51,6 +51,29 @@ describe("CallsScreen", () => {
     );
   });
 
+  it("adds from the keyboard's return key", async () => {
+    render(<CallsScreen />);
+    await screen.findByText("Grandma");
+    fireEvent.press(screen.getByLabelText("Add call"));
+    fireEvent.changeText(screen.getByLabelText("Person to call"), "Priya");
+    fireEvent(screen.getByLabelText("Person to call"), "submitEditing");
+    await waitFor(() =>
+      expect(callsApi.create).toHaveBeenCalledWith({ name: "Priya", frequency: "biweekly" }),
+    );
+  });
+
+  it("keeps the sheet and its draft open when a save fails", async () => {
+    callsApi.create.mockRejectedValueOnce(new Error("Server down"));
+    render(<CallsScreen />);
+    await screen.findByText("Grandma");
+    fireEvent.press(screen.getByLabelText("Add call"));
+    fireEvent.changeText(screen.getByLabelText("Person to call"), "Priya");
+    fireEvent.press(screen.getByRole("button", { name: "Add" }));
+    // In the sheet and on the screen behind it
+    expect(await screen.findAllByText("Action failed: Server down")).toHaveLength(2);
+    expect(screen.getByLabelText("Person to call").props.value).toBe("Priya");
+  });
+
   it("deletes through the ⋯ menu and a confirmation", async () => {
     render(<CallsScreen />);
     fireEvent.press(await screen.findByLabelText("More actions for Uncle Raj"));

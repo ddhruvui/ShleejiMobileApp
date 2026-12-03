@@ -130,6 +130,30 @@ describe("OnCallSection", () => {
     await waitFor(() => expect(onShiftsChanged).toHaveBeenCalledTimes(1));
   });
 
+  it("explains the quick-add shorthand while the field is empty", async () => {
+    const addRef = React.createRef();
+    render(<OnCallSection addRef={addRef} />);
+    await screen.findByText("Upcoming");
+    act(() => addRef.current.openAdd());
+    expect(
+      screen.getByText(
+        "Month/day and hours fill the fields below — end with 's' for a secondary shift.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("keeps the sheet open when the save fails", async () => {
+    onCallApi.create.mockRejectedValueOnce(new Error("Server down"));
+    const addRef = React.createRef();
+    render(<OnCallSection addRef={addRef} />);
+    await screen.findByText("Upcoming");
+    act(() => addRef.current.openAdd());
+    fireEvent.changeText(screen.getByLabelText("Quick add on-call shift"), "11/16 9-22");
+    fireEvent.press(screen.getByRole("button", { name: "Add" }));
+    expect(await screen.findAllByText("Action failed: Server down")).toHaveLength(2);
+    expect(screen.getByText("Add on-call shift")).toBeTruthy();
+  });
+
   it("rejects quick-add text that doesn't parse", async () => {
     const addRef = React.createRef();
     render(<OnCallSection addRef={addRef} />);

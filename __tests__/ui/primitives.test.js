@@ -194,6 +194,17 @@ describe("ConfirmModal", () => {
     expect(onConfirm).toHaveBeenCalledWith(undefined, true);
   });
 
+  it("says a destructive confirm can't be undone, but not a positive one", () => {
+    const { rerender } = render(
+      <ConfirmModal visible message="Delete?" onConfirm={() => {}} onCancel={() => {}} />,
+    );
+    expect(screen.getByText("This can't be undone.")).toBeTruthy();
+    rerender(
+      <ConfirmModal visible tone="accent" message="Make up?" onConfirm={() => {}} onCancel={() => {}} />,
+    );
+    expect(screen.queryByText("This can't be undone.")).toBeNull();
+  });
+
   it("confirms without a reason when none is required", () => {
     const onConfirm = jest.fn();
     render(<ConfirmModal visible message="Delete?" onConfirm={onConfirm} onCancel={() => {}} />);

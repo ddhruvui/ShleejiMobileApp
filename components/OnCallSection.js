@@ -95,8 +95,9 @@ export default function OnCallSection({ addRef, onShiftsChanged }) {
       await load();
       if (onShiftsChanged) await onShiftsChanged();
     } catch (err) {
-      setModalState(null);
+      // The sheet stays open with the draft for a retry (as on the web FE)
       setError(err.message);
+      setModalState((s) => (s ? { ...s, error: err.message } : s));
     }
   };
 
@@ -221,6 +222,7 @@ export default function OnCallSection({ addRef, onShiftsChanged }) {
       {modalState && (
         <OnCallModal
           shift={modalState.mode === "edit" ? modalState.shift : undefined}
+          error={modalState.error}
           onConfirm={handleSave}
           onCancel={() => setModalState(null)}
         />

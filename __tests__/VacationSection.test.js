@@ -149,7 +149,13 @@ describe("VacationSection", () => {
     render(<VacationSection addRef={React.createRef()} onTasksChanged={onTasksChanged} />);
 
     fireEvent.press(await screen.findByLabelText("Tasks inside 10 Jan 2027 → 10 Jan 2027"));
-    fireEvent.press(await screen.findByRole("button", { name: "Move to 11 Jan 2027" }));
+    fireEvent.press(await screen.findByRole("button", { name: "Pick a new date for Pay rent" }));
+    // The re-date sheet defaults to the first day back (web FE parity).
+    expect(await screen.findByText('Move "Pay rent"')).toBeTruthy();
+    expect(
+      screen.getByText("This move won't be counted as procrastination — you're away."),
+    ).toBeTruthy();
+    fireEvent.press(screen.getByRole("button", { name: "Move task" }));
     await waitFor(() =>
       expect(tasksApi.update).toHaveBeenCalledWith("t1", {
         ecd: { type: "date", value: "2027-01-11" },
@@ -157,5 +163,46 @@ describe("VacationSection", () => {
       }),
     );
     await waitFor(() => expect(onTasksChanged).toHaveBeenCalled());
+  });
+
+  it("re-dates a task to any picked day, not just the first day back", async () => {
+    vacationsApi.getAll.mockResolvedValue([UPCOMING]);
+    vacationsApi.getTasks.mockResolvedValue([
+      { _id: "t1", name: "Pay rent", headerName: "Home", ecd: { type: "date", value: "2027-01-10" } },
+    ]);
+    tasksApi.update.mockResolvedValue({});
+    render(<VacationSection addRef={React.createRef()} onTasksChanged={jest.fn()} />);
+
+    fireEvent.press(await screen.findByLabelText("Tasks inside 10 Jan 2027 → 10 Jan 2027"));
+    fireEvent.press(await screen.findByRole("button", { name: "Pick a new date for Pay rent" }));
+    fireEvent.press(await screen.findByRole("button", { name: /^Pick date,/ }));
+    act(() => {
+      screen
+        .getByTestId("datetimepicker")
+        .props.onChange({ type: "set" }, new Date(2027, 0, 20));
+    });
+    fireEvent.press(screen.getByRole("button", { name: "Move task" }));
+    await waitFor(() =>
+      expect(tasksApi.update).toHaveBeenCalledWith("t1", {
+        ecd: { type: "date", value: "2027-01-20" },
+        vacationMove: true,
+      }),
+    );
+  });
+
+  it("keeps the re-date sheet open when the move fails", async () => {
+    vacationsApi.getAll.mockResolvedValue([UPCOMING]);
+    vacationsApi.getTasks.mockResolvedValue([
+      { _id: "t1", name: "Pay rent", headerName: "Home", ecd: { type: "date", value: "2027-01-10" } },
+    ]);
+    tasksApi.update.mockRejectedValue(new Error("boom"));
+    render(<VacationSection addRef={React.createRef()} onTasksChanged={jest.fn()} />);
+
+    fireEvent.press(await screen.findByLabelText("Tasks inside 10 Jan 2027 → 10 Jan 2027"));
+    fireEvent.press(await screen.findByRole("button", { name: "Pick a new date for Pay rent" }));
+    fireEvent.press(await screen.findByRole("button", { name: "Move task" }));
+    // Inside the still-open sheet, and on the panel behind it
+    expect(await screen.findAllByText("Action failed: boom")).toHaveLength(2);
+    expect(screen.getByText('Move "Pay rent"')).toBeTruthy();
   });
 });

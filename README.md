@@ -54,7 +54,11 @@ kit), so every tab looks and behaves the same way:
   Next Mon* shortcuts.
 - **Loading, empty and error states** — skeleton placeholders while loading,
   an empty state with a one-tap call to action, and a Retry on load failure.
-  Failed actions show a dismissible "Action failed: …" banner.
+  A Todo load failure only blocks Today and Tasks — the view chips, banners
+  and every other panel keep working. Failed actions show a dismissible
+  "Action failed: …" banner; a form sheet whose save fails stays open with
+  your draft and shows the error inside it, so you can retry. Delete
+  confirmations add "This can't be undone."
 - Touch targets are at least 44pt and icon-only controls carry accessible
   labels.
 
@@ -82,7 +86,8 @@ configured in `api/client.js`).
   never the days), then the streak — with a second line only for notes. Tap a
   task to edit it; the edit sheet of a task owned by a goal or project says so
   at the top ("From a goal" / "From project <name>"). Its "⋯" menu
-  has Edit, Move up, Move down and Delete. A header's "+" adds a task and its
+  has Edit, Move up, Move down and Delete. A header's "+" adds a task (so does
+  tapping an empty header's "No tasks yet — add one!") and its
   "⋯" menu has Rename, Move up, Move down and Delete
 - **Views**: a swipeable chip row under the title — **Today**, **Tasks**,
   **Insights**, **Events**, **Life Events**, **Goals**, **Projects**,
@@ -98,7 +103,8 @@ configured in `api/client.js`).
   the task list) and drops it from the list Inside Tasks, a **Lists / By date** toggle
   switches between the header lists and **By date** (open tasks grouped by
   calendar date under *Today*, *Overdue* and *Upcoming* labels, recurring
-  tasks surfacing under today when due, "No date" last). By date is
+  tasks surfacing under today when due, "No date" last; each card is tagged
+  with its header's name, since the groups mix headers). By date is
   independent of the panels and applies again when a panel closes.
 - **Events** — reusable task bundles (e.g. "Burger Night" with its shopping
   list), shown as an expandable list (same as the web app): each card has the
@@ -211,8 +217,9 @@ configured in `api/client.js`).
   it, came home early) or deleted (tap a row to edit, "⋯" for Edit/Delete).
   Rows show the length, whether the trip is past/upcoming/on now, and a
   **Tasks** button expands a **re-date list**: the undone one-time
-  dated tasks that fall inside the window, each with a one-tap "Move to <first
-  day back>". Those moves are sent with `vacationMove`, so they're never
+  dated tasks that fall inside the window, each with **Pick a new date**: a
+  sheet ("Move "<task>"") that defaults to the first day back and lets you
+  pick any other day. Those moves are sent with `vacationMove`, so they're never
   counted as postponement — needed because a trip booked in advance is re-dated
   before it starts. Repeating tasks aren't listed: they can't be moved without
   changing their schedule, so the backend excuses those days instead. **An
@@ -228,11 +235,11 @@ configured in `api/client.js`).
   shifts count as one stretch of cover; when you're free right now it opens
   with "Not on call now · until …", and it ends with "Nothing scheduled
   after …". The title-bar "+" opens a bottom sheet
-  whose quick-add field takes the shorthand `11/16 9-22` (add `s` for
+  whose quick-add field (with a hint while empty) takes the shorthand `11/16 9-22` (add `s` for
   secondary; `22-6` runs past midnight; `24` is a legal end) and fills the
   type, date and time fields; Primary is the default. Ended shifts disappear
   the minute they end and the backend deletes them overnight — there is no
-  past list. **A running shift shows an "on call · Xh left" banner above every
+  past list. **A running shift shows an "on call now · until … · Xh left" banner above every
   Todo view.** Same behaviour as the web app's On-call view
 - **What vacation changes** — it's a lens on the history, not a pause button:
   the backend cron runs unchanged, and anything ticked off while away still
@@ -245,6 +252,8 @@ configured in `api/client.js`).
   and coach reports are skipped entirely; the first report back opens with a
   restart plan
 - **Insights** — habit stats and AI coaching from the backend archive:
+  - Habits heading: how many habits, and the window the rates cover
+    ("Last 28 days")
   - Habit cards: completion %, current/best streak, the **all-time** number of
     times the habit has been done, and a dot row of recent scheduled days
     (habits = tasks scheduled by day of week). The dots have three states — hit,
@@ -259,7 +268,8 @@ configured in `api/client.js`).
     button — "Calls to make" appears only for reports generated after the
     Calls feature. The backend generates a report on its own **once per day**;
     "Generate now" is not limited by that, except while on vacation, when
-    reports are paused and the button is disabled
+    reports are paused and the button is disabled ("Paused while you're on
+    vacation")
   - A vacation notice when relevant: that the numbers are frozen and as of which
     day, a welcome-back line after a trip, or how many vacation days in the
     period were excluded from the rates
@@ -314,6 +324,7 @@ Shleeji/
 │   ├── InsightsSection.js     # Insights view (stats + AI report)
 │   ├── VacationSection.js     # Vacation view (ranges + the re-date list)
 │   ├── VacationModal.js       # Book/edit a vacation (two inclusive dates)
+│   ├── RedateModal.js         # Move one task out of a vacation to a picked day
 │   ├── OnCallSection.js       # On-call view (agenda of shifts + off-call gaps)
 │   ├── OnCallModal.js         # Add/edit shift bottom sheet (quick add, type, times)
 │   ├── EventsSection.js  EventModal.js  ScheduleEventModal.js   # Events view
@@ -379,7 +390,7 @@ npm run publish -- "message" # OTA update to preview branch
 ## Notes
 
 - The Insights tab requires the backend to be deployed with the `/archive` and
-  `/insights` endpoints; "Generate now" additionally needs `ANTHROPIC_API_KEY`
+  `/insights` endpoints; "Generate now" additionally needs `GEMINI_API_KEY`
   configured on the server.
 - The Goals view requires the backend to be deployed with the `/goals`
   endpoints (it shows an error banner until then).

@@ -180,6 +180,24 @@ describe("TodoScreen", () => {
     expect(screen.getByText("Overdue")).toBeTruthy();
     expect(screen.getByText("Walk 20 min")).toBeTruthy(); // recurring, due today
     expect(screen.queryByText("Book flights")).toBeNull();
+    // Each card names its header, as the web FE's header tag does
+    const tags = screen.getAllByTestId("task-header-tag");
+    expect(tags.some((t) => within(t).queryByText("Work"))).toBe(true);
+    expect(tags.some((t) => within(t).queryByText("One Step At A Time"))).toBe(true);
+    expect(screen.getByLabelText(/^Review roadmap, in Work/)).toBeTruthy();
+  });
+
+  it("names no header on cards in the Lists view", async () => {
+    await renderTodo();
+    expect(screen.queryAllByTestId("task-header-tag")).toHaveLength(0);
+  });
+
+  it("opens Add task from an empty header's placeholder", async () => {
+    headersApi.getAll.mockResolvedValue([...HEADERS, { _id: "e", name: "Errands", priority: 2 }]);
+    tasksApi.getAll.mockImplementation((id) => Promise.resolve(TASKS[id] || []));
+    await renderTodo();
+    fireEvent.press(screen.getByRole("button", { name: "No tasks yet — add one to Errands" }));
+    expect(await screen.findByText("in Errands", { includeHiddenElements: true })).toBeTruthy();
   });
 
   it("toggles a task and mirrors it to linked projects", async () => {
@@ -302,5 +320,16 @@ describe("TodoScreen", () => {
     expect(await screen.findByText("Network request failed")).toBeTruthy();
     fireEvent.press(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("Review roadmap")).toBeTruthy();
+  });
+
+  it("keeps the view chips and panels usable when the list can't load", async () => {
+    headersApi.getAll.mockRejectedValue(new Error("Network request failed"));
+    render(<TodoScreen />);
+    expect(await screen.findByText("Network request failed")).toBeTruthy();
+    expect(screen.queryByLabelText("Add header")).toBeNull();
+    fireEvent.press(screen.getByTestId("chip-goals"));
+    expect(screen.getByText("Goals panel")).toBeTruthy();
+    expect(screen.queryByText("Network request failed")).toBeNull();
+    expect(screen.getByLabelText("Add goal")).toBeTruthy();
   });
 });

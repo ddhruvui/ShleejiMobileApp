@@ -8,6 +8,7 @@ import { StyleSheet, View, Text, Pressable } from "react-native";
 import * as vacationsApi from "../api/vacations";
 import * as tasksApi from "../api/tasks";
 import VacationModal from "./VacationModal";
+import RedateModal from "./RedateModal";
 import ConfirmModal from "./ConfirmModal";
 import {
   ActionSheet,
@@ -97,6 +98,10 @@ export default function VacationSection({ onTasksChanged, addRef, onStatusChange
   const [openTasksFor, setOpenTasksFor] = useState(null);
   const [tasks, setTasks] = useState([]);
   const [tasksLoading, setTasksLoading] = useState(false);
+  // The task being re-dated and the vacation it sits in (the sheet's default
+  // is the first day back); null while no re-date sheet is open.
+  const [redating, setRedating] = useState(null);
+  const [redateBusy, setRedateBusy] = useState(false);
 
   // This panel has no toolbar of its own: TodoScreen's title-bar "+" opens the
   // book-vacation modal through this handle while the Vacation view shows.
@@ -139,6 +144,7 @@ export default function VacationSection({ onTasksChanged, addRef, onStatusChange
       setError(null);
     } catch (err) {
       setError(err.message);
+      setModalState((s) => (s ? { ...s, error: err.message } : s));
     }
   };
 
@@ -174,19 +180,27 @@ export default function VacationSection({ onTasksChanged, addRef, onStatusChange
     setTasksLoading(false);
   };
 
-  const handleRedate = async (task, vacation) => {
+  const handleRedate = async (date) => {
+    if (!redating) return;
+    const { task, vacation } = redating;
+    setRedateBusy(true);
     try {
       // vacationMove is the whole point of this flow: without it the backend
       // would read a planned move as an unexcused postpone.
       await tasksApi.update(task._id, {
-        ecd: { type: "date", value: dayAfter(vacation.endDate) },
+        ecd: { type: "date", value: date },
         vacationMove: true,
       });
       setTasks(await vacationsApi.getTasks(vacation._id));
+      setRedating(null);
       setError(null);
       if (onTasksChanged) await onTasksChanged();
     } catch (err) {
+      // The sheet stays open so the pick can be retried (as on the web FE).
       setError(err.message);
+      setRedating((r) => (r ? { ...r, error: err.message } : r));
+    } finally {
+      setRedateBusy(false);
     }
   };
 
@@ -346,10 +360,11 @@ export default function VacationSection({ onTasksChanged, addRef, onStatusChange
                             </Text>
                           </View>
                           <Button
-                            title={`Move to ${formatDay(dayAfter(vacation.endDate))}`}
+                            title="Pick a new date"
                             variant="tonal"
-                            icon="arrow-forward"
-                            onPress={() => handleRedate(task, vacation)}
+                            icon="calendar-outline"
+                            onPress={() => setRedating({ task, vacation })}
+                            accessibilityLabel={`Pick a new date for ${task.name}`}
                           />
                         </View>
                       ))
@@ -371,9 +386,20 @@ export default function VacationSection({ onTasksChanged, addRef, onStatusChange
         testID="vacation-menu"
       />
 
+      <RedateModal
+        visible={!!redating}
+        taskName={redating?.task.name}
+        defaultDate={redating ? dayAfter(redating.vacation.endDate) : undefined}
+        busy={redateBusy}
+        error={redating?.error}
+        onConfirm={handleRedate}
+        onCancel={() => setRedating(null)}
+      />
+
       {modalState && (
         <VacationModal
           vacation={modalState.mode === "edit" ? modalState.vacation : undefined}
+          error={modalState.error}
           onConfirm={handleSave}
           onCancel={() => setModalState(null)}
         />

@@ -157,6 +157,8 @@ describe("Dream tab", () => {
     it("adds one from the section +", async () => {
       affirmationsApi.create.mockResolvedValue({ _id: "a3", name: "I am enough" });
       await renderDream();
+      // The list is refetched after a save (web FE parity)
+      affirmationsApi.getAll.mockResolvedValue([...AFFIRMATIONS, { _id: "a3", name: "I am enough" }]);
       fireEvent.press(screen.getByLabelText("Add an affirmation"));
       fireEvent.changeText(screen.getByLabelText("Affirmation"), "  I am enough ");
       fireEvent.press(screen.getByRole("button", { name: "Add" }));
@@ -168,6 +170,10 @@ describe("Dream tab", () => {
     it("edits one when its card is tapped", async () => {
       affirmationsApi.update.mockResolvedValue({ _id: "a2", name: "Progress, not perfection" });
       await renderDream();
+      affirmationsApi.getAll.mockResolvedValue([
+        AFFIRMATIONS[0],
+        { _id: "a2", name: "Progress, not perfection" },
+      ]);
       fireEvent.press(screen.getByRole("button", { name: "Progress over perfection" }));
       fireEvent.changeText(screen.getByLabelText("Affirmation"), "Progress, not perfection");
       fireEvent.press(screen.getByRole("button", { name: "Save" }));
@@ -189,13 +195,18 @@ describe("Dream tab", () => {
       alert.mockRestore();
     });
 
-    it("surfaces a failed save as a dismissible banner", async () => {
+    it("keeps the sheet open on a failed save, then leaves a dismissible banner", async () => {
       affirmationsApi.create.mockRejectedValue(new Error("Server down"));
       await renderDream();
       fireEvent.press(screen.getByLabelText("Add an affirmation"));
       fireEvent.changeText(screen.getByLabelText("Affirmation"), "x");
       fireEvent.press(screen.getByRole("button", { name: "Add" }));
-      expect(await screen.findByText("Action failed: Server down")).toBeTruthy();
+      // Shown inside the still-open sheet (draft kept for a retry) and on the
+      // section behind it
+      expect(await screen.findAllByText("Action failed: Server down")).toHaveLength(2);
+      expect(screen.getByLabelText("Affirmation").props.value).toBe("x");
+      fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+      expect(screen.getAllByText("Action failed: Server down")).toHaveLength(1);
       fireEvent.press(screen.getByLabelText("Dismiss"));
       expect(screen.queryByText("Action failed: Server down")).toBeNull();
     });

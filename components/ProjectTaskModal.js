@@ -5,10 +5,12 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import { Sheet, SheetActions, Button, Chip, TextField, FieldLabel } from "./ui";
 import { dateShortcuts, formatDateToISO, prettyDateKey } from "./EcdPicker";
 import { colors, radii, spacing, type, HIT_TARGET } from "../theme";
+import { todayDateKey } from "../utils/ecd";
 
-function todayInputVal() {
-  return new Date().toISOString().slice(0, 10);
-}
+// Today's LOCAL date key — never `toISOString()`, which is the UTC date and
+// lands on tomorrow in the evening west of UTC (mirrors the web FE's
+// ProjectTaskModal, which defaults to `todayDateKey()`).
+const todayInputVal = todayDateKey;
 
 const DUE_MODES = [
   { value: "none", label: "None" },
@@ -117,6 +119,7 @@ export default function ProjectTaskModal({
         value={name}
         onChangeText={setName}
         returnKeyType="done"
+        onSubmitEditing={handleSubmit}
       />
 
       <View style={styles.due}>

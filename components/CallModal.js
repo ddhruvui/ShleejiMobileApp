@@ -14,7 +14,7 @@ const FREQUENCIES = [
  *
  * onConfirm receives { name, frequency }.
  */
-export default function CallModal({ visible, call, onConfirm, onCancel }) {
+export default function CallModal({ visible, call, onConfirm, onCancel, error }) {
   const [name, setName] = useState("");
   const [frequency, setFrequency] = useState("biweekly");
   const nameRef = useRef(null);
@@ -39,6 +39,7 @@ export default function CallModal({ visible, call, onConfirm, onCancel }) {
     <Sheet
       visible={visible}
       onClose={onCancel}
+      error={error}
       title={isEdit ? "Edit call" : "Add call"}
       subtitle={isEdit ? undefined : "Someone to ring every cycle"}
       footer={
@@ -61,6 +62,7 @@ export default function CallModal({ visible, call, onConfirm, onCancel }) {
         value={name}
         onChangeText={setName}
         returnKeyType="done"
+        onSubmitEditing={handleConfirm}
       />
       <FieldLabel>How often</FieldLabel>
       <SegmentedControl

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { StyleSheet, View, Text, ScrollView, RefreshControl } from "react-native";
+import { StyleSheet, View, Text, ScrollView, RefreshControl, Pressable } from "react-native";
 import * as headersApi from "../api/headers";
 import * as tasksApi from "../api/tasks";
 import TaskCard from "../components/TaskCard";
@@ -497,6 +497,9 @@ export default function TodoScreen() {
 
   const addTaskHeader = headers.find((h) => h._id === addTaskHeaderId);
 
+  // By Date mixes every header's tasks, so each card names its header
+  const headerNameById = new Map(headers.map((h) => [h._id, h.name]));
+
   // Daily habit tasks under "One Step At A Time" are linked to their goal
   // step by name — TaskCard locks name/schedule edits for them.
   const oneStepHeaderIds = new Set(
@@ -582,6 +585,8 @@ export default function TodoScreen() {
   const titleBarAdd = (() => {
     // Nothing to add in Insights or Today
     if (panel === "insights" || panel === "today") return null;
+    // No header list to add to until it has loaded
+    if (!panel && (loading || error)) return null;
     if (panel && PANEL_ADD[panel]) {
       const { label, ref } = PANEL_ADD[panel];
       return { label, onPress: () => ref.current?.openAdd() };
@@ -600,20 +605,17 @@ export default function TodoScreen() {
     !loading && !error ? ` · ${dueTodayCount} due today` : ""
   }`;
 
-  if (loading || error) {
-    return (
-      <View style={styles.container}>
-        <ScreenHeader title="Task At Hand" subtitle={todayLine()} />
-        {loading ? (
-          <View style={styles.padded}>
-            <SkeletonList groups={3} rows={3} />
-          </View>
-        ) : (
-          <ErrorState message={error} onRetry={loadAll} />
-        )}
-      </View>
-    );
-  }
+  /* Loading / load failure only blocks the views built from the header list
+     (Today and Tasks) — the chips, banners and every other panel keep working,
+     the same as the web FE's renderLoadState. */
+  const tasksBlocked = loading || !!error;
+  const loadState = loading ? (
+    <View style={styles.padded}>
+      <SkeletonList groups={3} rows={3} />
+    </View>
+  ) : (
+    <ErrorState message={error} onRetry={loadAll} />
+  );
 
   const renderTaskCard = (task, extra) => (
     <TaskCard
@@ -736,14 +738,16 @@ export default function TodoScreen() {
               <Text style={[styles.bannerStrong, styles.onCallType]}>
                 {currentShift.type === "primary" ? "Primary" : "Secondary"}
               </Text>{" "}
-              on call · until{" "}
+              on call now · until{" "}
               {currentShift.end === "24:00" ? "midnight" : currentShift.end} ·{" "}
               {formatDuration(minutesLeft(currentShift, clock))} left
             </BannerText>
           </Banner>
         )}
 
-        {panel === "today" && (
+        {(panel === "today" || panel === null) && tasksBlocked && loadState}
+
+        {panel === "today" && !tasksBlocked && (
           <TodayList
             tasks={todayTasks(headers, todayDateKey())}
             onToggleDone={(task) => handleToggleDone(task.headerId)(task._id)}
@@ -787,7 +791,7 @@ export default function TodoScreen() {
           <OnCallSection addRef={onCallAddRef} onShiftsChanged={refreshOnCall} />
         )}
 
-        {panel === null && (
+        {panel === null && !tasksBlocked && (
           <SegmentedControl
             testID="list-mode"
             style={styles.segmented}
@@ -802,6 +806,7 @@ export default function TodoScreen() {
 
         {/* Headers */}
         {panel === null &&
+          !tasksBlocked &&
           !byDateMode &&
           headers.map((header, idx) => {
             const visibleTasks = header.tasks;
@@ -847,14 +852,22 @@ export default function TodoScreen() {
                     onDelete: handleDeleteTask(header._id),
                   }),
                 )}
+                {/* Tappable, like the web FE's empty-header button */}
                 {visibleTasks.length === 0 && (
-                  <Text style={styles.emptyText}>No tasks yet — add one!</Text>
+                  <Pressable
+                    onPress={() => setAddTaskHeaderId(header._id)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`No tasks yet — add one to ${header.name}`}
+                    style={({ pressed }) => [styles.emptyRow, pressed && styles.emptyRowPressed]}
+                  >
+                    <Text style={styles.emptyText}>No tasks yet — add one!</Text>
+                  </Pressable>
                 )}
               </Card>
             );
           })}
 
-        {panel === null && !byDateMode && headers.length === 0 && (
+        {panel === null && !tasksBlocked && !byDateMode && headers.length === 0 && (
           <EmptyState
             compact
             icon="file-tray-outline"
@@ -868,6 +881,7 @@ export default function TodoScreen() {
         {/* By Date view: present, past and future sections headed by date,
             separated by labelled dividers */}
         {panel === null &&
+          !tasksBlocked &&
           byDateMode &&
           byDateSections.map((section) => (
             <React.Fragment key={section.key}>
@@ -892,13 +906,17 @@ export default function TodoScreen() {
                     <CountPill count={group.tasks.length} style={styles.groupCount} />
                   </View>
                   {group.tasks.map((task) =>
-                    renderTaskCard(task, { isFirst: true, isLast: true }),
+                    renderTaskCard(task, {
+                      isFirst: true,
+                      isLast: true,
+                      headerName: headerNameById.get(task.headerId),
+                    }),
                   )}
                 </Card>
               ))}
             </React.Fragment>
           ))}
-        {panel === null && byDateMode && byDateSections.length === 0 && (
+        {panel === null && !tasksBlocked && byDateMode && byDateSections.length === 0 && (
           <EmptyState compact icon="calendar-outline" title="No dated tasks to show." />
         )}
       </ScrollView>
@@ -1068,12 +1086,17 @@ const styles = StyleSheet.create({
   groupCount: {
     marginRight: spacing.md,
   },
-  emptyText: {
-    ...type.subhead,
-    color: colors.textTertiary,
-    textAlign: "center",
-    paddingVertical: spacing.xl,
+  emptyRow: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.divider,
+  },
+  emptyRowPressed: {
+    backgroundColor: colors.surfaceMuted,
+  },
+  emptyText: {
+    ...type.subhead,
+    color: colors.primaryText,
+    textAlign: "center",
+    paddingVertical: spacing.xl,
   },
 });

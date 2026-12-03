@@ -32,7 +32,7 @@ const MONO = Platform.OS === "ios" ? "Menlo" : "monospace";
  * below, which stay editable. Primary is the default type. Times are typed
  * rather than picked so "24:00" (until midnight) stays expressible.
  */
-export default function OnCallModal({ shift, onConfirm, onCancel, visible = true }) {
+export default function OnCallModal({ shift, onConfirm, onCancel, visible = true, error }) {
   const [quick, setQuick] = useState("");
   const [date, setDate] = useState(shift?.date ?? dateKeyOf(new Date()));
   const [start, setStart] = useState(shift?.start ?? "09:00");
@@ -81,6 +81,7 @@ export default function OnCallModal({ shift, onConfirm, onCancel, visible = true
     <Sheet
       visible={visible}
       onClose={onCancel}
+      error={error}
       title={shift ? "Edit on-call shift" : "Add on-call shift"}
       testID="oncall-sheet"
       footer={
@@ -113,7 +114,10 @@ export default function OnCallModal({ shift, onConfirm, onCancel, visible = true
         helper={
           quickTyped && parsed
             ? `${formatDateKey(parsed.date)} · ${parsed.start} → ${parsed.end}${isOvernight(parsed) ? " (+1 day)" : ""} · ${formatDuration(shiftMinutes(parsed))} · ${parsed.type}`
-            : undefined
+            : quickTyped
+              ? undefined
+              : // Empty: say what the field understands (web FE parity)
+                "Month/day and hours fill the fields below — end with 's' for a secondary shift."
         }
         error={
           quickTyped && !parsed

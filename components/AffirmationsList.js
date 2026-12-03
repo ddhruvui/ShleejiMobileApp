@@ -53,13 +53,16 @@ export default function AffirmationsList({ addRef, onCountChange }) {
 
   const handleAdd = async (name) => {
     try {
-      const created = await affirmationsApi.create({ name });
-      setAffirmations((prev) => [...prev, created]);
+      await affirmationsApi.create({ name });
+      // Refetch rather than patch (web FE parity): picks up the other
+      // client's changes too
+      await loadAll();
       setModalState(null);
       setActionError(null);
     } catch (err) {
+      // The sheet stays open with the draft for a retry (as on the web FE)
       setActionError(err.message);
-      setModalState(null);
+      setModalState((s) => (s ? { ...s, error: err.message } : s));
     }
   };
 
@@ -67,15 +70,13 @@ export default function AffirmationsList({ addRef, onCountChange }) {
     const target = modalState?.affirmation;
     if (!target) return;
     try {
-      const updated = await affirmationsApi.update(target._id, { name });
-      setAffirmations((prev) =>
-        prev.map((a) => (a._id === updated._id ? updated : a)),
-      );
+      await affirmationsApi.update(target._id, { name });
+      await loadAll();
       setModalState(null);
       setActionError(null);
     } catch (err) {
       setActionError(err.message);
-      setModalState(null);
+      setModalState((s) => (s ? { ...s, error: err.message } : s));
     }
   };
 
@@ -100,7 +101,7 @@ export default function AffirmationsList({ addRef, onCountChange }) {
               setActionError(null);
             } catch (err) {
               setActionError(err.message);
-              setModalState(null);
+              setModalState((s) => (s ? { ...s, error: err.message } : s));
             }
           },
         },
@@ -180,6 +181,7 @@ export default function AffirmationsList({ addRef, onCountChange }) {
         affirmation={
           modalState?.mode === "edit" ? modalState.affirmation : null
         }
+        error={modalState?.error}
         onConfirm={modalState?.mode === "edit" ? handleEdit : handleAdd}
         onDelete={handleDelete}
         onCancel={() => setModalState(null)}

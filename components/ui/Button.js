@@ -34,6 +34,7 @@ export default function Button({
   style,
   testID,
   accessibilityLabel,
+  accessibilityHint,
 }) {
   const v = VARIANTS[variant] || VARIANTS.primary;
   const inactive = disabled || loading;
@@ -44,6 +45,7 @@ export default function Button({
       disabled={inactive}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel || title}
+      accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: inactive, busy: loading }}
       style={({ pressed }) => [
         styles.base,

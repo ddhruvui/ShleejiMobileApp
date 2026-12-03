@@ -8,6 +8,7 @@ import {
   BannerText,
   Button,
   Card,
+  CountPill,
   EmptyState,
   LoadingState,
   ProgressBar,
@@ -114,7 +115,21 @@ export default function InsightsSection() {
 
       {/* ── Habits ── */}
       <View style={styles.section}>
-        <SectionHeader title="Habits" />
+        {/* Count + window mirror the web FE's Habits heading, so the rates
+            below say which period they cover. */}
+        <SectionHeader
+          title="Habits"
+          right={
+            stats ? (
+              <View style={styles.headerMeta}>
+                {stats.habits.length > 0 ? (
+                  <CountPill count={stats.habits.length} />
+                ) : null}
+                <Text style={styles.periodText}>Last {stats.periodDays} days</Text>
+              </View>
+            ) : null
+          }
+        />
         {stats && stats.habits.length > 0 ? (
           stats.habits.map((h) => (
             <HabitCard key={`${h.taskName}-${h.headerName}`} habit={h} />
@@ -213,13 +228,24 @@ export default function InsightsSection() {
               variant="tonal"
               onPress={handleGenerate}
               loading={generating}
-              disabled={!hasArchiveData}
-              // While away it still works, but it reads as "not now".
-              style={onVacation && !generating && hasArchiveData ? styles.dimmed : undefined}
+              // Paused while away — the backend answers 409 on vacation, so
+              // the button is disabled rather than letting the tap fail
+              // (mirrors the web FE).
+              disabled={!hasArchiveData || onVacation}
+              accessibilityHint={
+                onVacation
+                  ? "Paused while you're on vacation"
+                  : hasArchiveData
+                    ? "Generate a fresh AI report"
+                    : "No archive data to analyze yet"
+              }
               testID="insights-generate"
             />
           }
         />
+        {onVacation ? (
+          <Text style={styles.pausedText}>Paused while you're on vacation</Text>
+        ) : null}
         <Card>
           {report ? (
             <>
@@ -531,9 +557,21 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
 
+  headerMeta: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  periodText: {
+    ...type.caption,
+    fontWeight: "400",
+  },
+
   /* Coach */
-  dimmed: {
-    opacity: 0.45,
+  pausedText: {
+    ...type.caption,
+    fontWeight: "400",
+    marginBottom: spacing.sm,
   },
   metaText: {
     ...type.caption,

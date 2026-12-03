@@ -106,6 +106,25 @@ describe("InsightsSection", () => {
     await waitFor(() => expect(insightsApi.generate).toHaveBeenCalledTimes(1));
   });
 
+  it("shows the habit count and the window the rates cover", async () => {
+    render(<InsightsSection />);
+    expect(await screen.findByText("Last 28 days")).toBeTruthy();
+    expect(screen.getByText("1")).toBeTruthy();
+  });
+
+  it("pauses Generate now while on vacation (web parity: backend 409s)", async () => {
+    insightsApi.getStats.mockResolvedValue({
+      ...STATS,
+      vacation: { onVacation: true, vacationDaysInWindow: 2, active: null },
+    });
+    render(<InsightsSection />);
+    const btn = await screen.findByRole("button", { name: "Generate now" });
+    expect(btn.props.accessibilityState.disabled).toBe(true);
+    expect(screen.getByText("Paused while you're on vacation")).toBeTruthy();
+    fireEvent.press(btn);
+    expect(insightsApi.generate).not.toHaveBeenCalled();
+  });
+
   it("surfaces a stats failure as a dismissible error banner", async () => {
     insightsApi.getStats.mockRejectedValue(new Error("boom"));
     insightsApi.getLatest.mockRejectedValue(new Error("none"));

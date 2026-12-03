@@ -12,6 +12,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Banner from "./Banner";
 import { colors, radii, shadows, spacing, type } from "../../theme";
 
 const OFFSCREEN = 600;
@@ -42,6 +43,10 @@ export default function Sheet({
   headerRight,
   children,
   footer,
+  // A failed save, shown inside the sheet: the screen's own "Action failed"
+  // banner sits behind the modal, so a sheet that stays open for a retry
+  // (as the web FE's dialogs do) must carry the message itself.
+  error,
   scroll = true,
   dismissible = true,
   testID,
@@ -91,6 +96,11 @@ export default function Sheet({
   );
 
   const bottomPad = Math.max(insets.bottom, spacing.lg);
+  const errorBanner = error ? (
+    <Banner tone="danger" icon="alert" testID={testID ? `${testID}-error` : undefined}>
+      {`Action failed: ${error}`}
+    </Banner>
+  ) : null;
 
   return (
     <Modal
@@ -150,10 +160,14 @@ export default function Sheet({
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
             >
+              {errorBanner}
               {children}
             </ScrollView>
           ) : (
-            <View style={styles.body}>{children}</View>
+            <View style={styles.body}>
+              {errorBanner}
+              {children}
+            </View>
           )}
 
           {footer ? (

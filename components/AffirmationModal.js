@@ -13,6 +13,7 @@ export default function AffirmationModal({
   onConfirm,
   onDelete,
   onCancel,
+  error,
 }) {
   const [name, setName] = useState("");
   const nameRef = useRef(null);
@@ -36,6 +37,7 @@ export default function AffirmationModal({
     <Sheet
       visible={visible}
       onClose={onCancel}
+      error={error}
       title={isEdit ? "Edit affirmation" : "Add affirmation"}
       subtitle={isEdit ? undefined : "A short line to read every day"}
       headerRight={

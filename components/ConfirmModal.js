@@ -25,6 +25,9 @@ export default function ConfirmModal({
   // no reason and is not archived (onConfirm(undefined, true)).
   requireReason = false,
   reasonLabel = "Why are you deleting this?",
+  // Line under the message. Destructive confirms say it can't be undone, as
+  // every web FE delete dialog does; pass null to drop it.
+  note = tone === "danger" ? "This can't be undone." : null,
 }) {
   const [reason, setReason] = useState("");
   const [noLongerRequired, setNoLongerRequired] = useState(false);
@@ -75,6 +78,7 @@ export default function ConfirmModal({
             {title}
           </Text>
           <Text style={styles.message}>{message}</Text>
+          {note ? <Text style={styles.note}>{note}</Text> : null}
           {requireReason && (
             <Pressable
               onPress={() => setNoLongerRequired((v) => !v)}
@@ -162,6 +166,11 @@ const styles = StyleSheet.create({
     ...type.title,
     fontSize: 20,
     marginBottom: spacing.xs + 2,
+  },
+  note: {
+    ...type.footnote,
+    marginTop: -spacing.sm,
+    marginBottom: spacing.lg,
   },
   message: {
     ...type.body,
