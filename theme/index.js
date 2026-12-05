@@ -62,6 +62,18 @@ export const colors = {
   textDisabled: "#B4B9C6",
   textInverse: "#FFFFFF",
 
+  // Journal paper — the ruled page the Journal tab writes on.
+  paper: "#FBF8F0",
+  paperEdge: "#ECE5D4",
+  paperBack: "#F3EEE2",
+  paperRule: "rgba(64, 104, 176, 0.20)",
+  paperMargin: "rgba(208, 72, 72, 0.50)",
+  paperSpine: "rgba(80, 60, 30, 0.10)",
+  ink: "#23252E",
+  inkMuted: "#6C675A",
+  inkSubtle: "#9A9483",
+  inkStamp: "#B5343A",
+
   overlay: "rgba(15, 18, 30, 0.45)",
   scrim: "rgba(6, 8, 14, 0.97)",
   white: "#FFFFFF",
@@ -172,6 +184,25 @@ export const type = {
     textTransform: "uppercase",
     color: colors.textTertiary,
   },
+  // Journal page (ink on paper; lines sit on the 32pt ruling)
+  journalLine: {
+    fontSize: 17,
+    lineHeight: 32,
+    fontWeight: "400",
+    color: colors.ink,
+  },
+  journalSection: {
+    fontSize: 19,
+    lineHeight: 32,
+    fontWeight: "600",
+    color: colors.ink,
+  },
+  journalDate: {
+    fontSize: 22,
+    lineHeight: 26,
+    fontWeight: "600",
+    color: colors.ink,
+  },
 };
 
 export const shadows = {
@@ -197,6 +228,11 @@ export const shadows = {
     elevation: 14,
   },
 };
+
+/** Journal page geometry: every line sits on one ruled line of this height. */
+export const JOURNAL_LINE = 32;
+/** Width of the margin column (left of the red margin line) holding the "–". */
+export const JOURNAL_MARGIN = 40;
 
 /** Minimum touch target (Apple HIG 44pt / Material 48dp). */
 export const HIT_TARGET = 44;

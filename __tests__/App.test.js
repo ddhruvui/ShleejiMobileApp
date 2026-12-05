@@ -10,6 +10,12 @@ jest.mock("../api/vacations", () => ({
   getAll: jest.fn(() => Promise.resolve([])),
 }));
 jest.mock("../api/oncall", () => ({ getAll: jest.fn(() => Promise.resolve([])) }));
+jest.mock("../api/journal", () => ({
+  get: jest.fn((date) =>
+    Promise.resolve({ _id: null, date, habits: [], shortTasks: [], longTasks: [], notes: "" }),
+  ),
+  save: jest.fn(() => Promise.resolve({})),
+}));
 jest.mock("../utils/goalSync", () => ({
   ...jest.requireActual("../utils/goalSync"),
   fetchOneStepStreaks: jest.fn(() => Promise.resolve(null)),
@@ -18,16 +24,16 @@ jest.mock("../utils/goalSync", () => ({
 const tab = (name) => screen.getByRole("tab", { name });
 
 describe("App navigation", () => {
-  it("opens on Dream with four named tabs, labelling only the active one", async () => {
+  it("opens on Dream with five named tabs, labelling only the active one", async () => {
     render(<App />);
     expect(await screen.findByText("Dream Board")).toBeTruthy();
     await screen.findByText("No affirmations yet"); // let the Dream tab finish loading
-    for (const name of ["Dream", "Todo", "Calls", "Counter"]) {
+    for (const name of ["Dream", "Todo", "Journal", "Calls", "Counter"]) {
       expect(tab(name)).toBeTruthy();
     }
     // Affirmations live on the Dream tab now, not in a tab of their own
     expect(screen.queryByRole("tab", { name: "Affirmations" })).toBeNull();
-    expect(screen.getAllByRole("tab")).toHaveLength(4);
+    expect(screen.getAllByRole("tab")).toHaveLength(5);
     expect(tab("Dream")).toBeSelected();
     expect(screen.queryByText("Counter")).toBeNull(); // inactive: icon only
   });
@@ -41,5 +47,13 @@ describe("App navigation", () => {
     fireEvent.press(tab("Calls"));
     expect(tab("Todo")).toBeSelected();
     expect(await screen.findByText("Task At Hand")).toBeTruthy();
+  });
+
+  it("opens the Journal tab on today's blank page", async () => {
+    render(<App />);
+    await screen.findByText("No affirmations yet"); // let the Dream tab finish loading
+    fireEvent.press(tab("Journal"));
+    expect(await screen.findByRole("button", { name: "Habits line 1, empty" })).toBeTruthy();
+    expect(tab("Journal")).toBeSelected();
   });
 });

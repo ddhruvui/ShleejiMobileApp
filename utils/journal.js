@@ -1,0 +1,85 @@
+/**
+ * Journal page dates and section model (mirrors TaskAtHandFE
+ * src/utils/journal.ts — change both together).
+ *
+ * A journal page is keyed by the user's local calendar day ("YYYY-MM-DD").
+ * Dates are built from local components and parsed manually — never
+ * `new Date("YYYY-MM-DD")`, which would shift across timezones.
+ */
+
+import { isBlankMarkup } from "./journalMarkup";
+
+export const JOURNAL_SECTIONS = [
+  { key: "habits", title: "Habits", placeholder: "e.g. Dhun - 100ct", addLabel: "Add a habit" },
+  { key: "shortTasks", title: "Short tasks", placeholder: "Something small for today", addLabel: "Add a short task" },
+  { key: "longTasks", title: "Long tasks", placeholder: "A bigger thing you're working on", addLabel: "Add a long task" },
+];
+
+const pad = (n) => String(n).padStart(2, "0");
+
+/** "YYYY-MM-DD" for a Date's local calendar day. */
+export function journalDateKey(date) {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** A local Date (midnight) for a "YYYY-MM-DD" key. */
+export function dateFromKey(key) {
+  const [y, m, d] = key.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+
+/** The key `days` days after (or before, when negative) `key`. */
+export function shiftDay(key, days) {
+  const d = dateFromKey(key);
+  d.setDate(d.getDate() + days);
+  return journalDateKey(d);
+}
+
+/** 1-based day of the year. */
+export function dayOfYear(key) {
+  const d = dateFromKey(key);
+  const start = new Date(d.getFullYear(), 0, 1);
+  return Math.round((d.getTime() - start.getTime()) / 86400000) + 1;
+}
+
+/** ISO 8601 week number (weeks start Monday; week 1 holds the first Thursday). */
+export function isoWeek(key) {
+  const [y, m, d] = key.split("-").map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d));
+  const day = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+  return Math.ceil(((t.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+}
+
+/** First and last day keys of the month containing `key`. */
+export function monthBounds(key) {
+  const d = dateFromKey(key);
+  const first = new Date(d.getFullYear(), d.getMonth(), 1);
+  const last = new Date(d.getFullYear(), d.getMonth() + 1, 0);
+  return { from: journalDateKey(first), to: journalDateKey(last) };
+}
+
+/** "Today" / "Yesterday" / "" (any other day, future included) for the page stamp. */
+export function pageStamp(key, todayKey) {
+  if (key === todayKey) return "Today";
+  if (key === shiftDay(todayKey, -1)) return "Yesterday";
+  return "";
+}
+
+/** The fields a save sends: blank lines dropped, notes as written. */
+export function pageBody(page) {
+  const lines = (list) => (list || []).filter((l) => !isBlankMarkup(l));
+  return {
+    habits: lines(page.habits),
+    shortTasks: lines(page.shortTasks),
+    longTasks: lines(page.longTasks),
+    notes: isBlankMarkup(page.notes || "") ? "" : page.notes,
+  };
+}
+
+/** True when a page has nothing written on it. */
+export function isPageEmpty(page) {
+  const b = pageBody(page);
+  return !b.habits.length && !b.shortTasks.length && !b.longTasks.length && !b.notes;
+}

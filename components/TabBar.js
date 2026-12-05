@@ -22,6 +22,7 @@ import {
 export const TAB_ICONS = {
   Dream: ["sparkles", "sparkles-outline"],
   Todo: ["checkbox", "checkbox-outline"],
+  Journal: ["book", "book-outline"],
   Calls: ["call", "call-outline"],
   Counter: ["radio-button-on", "radio-button-off"],
 };

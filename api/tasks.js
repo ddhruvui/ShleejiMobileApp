@@ -10,6 +10,7 @@
  */
 
 import { apiFetch } from "./client";
+import { journalDateKey } from "../utils/journal";
 
 /** GET /tasks?headerId=:id — returns all tasks for a header sorted by priority ASC */
 export const getAll = (headerId) => apiFetch(`/tasks?headerId=${headerId}`);
@@ -28,10 +29,17 @@ export const create = (body) =>
  * event so the AI insights can tell a reason-less postpone (procrastination)
  * from a valid deferral. It is ignored otherwise and never stored on the task.
  */
+// Every `done: true` also carries `journalDate` (the local day): the backend
+// writes a task ticked done into that day's journal page (mirrors web
+// `src/api/tasks.ts`).
 export const update = (id, body) =>
   apiFetch(`/tasks/${id}`, {
     method: "PUT",
-    body: JSON.stringify(body),
+    body: JSON.stringify(
+      body && body.done === true && !body.journalDate
+        ? { ...body, journalDate: journalDateKey(new Date()) }
+        : body,
+    ),
   });
 
 /**

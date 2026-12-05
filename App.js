@@ -6,6 +6,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import DreamScreen from "./screens/DreamScreen";
 import TodoScreen from "./screens/TodoScreen";
+import JournalScreen from "./screens/JournalScreen";
 import CallsScreen from "./screens/CallsScreen";
 import CounterScreen from "./screens/CounterScreen";
 import TabBar from "./components/TabBar";
@@ -46,6 +47,7 @@ export default function App() {
         >
           <Tab.Screen name="Dream" component={DreamScreen} />
           <Tab.Screen name="Todo" component={TodoScreen} />
+          <Tab.Screen name="Journal" component={JournalScreen} />
           <Tab.Screen name="Calls" component={CallsScreen} />
           <Tab.Screen name="Counter" component={CounterScreen} />
         </Tab.Navigator>

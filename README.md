@@ -1,11 +1,12 @@
 # Shleeji
 
-Expo / React Native mobile app for TaskAtHand, with four tabs:
+Expo / React Native mobile app for TaskAtHand, with five tabs:
 
 | Tab       | What it does                                                                 |
 | --------- | ---------------------------------------------------------------------------- |
 | **Dream** | The vision board first — inspiration images from the photo library (masonry grid; tap one to view it full screen, swipe left/right to move between photos, reorder or remove it) — followed by your **daily affirmations**, short lines to read every day (add, edit, delete; synced with the web app via the backend). The header "+" asks whether to add photos or an affirmation, and each section has its own "+". The screen stays awake while this tab is open, including with a photo expanded |
 | **Todo**  | Full TaskAtHand client — headers, tasks, ECDs, filters, and Insights         |
+| **Journal** | One page per day, written by hand: **Habits**, **Short tasks** and **Long tasks** as "–" pointers, plus free-form **Notes**. Every page starts blank (nothing carries over). Tap a line to edit it; Return adds the next pointer, backspace on an empty one removes it. Select text and use the **B / U / S** toolbar for bold, underline and strikethrough. Arrows, **Today** or a swipe turn the page with a page-flip. Saves automatically (synced with the web app via the backend). **Tasks you tick done** (here or on the web) are written into that day's page: repeating and "One Step At A Time" tasks go straight into Habits; anything else waits in a tray at the top ("Done today — short or long?") where you file it as **Short** or **Long**, or leave it out (**×**). The page refreshes whenever you open the tab |
 | **Calls** | People to ring — Biweekly and Monthly sections; check off who you've called (the backend cron unchecks biweekly people on the 15th and everyone on the last day of the month); add, edit, delete (synced with the web app via the backend) |
 | **Counter** | Mada counter — taps accumulate; every 108 clicks converts to 1 mada        |
 
@@ -20,7 +21,9 @@ date views, a project in Projects, a goal in Goals, an event in Events, a life
 event in Life Events, a vacation in Vacation, an on-call shift in On-call,
 and is hidden in Today and Insights
 (nothing to add there).
-**Counter** is the exception — it keeps a pair of labelled buttons,
+**Journal** has no screen "+" — each section of the page has its own
+"+ Add …" row, and the header holds the previous/next day arrows and **Today**.
+**Counter** is the other exception — it keeps a pair of labelled buttons,
 **Reset** and **+ Add**, at the right of its header (a bare "+" next to a
 tap-to-count pad would read as "count one").
 
@@ -59,6 +62,9 @@ kit), so every tab looks and behaves the same way:
   "Action failed: …" banner; a form sheet whose save fails stays open with
   your draft and shows the error inside it, so you can retry. Delete
   confirmations add "This can't be undone."
+- **Journal paper** — the Journal page uses its own ink-on-paper tokens
+  (`paper*`, `ink*` colours, `type.journal*`, `JOURNAL_LINE` 32pt ruling,
+  `JOURNAL_MARGIN`) so lines sit on ruled lines with a red margin.
 - Touch targets are at least 44pt and icon-only controls carry accessible
   labels.
 
@@ -301,11 +307,12 @@ configured in `api/client.js`).
 
 ```
 Shleeji/
-├── App.js                     # Bottom-tab navigation (Dream / Todo / Calls / Counter)
+├── App.js                     # Bottom-tab navigation (Dream / Todo / Journal / Calls / Counter)
 ├── theme/index.js             # Design tokens: colours, type ramp, spacing, radii, shadows, tab-bar clearance
 ├── screens/
 │   ├── TodoScreen.js          # Todo tab incl. view chips + reminder sync
 │   ├── DreamScreen.js         # Dream tab: the board, then the affirmations
+│   ├── JournalScreen.js       # One journal page per day: pointers + notes, B/U/S, page turns
 │   ├── CallsScreen.js         # Biweekly/Monthly call list (backend-synced)
 │   └── CounterScreen.js       # Mada counter with the 108-bead ring
 ├── components/
@@ -343,6 +350,7 @@ Shleeji/
 │   ├── projects.js            # /projects CRUD (long term projects)
 │   ├── vacations.js           # /vacations CRUD + /status + the re-date task list
 │   ├── oncall.js              # /oncall CRUD (on-call shifts; never affects tasks)
+│   ├── journal.js             # /journal/:date get/save/delete, range list, /sort (file a captured done task)
 │   └── insights.js            # /insights/stats, /insights/latest, /insights/generate
 └── utils/
     ├── ecd.js                 # ECD due-today/date-key helpers
@@ -350,6 +358,8 @@ Shleeji/
     ├── goalSync.js            # goal step ↔ todo sync + habit-day helpers
     ├── projectSync.js         # project task ↔ todo sync helpers
     ├── lifeEventSync.js       # life event ↔ todo sync helpers
+    ├── journal.js             # journal date keys, day/week numbers, save body (mirrors web utils/journal.ts)
+    ├── journalMarkup.js       # **bold** / __underline__ / ~~strike~~ markers + toggleMarker (mirrors web utils/journalMarkup.ts)
     ├── oncall.js              # on-call shift maths, quick-add parser, agenda + gap wording (mirrors web utils/oncall.ts)
     └── notifications.js       # 8:30 AM / 4:00 PM daily reminders (silent on vacation days)
 ├── __tests__/                 # Jest + React Native Testing Library suites
@@ -372,8 +382,8 @@ npm run test:watch   # re-run on save
 ```
 
 Tests use `jest-expo` and React Native Testing Library and live in
-`__tests__/`: the UI kit, the ECD/date helpers, the Today task filter (`today`), the habit-streak lookup (`goalSync`), TaskCard, TodayList and the task forms,
-every screen (Todo, Dream with its board and affirmations, Calls, Counter), every Todo panel
+`__tests__/`: the UI kit, the ECD/date helpers, the Today task filter (`today`), the habit-streak lookup (`goalSync`), the journal markers, date helpers and API modules (`journalMarkup`, `journal`, `api/journal`, and `api/tasks`' journal date on done), TaskCard, TodayList and the task forms,
+every screen (Todo, Dream with its board and affirmations, Journal, Calls, Counter), every Todo panel
 (Insights, Events, Life Events, Goals, Projects, Vacation, On-call) and tab
 navigation. All API modules are mocked per test file, so **tests never
 touch a backend**. They query by role and accessible label, the way a
@@ -388,6 +398,12 @@ npm run publish -- "message" # OTA update to preview branch
 ```
 
 ## Notes
+
+- The Journal tab requires the backend to be deployed with the `/journal`
+  endpoints (including `POST /journal/:date/sort` and `journalDate` on
+  `PUT /tasks/:id`); until then it shows "Failed to load" with Retry.
+- Ticking a task done sends the phone's local date as `journalDate`, so the
+  task lands on the page for the day you ticked it.
 
 - The Insights tab requires the backend to be deployed with the `/archive` and
   `/insights` endpoints; "Generate now" additionally needs `GEMINI_API_KEY`
