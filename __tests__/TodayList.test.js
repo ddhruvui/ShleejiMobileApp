@@ -30,4 +30,28 @@ describe("TodayList", () => {
     expect(screen.getByText("Nothing left for today.")).toBeTruthy();
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
   });
+
+  it("heads the list with the lawn mower quote", () => {
+    render(<TodayList tasks={TASKS} onToggleDone={jest.fn()} />);
+    expect(
+      screen.getByText("“If you want to be a lawn mower, be the best lawn mower”"),
+    ).toBeTruthy();
+  });
+
+  it("shows no restart line without a restart", () => {
+    render(<TodayList tasks={TASKS} onToggleDone={jest.fn()} />);
+    expect(screen.queryByTestId("today-restart")).toBeNull();
+    expect(screen.queryByText(/Restarted from/)).toBeNull();
+  });
+
+  it("shows the restart date in bold with the day and message, even when empty", () => {
+    const restart = { dateLabel: "Dec 11, 2026", day: 3, message: "Keep going." };
+    render(<TodayList tasks={[]} onToggleDone={jest.fn()} restart={restart} />);
+    expect(screen.getByText(/Restarted from/)).toBeTruthy();
+    const date = screen.getByText("Dec 11, 2026");
+    expect(date).toHaveStyle({ fontWeight: "700" });
+    expect(screen.getByText(" · Day 3")).toBeTruthy();
+    expect(screen.getByText("Keep going.")).toBeTruthy();
+    expect(screen.getByText("Nothing left for today.")).toBeTruthy();
+  });
 });

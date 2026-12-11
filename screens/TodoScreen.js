@@ -39,6 +39,8 @@ import {
 } from "../utils/ecd";
 import { syncDailyReminders } from "../utils/notifications";
 import * as vacationsApi from "../api/vacations";
+import * as restartApi from "../api/restart";
+import { restartBanner } from "../utils/restart";
 import * as onCallApi from "../api/oncall";
 import { activeShift, formatDuration, minutesLeft } from "../utils/oncall";
 import {
@@ -209,6 +211,19 @@ export default function TodoScreen() {
     }
   }, []);
 
+  /**
+   * The latest history wipe (POST /restart), for Today's "Restarted from …"
+   * line. A failure is swallowed like the vacation banner's.
+   */
+  const [latestRestart, setLatestRestart] = useState(null);
+  const refreshRestart = useCallback(async () => {
+    try {
+      setLatestRestart(await restartApi.getLatest());
+    } catch {
+      setLatestRestart(null);
+    }
+  }, []);
+
   /** On-call shifts for the banner. A failure just hides the banner. */
   const refreshOnCall = useCallback(async () => {
     try {
@@ -223,7 +238,8 @@ export default function TodoScreen() {
     refreshVacations();
     refreshStreaks();
     refreshOnCall();
-  }, [loadAll, refreshVacations, refreshStreaks, refreshOnCall]);
+    refreshRestart();
+  }, [loadAll, refreshVacations, refreshStreaks, refreshOnCall, refreshRestart]);
 
   // The banner's "time left" and its disappearance follow the device clock.
   useEffect(() => {
@@ -245,7 +261,8 @@ export default function TodoScreen() {
     setRefreshing(true);
     loadAll();
     refreshStreaks();
-  }, [loadAll, refreshStreaks]);
+    refreshRestart();
+  }, [loadAll, refreshStreaks, refreshRestart]);
 
   /* ── Reload tasks for a single header ── */
   const reloadHeaderTasks = useCallback(async (headerId) => {
@@ -750,6 +767,7 @@ export default function TodoScreen() {
         {panel === "today" && !tasksBlocked && (
           <TodayList
             tasks={todayTasks(headers, todayDateKey())}
+            restart={restartBanner(latestRestart?.date, todayDateKey())}
             onToggleDone={(task) => handleToggleDone(task.headerId)(task._id)}
           />
         )}

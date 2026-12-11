@@ -4,6 +4,7 @@ import TodoScreen, { todayLine } from "../../screens/TodoScreen";
 import * as headersApi from "../../api/headers";
 import * as tasksApi from "../../api/tasks";
 import * as vacationsApi from "../../api/vacations";
+import * as restartApi from "../../api/restart";
 import { addDaysToDateKey, todayDateKey } from "../../utils/ecd";
 import { fetchOneStepStreaks, pauseAllStartedSteps } from "../../utils/goalSync";
 import {
@@ -29,6 +30,7 @@ jest.mock("../../api/vacations", () => ({
   getAll: jest.fn(() => Promise.resolve([])),
 }));
 jest.mock("../../api/oncall", () => ({ getAll: jest.fn(() => Promise.resolve([])) }));
+jest.mock("../../api/restart", () => ({ getLatest: jest.fn(() => Promise.resolve(null)) }));
 jest.mock("../../utils/goalSync", () => ({
   ...jest.requireActual("../../utils/goalSync"),
   fetchOneStepStreaks: jest.fn(() => Promise.resolve(null)),
@@ -87,6 +89,7 @@ beforeEach(() => {
   headersApi.getAll.mockResolvedValue(HEADERS);
   tasksApi.getAll.mockImplementation((id) => Promise.resolve(TASKS[id]));
   vacationsApi.getStatus.mockResolvedValue({ onVacation: false });
+  restartApi.getLatest.mockResolvedValue(null);
 });
 
 // The tab opens on Today; most tests exercise the Tasks view.
@@ -118,6 +121,20 @@ describe("TodoScreen — Today", () => {
     expect(screen.queryByText(/^Overdue/)).toBeNull();
     expect(screen.queryByLabelText(/^More actions/)).toBeNull();
     expect(screen.queryByLabelText(/^Add /)).toBeNull();
+  });
+
+  it("shows the quote, and the restart line once the history has been wiped", async () => {
+    restartApi.getLatest.mockResolvedValue({ _id: "r1", date: addDaysToDateKey(today, -1) });
+    await renderToday();
+    expect(screen.getByTestId("today-quote")).toBeTruthy();
+    expect(await screen.findByTestId("today-restart")).toBeTruthy();
+    expect(screen.getByText(" · Day 2")).toBeTruthy();
+  });
+
+  it("shows no restart line when there has never been a restart", async () => {
+    await renderToday();
+    await waitFor(() => expect(restartApi.getLatest).toHaveBeenCalled());
+    expect(screen.queryByTestId("today-restart")).toBeNull();
   });
 
   it("marks a task done from Today and mirrors it like the task list does", async () => {

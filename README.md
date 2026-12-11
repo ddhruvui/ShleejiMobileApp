@@ -5,7 +5,7 @@ Expo / React Native mobile app for TaskAtHand, with five tabs:
 | Tab       | What it does                                                                 |
 | --------- | ---------------------------------------------------------------------------- |
 | **Dream** | The vision board first — inspiration images from the photo library (masonry grid; tap one to view it full screen, swipe left/right to move between photos, reorder or remove it) — followed by your **daily affirmations**, short lines to read every day (add, edit, delete; synced with the web app via the backend). The header "+" asks whether to add photos or an affirmation, and each section has its own "+". The screen stays awake while this tab is open, including with a photo expanded |
-| **Todo**  | Full TaskAtHand client — headers, tasks, ECDs, filters, and Insights         |
+| **Todo**  | Full TaskAtHand client — headers, tasks, ECDs, filters, and Insights. Opens on **Today**, headed by the quote "If you want to be a lawn mower, be the best lawn mower" and — after the history has been wiped with the backend's `POST /restart` — a **Restarted from <date>** line (date in bold) with a day count and a new line of encouragement each day |
 | **Journal** | One page per day, written by hand: **Habits**, **Short tasks** and **Long tasks** as "–" pointers, plus free-form **Notes**. Every page starts blank (nothing carries over). Tap a line to edit it; Return adds the next pointer, backspace on an empty one removes it. Select text and use the **B / U / S** toolbar for bold, underline and strikethrough. Arrows, **Today** or a swipe turn the page with a page-flip. Saves automatically (synced with the web app via the backend). **Tasks you tick done** (here or on the web) are written into that day's page: repeating and "One Step At A Time" tasks go straight into Habits; anything else waits in a tray at the top ("Done today — short or long?") where you file it as **Short** or **Long**, or leave it out (**×**). The page refreshes whenever you open the tab |
 | **Calls** | People to ring — Biweekly and Monthly sections; check off who you've called (the backend cron unchecks biweekly people on the 15th and everyone on the last day of the month); add, edit, delete (synced with the web app via the backend) |
 | **Counter** | Mada counter — taps accumulate; every 108 clicks converts to 1 mada        |
@@ -350,11 +350,13 @@ Shleeji/
 │   ├── projects.js            # /projects CRUD (long term projects)
 │   ├── vacations.js           # /vacations CRUD + /status + the re-date task list
 │   ├── oncall.js              # /oncall CRUD (on-call shifts; never affects tasks)
+│   ├── restart.js             # GET /restart (latest history wipe) + POST /restart
 │   ├── journal.js             # /journal/:date get/save/delete, range list, /sort (file a captured done task)
 │   └── insights.js            # /insights/stats, /insights/latest, /insights/generate
 └── utils/
     ├── ecd.js                 # ECD due-today/date-key helpers
     ├── today.js               # todayTasks — which tasks Today lists (mirrors web utils/today.ts)
+    ├── restart.js             # Today's quote + "Restarted from …" line: date label, day count, encouragement (mirrors web utils/restart.ts)
     ├── goalSync.js            # goal step ↔ todo sync + habit-day helpers
     ├── projectSync.js         # project task ↔ todo sync helpers
     ├── lifeEventSync.js       # life event ↔ todo sync helpers
@@ -382,7 +384,7 @@ npm run test:watch   # re-run on save
 ```
 
 Tests use `jest-expo` and React Native Testing Library and live in
-`__tests__/`: the UI kit, the ECD/date helpers, the Today task filter (`today`), the habit-streak lookup (`goalSync`), the journal markers, date helpers and API modules (`journalMarkup`, `journal`, `api/journal`, and `api/tasks`' journal date on done), TaskCard, TodayList and the task forms,
+`__tests__/`: the UI kit, the ECD/date helpers, the Today task filter (`today`), the restart line helpers and API (`restart`, `api/restart`), the habit-streak lookup (`goalSync`), the journal markers, date helpers and API modules (`journalMarkup`, `journal`, `api/journal`, and `api/tasks`' journal date on done), TaskCard, TodayList and the task forms,
 every screen (Todo, Dream with its board and affirmations, Journal, Calls, Counter), every Todo panel
 (Insights, Events, Life Events, Goals, Projects, Vacation, On-call) and tab
 navigation. All API modules are mocked per test file, so **tests never

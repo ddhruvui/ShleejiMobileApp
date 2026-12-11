@@ -2,6 +2,7 @@ import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Card, Checkbox, EmptyState } from "./ui";
 import { colors, radii, spacing, type } from "../theme";
+import { TODAY_QUOTE } from "../utils/restart";
 
 /**
  * Today (mirrors web FE `TodayList`): one flat list of the open tasks due
@@ -9,37 +10,107 @@ import { colors, radii, spacing, type } from "../theme";
  * A row is a checkbox and the task name; ticking it marks the task done, and
  * the refetch drops it from the list. Rows deliberately have no tap/long-press
  * body: there is nothing to edit here.
+ *
+ * Above the list: the standing quote, every day, and — once the history has
+ * been wiped with POST /restart — "Restarted from **<date>** · Day N" with
+ * that day's encouragement (`restart` from `utils/restart.restartBanner`).
  */
-export default function TodayList({ tasks, onToggleDone }) {
+export default function TodayList({ tasks, onToggleDone, restart = null }) {
+  const intro = (
+    <>
+      <Text style={styles.quote} testID="today-quote">
+        “{TODAY_QUOTE}”
+      </Text>
+      {restart && (
+        <View
+          style={styles.restart}
+          testID="today-restart"
+          accessibilityLabel="Fresh start"
+        >
+          <Text style={styles.restartDate}>
+            Restarted from{" "}
+            <Text style={styles.restartDateStrong}>{restart.dateLabel}</Text>
+            <Text style={styles.restartDay}> · Day {restart.day}</Text>
+          </Text>
+          <Text style={styles.restartMessage}>{restart.message}</Text>
+        </View>
+      )}
+    </>
+  );
+
   if (tasks.length === 0) {
     return (
-      <EmptyState
-        compact
-        icon="checkmark-done-outline"
-        title="Nothing left for today."
-        message="Tasks due today or overdue show up here."
-      />
+      <>
+        {intro}
+        <EmptyState
+          compact
+          icon="checkmark-done-outline"
+          title="Nothing left for today."
+          message="Tasks due today or overdue show up here."
+        />
+      </>
     );
   }
 
   return (
-    <Card padded={false} style={styles.card} testID="today-list">
-      {tasks.map((task, idx) => (
-        <View key={task._id} style={[styles.row, idx === 0 && styles.firstRow]}>
-          <Checkbox
-            checked={false}
-            label={`Mark "${task.name}" done`}
-            onPress={() => onToggleDone(task)}
-            style={styles.checkbox}
-          />
-          <Text style={styles.name}>{task.name}</Text>
-        </View>
-      ))}
-    </Card>
+    <>
+      {intro}
+      <Card padded={false} style={styles.card} testID="today-list">
+        {tasks.map((task, idx) => (
+          <View
+            key={task._id}
+            style={[styles.row, idx === 0 && styles.firstRow]}
+          >
+            <Checkbox
+              checked={false}
+              label={`Mark "${task.name}" done`}
+              onPress={() => onToggleDone(task)}
+              style={styles.checkbox}
+            />
+            <Text style={styles.name}>{task.name}</Text>
+          </View>
+        ))}
+      </Card>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
+  quote: {
+    ...type.callout,
+    fontStyle: "italic",
+    fontWeight: "400",
+    color: colors.textSecondary,
+    borderLeftWidth: 3,
+    borderLeftColor: colors.accent,
+    paddingLeft: spacing.md,
+    marginBottom: spacing.md,
+  },
+  restart: {
+    backgroundColor: colors.accentSoft,
+    borderWidth: 1,
+    borderColor: colors.accentBorder,
+    borderRadius: radii.lg,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+    marginBottom: spacing.md,
+  },
+  restartDate: {
+    ...type.callout,
+    fontWeight: "400",
+    color: colors.text,
+  },
+  restartDateStrong: {
+    fontWeight: "700",
+  },
+  restartDay: {
+    color: colors.textSecondary,
+  },
+  restartMessage: {
+    ...type.subhead,
+    color: colors.accentText,
+    marginTop: spacing.xs,
+  },
   card: {
     marginBottom: spacing.md,
     overflow: "hidden",

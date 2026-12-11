@@ -10,6 +10,7 @@ jest.mock("../api/vacations", () => ({
   getAll: jest.fn(() => Promise.resolve([])),
 }));
 jest.mock("../api/oncall", () => ({ getAll: jest.fn(() => Promise.resolve([])) }));
+jest.mock("../api/restart", () => ({ getLatest: jest.fn(() => Promise.resolve(null)) }));
 jest.mock("../api/journal", () => ({
   get: jest.fn((date) =>
     Promise.resolve({ _id: null, date, habits: [], shortTasks: [], longTasks: [], notes: "" }),
