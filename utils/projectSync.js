@@ -12,6 +12,12 @@
 
 import * as projectsApi from "../api/projects";
 
+/** The note goal/project tasks used to be created with, before the edit
+    sheet's origin line replaced it (mirrors the web FE's projectSync.ts).
+    Older tasks still carry it, so the card, the edit sheet and Copy task
+    leave it out for them (ordinary tasks keep it). */
+export const LEGACY_ORIGIN_NOTE = /^Step towards ".*"$/;
+
 /**
  * Note: where a project's todo header sits is **not** synced from here. The
  * backend owns that rule — `POST /headers { projectId }` places the header in

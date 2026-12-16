@@ -12,6 +12,52 @@ describe("AddTaskModal", () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
+  it("starts from a copied task's name, notes and schedule", () => {
+    const onConfirm = jest.fn();
+    render(
+      <AddTaskModal
+        visible
+        headerName="Work"
+        initial={{
+          name: "Status update",
+          notes: "**Wins** first",
+          ecd: { type: "day_of_month", value: [1, 15] },
+        }}
+        onConfirm={onConfirm}
+        onCancel={() => {}}
+      />,
+    );
+    expect(screen.getByLabelText("Task name").props.value).toBe("Status update");
+    expect(screen.getByLabelText("Notes").props.value).toBe("**Wins** first");
+    expect(screen.getByRole("tab", { name: "Monthly" })).toBeSelected();
+    fireEvent.press(screen.getByRole("button", { name: "Add task" }));
+    expect(onConfirm).toHaveBeenCalledWith({
+      name: "Status update",
+      notes: "**Wins** first",
+      ecd: { type: "day_of_month", value: [1, 15] },
+    });
+  });
+
+  it("keeps a copied one-time date and lets the copy be edited before adding", () => {
+    const onConfirm = jest.fn();
+    render(
+      <AddTaskModal
+        visible
+        headerName="Work"
+        initial={{ name: "Ship it", notes: "", ecd: { type: "date", value: "2027-01-04" } }}
+        onConfirm={onConfirm}
+        onCancel={() => {}}
+      />,
+    );
+    fireEvent.changeText(screen.getByLabelText("Task name"), "Ship it again");
+    fireEvent.press(screen.getByRole("button", { name: "Add task" }));
+    expect(onConfirm).toHaveBeenCalledWith({
+      name: "Ship it again",
+      notes: "",
+      ecd: { type: "date", value: "2027-01-04" },
+    });
+  });
+
   it("adds an undated task by default", () => {
     const onConfirm = jest.fn();
     render(<AddTaskModal visible headerName="Work" onConfirm={onConfirm} onCancel={() => {}} />);

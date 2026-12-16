@@ -38,6 +38,7 @@ jest.mock("../../utils/goalSync", () => ({
   pauseAllStartedSteps: jest.fn(() => Promise.resolve()),
 }));
 jest.mock("../../utils/projectSync", () => ({
+  LEGACY_ORIGIN_NOTE: jest.requireActual("../../utils/projectSync").LEGACY_ORIGIN_NOTE,
   syncProjectTasksForTodoDone: jest.fn(() => Promise.resolve()),
   syncProjectTasksForTodoEdit: jest.fn(() => Promise.resolve()),
   syncProjectTaskOrderForTodo: jest.fn(() => Promise.resolve()),
@@ -271,6 +272,40 @@ describe("TodoScreen", () => {
         ecd: null,
       }),
     );
+  });
+
+  it("copies a task into a prefilled Add task sheet that creates a new task", async () => {
+    await renderTodo();
+    fireEvent.press(screen.getByLabelText("More actions for Fix flaky CI"));
+    fireEvent.press(screen.getByRole("button", { name: "Copy task" }));
+    expect(await screen.findByText("in Work", { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByLabelText("Task name").props.value).toBe("Fix flaky CI");
+    fireEvent.press(screen.getByRole("button", { name: "Add task" }));
+    await waitFor(() =>
+      expect(tasksApi.create).toHaveBeenCalledWith({
+        name: "Fix flaky CI",
+        headerId: "w",
+        notes: "",
+        ecd: { type: "date", value: addDaysToDateKey(today, -2) },
+      }),
+    );
+    expect(tasksApi.update).not.toHaveBeenCalled();
+  });
+
+  it("starts a plain Add task sheet blank after a copy", async () => {
+    await renderTodo();
+    fireEvent.press(screen.getByLabelText("More actions for Fix flaky CI"));
+    fireEvent.press(screen.getByRole("button", { name: "Copy task" }));
+    await screen.findByText("in Work", { includeHiddenElements: true });
+    fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.press(screen.getByLabelText("Add task to Work"));
+    await waitFor(() => expect(screen.getByLabelText("Task name").props.value).toBe(""));
+  });
+
+  it("offers no Copy task for a goal's habit", async () => {
+    await renderTodo();
+    fireEvent.press(screen.getByLabelText("More actions for Walk 20 min"));
+    expect(screen.queryByRole("button", { name: "Copy task" })).toBeNull();
   });
 
   it("shows an active vacation and jumps to the Vacation view", async () => {

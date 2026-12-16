@@ -16,9 +16,36 @@ function todayDMY() {
   return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
 }
 
+// The due picker's starting state: the copied task's ECD, else the defaults.
+function initialEcdState(ecd) {
+  const state = {
+    mode: "none",
+    dateVal: todayInputVal(),
+    dowVal: ["Mon"],
+    domVal: [1],
+    yearVal: todayDMY(),
+  };
+  if (!ecd) return state;
+  switch (ecd.type) {
+    case "date":
+      return { ...state, mode: "date", dateVal: ecd.value };
+    case "day_of_week":
+      return { ...state, mode: "week", dowVal: [...ecd.value] };
+    case "day_of_month":
+      return { ...state, mode: "month", domVal: [...ecd.value] };
+    case "day_of_year":
+      return { ...state, mode: "year", yearVal: ecd.value };
+    default:
+      return state;
+  }
+}
+
 export default function AddTaskModal({
   visible,
   headerName,
+  // { name, notes, ecd } to start from — set by a task's "Copy task" action.
+  // The sheet still creates a brand-new task.
+  initial,
   onConfirm,
   onCancel,
 }) {
@@ -34,13 +61,14 @@ export default function AddTaskModal({
 
   useEffect(() => {
     if (visible) {
-      setName("");
-      setNotes("");
-      setMode("none");
-      setDateVal(todayInputVal());
-      setDowVal(["Mon"]);
-      setDomVal([1]);
-      setYearVal(todayDMY());
+      const start = initialEcdState(initial?.ecd);
+      setName(initial?.name || "");
+      setNotes(initial?.notes || "");
+      setMode(start.mode);
+      setDateVal(start.dateVal);
+      setDowVal(start.dowVal);
+      setDomVal(start.domVal);
+      setYearVal(start.yearVal);
       setFormError(null);
       setTimeout(() => nameRef.current?.focus(), 250);
     }

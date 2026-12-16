@@ -5,6 +5,7 @@ import ConfirmModal from "./ConfirmModal";
 import FormattedText from "./FormattedText";
 import { ActionSheet, Badge, Checkbox, IconButton } from "./ui";
 import { daysLabel, makeUpDayLabel } from "../utils/goalSync";
+import { LEGACY_ORIGIN_NOTE } from "../utils/projectSync";
 import { addDaysToDateKey, isTaskDueToday, todayDateKey } from "../utils/ecd";
 import { colors, spacing, type } from "../theme";
 
@@ -73,10 +74,6 @@ export function resolveEcd(task, today = todayDateKey()) {
   }
 }
 
-/** The note goal/project tasks used to be created with, before the edit
-    sheet's origin line replaced it. Older tasks still carry it, so the card
-    and the edit sheet hide it for them (ordinary tasks keep it). */
-const LEGACY_ORIGIN_NOTE = /^Step towards ".*"$/;
 
 export default function TaskCard({
   task,
@@ -103,6 +100,11 @@ export default function TaskCard({
   onMoveUp,
   onMoveDown,
   onDelete,
+  // Replicate the task: TodoScreen opens the add-task sheet for the same
+  // header prefilled with its name, notes and due date. Offered only when
+  // passed and the task isn't goal-managed (a second same-named habit would
+  // break the goal's name link). Mirrors the web FE's "Copy task" button.
+  onCopy,
   // Cover the habit's open missed day (after this card's own confirm). The
   // action shows only when this is passed and `streak.makeUp` is set.
   onMakeUp,
@@ -163,6 +165,16 @@ export default function TaskCard({
       disabled: !canMoveDown,
       onPress: () => onMoveDown(task._id),
     },
+    ...(onCopy && !goalManaged
+      ? [
+          {
+            key: "copy",
+            label: "Copy task",
+            icon: "copy-outline",
+            onPress: () => onCopy(task),
+          },
+        ]
+      : []),
     {
       key: "delete",
       label: "Delete task",
