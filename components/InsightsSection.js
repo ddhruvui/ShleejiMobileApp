@@ -354,13 +354,16 @@ function HabitCard({ habit: h }) {
           // on is neither a hit nor a miss. Drawing it as a miss would
           // make the excluded day look like a failure; dropping it
           // would make the streak restart look like a bug.
-          const paused = !r.completed && r.vacation;
+          // A made-up day was covered the next day — it is kept, so it
+          // draws as a hit, never as a miss.
+          const kept = r.completed || r.madeUp;
+          const paused = !kept && r.vacation;
           return (
             <View
               key={r.dueDate}
               style={[
                 styles.dot,
-                r.completed ? styles.dotHit : paused ? styles.dotPaused : styles.dotMiss,
+                kept ? styles.dotHit : paused ? styles.dotPaused : styles.dotMiss,
               ]}
             />
           );
