@@ -42,7 +42,7 @@ import * as vacationsApi from "../api/vacations";
 import * as restartApi from "../api/restart";
 import { restartBanner } from "../utils/restart";
 import * as onCallApi from "../api/oncall";
-import { activeShift, formatDuration, minutesLeft } from "../utils/oncall";
+import { activeShift, formatSpan, minutesLeft, untilLabel } from "../utils/oncall";
 import {
   fetchOneStepStreaks,
   isOneStepHeaderName,
@@ -779,9 +779,8 @@ export default function TodoScreen() {
               <Text style={[styles.bannerStrong, styles.onCallType]}>
                 {currentShift.type === "primary" ? "Primary" : "Secondary"}
               </Text>{" "}
-              on call now · until{" "}
-              {currentShift.end === "24:00" ? "midnight" : currentShift.end} ·{" "}
-              {formatDuration(minutesLeft(currentShift, clock))} left
+              on call now · until {untilLabel(currentShift, clock)} ·{" "}
+              {formatSpan(minutesLeft(currentShift, clock))} left
             </BannerText>
           </Banner>
         )}
