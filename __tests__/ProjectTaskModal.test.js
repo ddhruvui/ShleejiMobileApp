@@ -29,4 +29,14 @@ describe("ProjectTaskModal", () => {
     fireEvent(screen.getByLabelText("Task name"), "submitEditing");
     expect(onConfirm).toHaveBeenCalledWith({ name: "Weed", notes: "", date: null });
   });
+
+  it("keeps the draft (and its formatting) when the parent re-renders with a fresh task object", () => {
+    const props = { visible: true, projectName: "Garden", onConfirm: () => {}, onCancel: () => {} };
+    const { rerender } = render(
+      <ProjectTaskModal {...props} task={{ name: "Weed", notes: "beds", date: null }} />,
+    );
+    fireEvent.changeText(screen.getByLabelText("Notes"), "front **beds**");
+    rerender(<ProjectTaskModal {...props} task={{ name: "Weed", notes: "beds", date: null }} />);
+    expect(screen.getByLabelText("Notes").props.value).toBe("front **beds**");
+  });
 });

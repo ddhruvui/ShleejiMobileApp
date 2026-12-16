@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from "react";
 import { View, Text, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import EcdPicker, { formatDateToISO } from "./EcdPicker";
+import NotesField from "./NotesField";
 import { Sheet, SheetActions, Button, TextField, FieldLabel } from "./ui";
 import { buildEcdFromInputs, isPushedLater } from "../utils/ecd";
 import { colors, radii, spacing, type } from "../theme";
@@ -245,13 +246,11 @@ export default function EditTaskModal({
         </View>
       )}
 
-      <TextField
+      <NotesField
         ref={textareaRef}
-        label="Notes"
         value={draft}
         onChangeText={setDraft}
         placeholder="Add notes…"
-        multiline
         minHeight={100}
       />
     </Sheet>

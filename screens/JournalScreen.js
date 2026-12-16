@@ -18,6 +18,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import * as journalApi from "../api/journal";
 import { Banner, Button, ErrorState, IconButton, LoadingState, ScreenHeader } from "../components/ui";
 import { parseMarkup, plainText, toggleMarker } from "../utils/journalMarkup";
+import FormattedText from "../components/FormattedText";
 import {
   JOURNAL_SECTIONS,
   journalDateKey,
@@ -80,26 +81,6 @@ const modelBody = (m) =>
     longTasks: m.longTasks.map((l) => l.text),
     notes: m.notes,
   });
-
-/** Marked-up text rendered as nested <Text> runs. */
-function Formatted({ markup, style }) {
-  const runs = parseMarkup(markup);
-  return (
-    <Text style={style}>
-      {runs.map((r, i) => {
-        const deco = [r.u && "underline", r.s && "line-through"].filter(Boolean).join(" ");
-        return (
-          <Text
-            key={i}
-            style={[r.b && styles.bold, deco ? { textDecorationLine: deco } : null]}
-          >
-            {r.text}
-          </Text>
-        );
-      })}
-    </Text>
-  );
-}
 
 export default function JournalScreen() {
   const todayKey = journalDateKey(new Date());
@@ -424,7 +405,7 @@ export default function JournalScreen() {
             style={styles.lineBody}
           >
             {line.text ? (
-              <Formatted markup={line.text} style={type.journalLine} />
+              <FormattedText markup={line.text} style={type.journalLine} />
             ) : (
               <Text style={[type.journalLine, styles.placeholder]}>{placeholder || " "}</Text>
             )}
@@ -453,7 +434,7 @@ export default function JournalScreen() {
                 ✓
               </Text>
               <View style={styles.trayText}>
-                <Formatted markup={item.text} style={type.journalLine} />
+                <FormattedText markup={item.text} style={type.journalLine} />
               </View>
               <View style={styles.trayActions}>
                 <Button
@@ -549,7 +530,7 @@ export default function JournalScreen() {
               style={styles.notesBody}
             >
               {model.notes ? (
-                <Formatted markup={model.notes} style={type.journalLine} />
+                <FormattedText markup={model.notes} style={type.journalLine} />
               ) : (
                 <Text style={[type.journalLine, styles.placeholder]}>Anything about today</Text>
               )}

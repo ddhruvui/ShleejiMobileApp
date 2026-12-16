@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { Text, StyleSheet } from "react-native";
 import EcdPicker, { formatDateToISO } from "./EcdPicker";
+import NotesField from "./NotesField";
 import { Sheet, SheetActions, Button, TextField } from "./ui";
 import { buildEcdFromInputs } from "../utils/ecd";
 import { colors, spacing, type } from "../theme";
@@ -107,12 +108,10 @@ export default function AddTaskModal({
         setYearVal={setYearVal}
       />
 
-      <TextField
-        label="Notes"
+      <NotesField
         value={notes}
         onChangeText={setNotes}
         placeholder="Optional"
-        multiline
         minHeight={88}
       />
     </Sheet>

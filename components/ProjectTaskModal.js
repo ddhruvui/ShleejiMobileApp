@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { Sheet, SheetActions, Button, Chip, TextField, FieldLabel } from "./ui";
 import { dateShortcuts, formatDateToISO, prettyDateKey } from "./EcdPicker";
+import NotesField from "./NotesField";
 import { colors, radii, spacing, type, HIT_TARGET } from "../theme";
 import { todayDateKey } from "../utils/ecd";
 
@@ -47,7 +48,10 @@ export default function ProjectTaskModal({
       setShowDatePicker(false);
       setTimeout(() => nameRef.current?.focus(), 250);
     }
-  }, [visible, task]);
+    // Reset only when the sheet opens: the parent builds `task` afresh on every
+    // render, so depending on it would wipe the draft on any refresh behind it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible]);
 
   // Parsed component-wise (never `new Date("YYYY-MM-DD")`) to avoid a UTC shift
   const getDateForPicker = () => {
@@ -189,12 +193,10 @@ export default function ProjectTaskModal({
         )}
       </View>
 
-      <TextField
-        label="Notes"
+      <NotesField
         placeholder="Add notes…"
         value={notes}
         onChangeText={setNotes}
-        multiline
         minHeight={88}
       />
     </Sheet>
