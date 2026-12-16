@@ -1,10 +1,12 @@
 import {
+  bridgesNight,
   copyRange,
   daysBetween,
   endDateFor,
   extraDays,
   isActive,
   minutesLeft,
+  onCallAgenda,
   parseQuickAdd,
   rangeEndOf,
   shiftEnd,
@@ -84,5 +86,23 @@ describe("multi-day on-call shifts (mirrors the web FE's utils/oncall)", () => {
     expect(isActive(week, NOW)).toBe(true);
     expect(untilLabel(week, NOW)).toBe("Thu 11/12 09:00");
     expect(minutesLeft(week, NOW)).toBe(2 * 1440 + 15 * 60 + 12);
+  });
+
+  it("hides the gap for the night between shifts on consecutive dates", () => {
+    expect(bridgesNight(new Date(2026, 10, 16, 22), new Date(2026, 10, 17, 9))).toBe(true);
+    // A "24:00" end is still its own day
+    expect(bridgesNight(new Date(2026, 10, 17, 0), new Date(2026, 10, 17, 9))).toBe(true);
+    expect(bridgesNight(new Date(2026, 10, 16, 12), new Date(2026, 10, 16, 14))).toBe(false);
+    expect(bridgesNight(new Date(2026, 10, 16, 22), new Date(2026, 10, 18, 9))).toBe(false);
+
+    const kinds = onCallAgenda(
+      [
+        shift("2026-11-16", "09:00", "22:00"),
+        shift("2026-11-17", "09:00", "22:00"),
+        shift("2026-11-17", "23:00", "24:00"),
+      ],
+      NOW,
+    ).items.map((i) => i.kind);
+    expect(kinds).toEqual(["gap", "shift", "shift", "gap", "shift"]);
   });
 });

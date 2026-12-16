@@ -47,6 +47,8 @@ afterEach(() => {
 
 describe("OnCallSection", () => {
   it("shows the agenda with a Not on call gap between two shifts", async () => {
+    // Wed, not Tue: a gap for the night between consecutive dates is hidden
+    onCallApi.getAll.mockResolvedValue([MORNING, { ...TOMORROW, date: "2026-11-11" }]);
     render(<OnCallSection addRef={React.createRef()} />);
     expect(screen.getByText("Loading on-call shifts…")).toBeTruthy();
 
@@ -59,21 +61,32 @@ describe("OnCallSection", () => {
 
     // The gap between the two shifts.
     expect(screen.getByText("Not on call")).toBeTruthy();
-    expect(screen.getByText("from Today 17:00 to Tomorrow 09:00")).toBeTruthy();
-    expect(screen.getByText("16h")).toBeTruthy();
+    expect(screen.getByText("from Today 17:00 to Wed 11/11 09:00")).toBeTruthy();
+    expect(screen.getByText("1d 16h")).toBeTruthy();
 
     // Shift cards, in time order, with the secondary one marked.
     expect(screen.getByText("09:00 – 17:00")).toBeTruthy();
     expect(screen.getByText("09:00 – 22:00")).toBeTruthy();
     expect(screen.getByText("secondary")).toBeTruthy();
     expect(screen.getByText("Today · Mon, Nov 9, 2026 · 8h")).toBeTruthy();
-    expect(screen.getByText("Nothing scheduled after Tomorrow 22:00")).toBeTruthy();
+    expect(screen.getByText("Nothing scheduled after Wed 11/11 22:00")).toBeTruthy();
 
     // Agenda order: gap now → shift → gap → shift
     const order = screen
       .getAllByTestId(/^(oncall-gap|shift-)/)
       .map((n) => n.props.testID);
     expect(order).toEqual(["oncall-gap-now", "shift-s1", "oncall-gap", "shift-s2"]);
+  });
+
+  it("shows no Not on call row for the night between consecutive dates", async () => {
+    render(<OnCallSection addRef={React.createRef()} />);
+    await screen.findByText("Upcoming");
+    // Mon 17:00 → Tue 09:00 is hidden; only the "now" gap opens the agenda
+    expect(screen.queryByText("Not on call")).toBeNull();
+    const order = screen
+      .getAllByTestId(/^(oncall-gap|shift-)/)
+      .map((n) => n.props.testID);
+    expect(order).toEqual(["oncall-gap-now", "shift-s1", "shift-s2"]);
   });
 
   it("shows the empty state when nothing is upcoming", async () => {

@@ -291,13 +291,28 @@ export function formatMoment(date, now) {
 }
 
 /**
+ * Whether a gap from the end of one stretch of cover to the next shift only
+ * spans the night between two consecutive dates: the cover's last minute is
+ * on one day and the next shift starts on the day after. A "24:00" end counts
+ * as its own day.
+ */
+export function bridgesNight(coverEnd, nextStart) {
+  const lastDay = dateKeyOf(new Date(coverEnd.getTime() - 60000));
+  return dateKeyOf(nextStart) === addDaysToDateKey(lastDay, 1);
+}
+
+/**
  * The on-call agenda: upcoming shifts in start order, with the off-call gaps
  * between them — "Not on call from Mon 11/16 22:00 to Tue 11/24 09:00"
  * instead of paging through weeks.
  *
  * Overlapping or back-to-back shifts (one ending as the next starts) are one
- * stretch of cover, so no gap opens inside it. When `now` isn't covered, the
- * agenda opens with the gap from now to the first shift (`fromNow`).
+ * stretch of cover, so no gap opens inside it. Nor does one between shifts on
+ * **consecutive dates** — on call Mon 09:00–22:00 and Tue 09:00–22:00 reads
+ * as on call both days, without a "Not on call" row for the night between
+ * (see `bridgesNight`). A gap inside one day, or over a day or more, still
+ * shows. When `now` isn't covered, the agenda opens with the gap from now to
+ * the first shift (`fromNow`).
  *
  * @returns `items` — `{ kind: "shift", shift }` and
  *   `{ kind: "gap", from, to, minutes, fromNow }` in time order — and
@@ -310,7 +325,7 @@ export function onCallAgenda(shifts, now) {
   for (const shift of upcomingShifts(shifts, now)) {
     const start = shiftStart(shift);
     const from = coverEnd ?? now;
-    if (start > from) {
+    if (start > from && !(coverEnd && bridgesNight(coverEnd, start))) {
       items.push({
         kind: "gap",
         from,
