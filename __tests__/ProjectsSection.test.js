@@ -133,10 +133,9 @@ describe("ProjectsSection rendering", () => {
       screen.getByTestId("project-progress-p1").props.accessibilityValue.now,
     ).toBe(25);
     expect(screen.queryByTestId("project-progress-p2")).toBeNull();
-    // Task rows: name, date badge, "No date" badge, notes preview
-    expect(screen.getByText("Get EODHD data")).toBeTruthy();
-    expect(screen.getByText("03/01/99")).toBeTruthy();
-    expect(screen.getAllByText("No date")).toHaveLength(2);
+    // Task rows: dated name carries a "(M/D)" suffix, undated shows no date
+    expect(screen.getByText("Get EODHD data (3/1/99)")).toBeTruthy();
+    expect(screen.queryByText("No date")).toBeNull();
     expect(screen.getByText("use vectorbt")).toBeTruthy();
     // Done task is checked
     expect(
@@ -170,9 +169,10 @@ describe("ProjectsSection rendering", () => {
     ]);
     await renderSection();
     expect(screen.getByText("Today")).toBeTruthy();
-    expect(screen.getByText("Overdue · 02/03/01")).toBeTruthy();
+    expect(screen.getByText("Overdue")).toBeTruthy();
+    expect(screen.getByText("Late (2/3/01)")).toBeTruthy();
     // Done tasks are never overdue
-    expect(screen.getByText("02/04/01")).toBeTruthy();
+    expect(screen.getByText("Late but done (2/4/01)")).toBeTruthy();
   });
 
   it("shows the compact empty state with the original guidance", async () => {
@@ -392,7 +392,7 @@ describe("project task rows", () => {
   it("opens the edit sheet prefilled when the row is tapped", async () => {
     await renderSection();
 
-    fireEvent.press(screen.getByText("Build the backtester"));
+    fireEvent.press(screen.getByText(/^Build the backtester/));
 
     expect(screen.getByText("Edit task")).toBeTruthy();
     expect(screen.getByLabelText("Task name").props.value).toBe(
