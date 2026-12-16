@@ -248,7 +248,9 @@ configured in `api/client.js`).
   secondary a dashed one**, shifts that end on a later day marked "+1", "+3" …) with the **off-call gaps spelled out
   between them** — "Not on call from Mon 11/16 22:00 to Tue 11/24 09:00 ·
   7d 11h" — instead of paging week by week. Back-to-back or overlapping
-  shifts count as one stretch of cover; when you're free right now it opens
+  shifts count as one stretch of cover, and **shifts on consecutive dates get
+  no "Not on call" row for the night between them** (a gap inside one day
+  still shows); when you're free right now it opens
   with "Not on call now · until …", and it ends with "Nothing scheduled
   after …". **A shift can span days** — one continuous shift such as Fri
   18:00 → Mon 09:00: the sheet has **Starts** and **Ends** date rows (a new
