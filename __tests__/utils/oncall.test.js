@@ -1,5 +1,7 @@
 import {
   bridgesNight,
+  formatTime,
+  parseTimeInput,
   copyRange,
   daysBetween,
   endDateFor,
@@ -79,12 +81,12 @@ describe("multi-day on-call shifts (mirrors the web FE's utils/oncall)", () => {
   });
 
   it("words when a running shift ends and keeps an old multi-day shift on", () => {
-    expect(untilLabel(shift("2026-11-09", "09:00", "22:00"), NOW)).toBe("22:00");
+    expect(untilLabel(shift("2026-11-09", "09:00", "22:00"), NOW)).toBe("10 PM");
     expect(untilLabel(shift("2026-11-09", "09:00", "24:00"), NOW)).toBe("midnight");
-    expect(untilLabel(shift("2026-11-09", "17:00", "06:00"), NOW)).toBe("Tomorrow 06:00");
+    expect(untilLabel(shift("2026-11-09", "17:00", "06:00"), NOW)).toBe("Tomorrow 6 AM");
     const week = shift("2026-11-05", "18:00", "09:00", { endDate: "2026-11-12" });
     expect(isActive(week, NOW)).toBe(true);
-    expect(untilLabel(week, NOW)).toBe("Thu 11/12 09:00");
+    expect(untilLabel(week, NOW)).toBe("Thu 11/12 9 AM");
     expect(minutesLeft(week, NOW)).toBe(2 * 1440 + 15 * 60 + 12);
   });
 
@@ -104,5 +106,41 @@ describe("multi-day on-call shifts (mirrors the web FE's utils/oncall)", () => {
       NOW,
     ).items.map((i) => i.kind);
     expect(kinds).toEqual(["gap", "shift", "shift", "gap", "shift"]);
+  });
+
+  it("shows times on the 12-hour clock", () => {
+    expect(formatTime("22:00")).toBe("10 PM");
+    expect(formatTime("09:30")).toBe("9:30 AM");
+    expect(formatTime("12:00")).toBe("12 PM");
+    expect(formatTime("00:00")).toBe("12 AM");
+    expect(formatTime("24:00")).toBe("12 AM");
+  });
+
+  it("reads typed times on either clock", () => {
+    expect(parseTimeInput("10 PM")).toBe("22:00");
+    expect(parseTimeInput("9:30am")).toBe("09:30");
+    expect(parseTimeInput("10p")).toBe("22:00");
+    expect(parseTimeInput("12 AM")).toBe("00:00");
+    expect(parseTimeInput("12 pm")).toBe("12:00");
+    expect(parseTimeInput("22:00")).toBe("22:00");
+    expect(parseTimeInput("24:00", true)).toBe("24:00");
+    expect(parseTimeInput("24:00")).toBeNull();
+    for (const bad of ["13 pm", "0 am", "9:75 am", "noon", ""]) {
+      expect(parseTimeInput(bad)).toBeNull();
+    }
+  });
+
+  it("takes am/pm in quick add", () => {
+    expect(parseQuickAdd("11/16 10am-10pm s", NOW)).toMatchObject({
+      start: "10:00",
+      end: "22:00",
+      type: "secondary",
+    });
+    expect(parseQuickAdd("12/18-12/21 6pm-9am", NOW)).toMatchObject({
+      start: "18:00",
+      end: "09:00",
+      rangeEnd: "2026-12-21",
+    });
+    expect(parseQuickAdd("11/16 13pm-10pm", NOW)).toBeNull();
   });
 });

@@ -25,6 +25,7 @@ import {
 
   formatMoment,
   formatSpan,
+  formatTime,
   isActive,
   extraDays,
   onCallAgenda,
@@ -169,7 +170,7 @@ export default function OnCallSection({ addRef, onShiftsChanged }) {
             compact
             icon="notifications-outline"
             title="No upcoming on-call shifts — add one with the + above."
-            message="Type the shorthand you already use, like 11/16 9-22. On-call is kept separate and never changes your tasks."
+            message="Type the shorthand you already use, like 11/16 10am-10pm. On-call is kept separate and never changes your tasks."
           />
         </Card>
       ) : (
@@ -218,7 +219,7 @@ export default function OnCallSection({ addRef, onShiftsChanged }) {
 
       <ActionSheet
         visible={!!menuFor}
-        title={menuFor ? `${menuFor.start} – ${menuFor.end}` : undefined}
+        title={menuFor ? `${formatTime(menuFor.start)} – ${formatTime(menuFor.end)}` : undefined}
         subtitle={
           menuFor
             ? `${menuFor.type === "primary" ? "Primary" : "Secondary"} · ${formatDateKey(menuFor.date)}`
@@ -245,8 +246,8 @@ export default function OnCallSection({ addRef, onShiftsChanged }) {
           !deleteTarget
             ? ""
             : rangeEndOf(deleteTarget) > deleteTarget.date
-              ? `Delete the ${deleteTarget.type} on-call shift from ${formatDateKey(deleteTarget.date)} ${deleteTarget.start} to ${formatDateKey(shiftEndDate(deleteTarget))} ${deleteTarget.end}?`
-              : `Delete the ${deleteTarget.type} on-call shift on ${formatDateKey(deleteTarget.date)} (${deleteTarget.start}–${deleteTarget.end})?`
+              ? `Delete the ${deleteTarget.type} on-call shift from ${formatDateKey(deleteTarget.date)} ${formatTime(deleteTarget.start)} to ${formatDateKey(shiftEndDate(deleteTarget))} ${formatTime(deleteTarget.end)}?`
+              : `Delete the ${deleteTarget.type} on-call shift on ${formatDateKey(deleteTarget.date)} (${formatTime(deleteTarget.start)}–${formatTime(deleteTarget.end)})?`
         }
         onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}
@@ -286,9 +287,9 @@ function ShiftCard({ shift, active, isToday, onEdit, onMore }) {
         onPressIn={() => setPressed(true)}
         onPressOut={() => setPressed(false)}
         accessibilityRole="button"
-        accessibilityLabel={`${primary ? "Primary" : "Secondary"} on-call shift ${shift.start} to ${
-          shift.end
-        }${
+        accessibilityLabel={`${primary ? "Primary" : "Secondary"} on-call shift ${formatTime(
+          shift.start,
+        )} to ${formatTime(shift.end)}${
           plusDays === 1 ? " next day" : plusDays > 1 ? ` ${plusDays} days later` : ""
         }${active ? ", on now" : ""}, ${meta}`}
         accessibilityHint="Edits the shift. Long press for more actions."
@@ -296,7 +297,7 @@ function ShiftCard({ shift, active, isToday, onEdit, onMore }) {
       >
         <View style={styles.shiftHeader}>
           <Text style={styles.shiftTimes}>
-            {shift.start} – {shift.end}
+            {formatTime(shift.start)} – {formatTime(shift.end)}
           </Text>
           {plusDays > 0 && <Text style={styles.plus1}>+{plusDays}</Text>}
           {!primary && <Badge label="secondary" tone="danger" outline />}

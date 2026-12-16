@@ -12,8 +12,10 @@ import {
   extraDays,
   formatDuration,
   formatSpan,
+  formatTime,
   isOvernight,
   parseQuickAdd,
+  parseTimeInput,
   rangeEndOf,
   shiftMinutes,
   startMinutes,
@@ -42,9 +44,9 @@ function describeQuick(p) {
   const endDate = endDateFor(p.date, p.rangeEnd, p.start, p.end);
   const minutes = shiftMinutes({ date: p.date, endDate, start: p.start, end: p.end });
   if (p.rangeEnd > p.date) {
-    return `${formatDateKey(p.date)} ${p.start} → ${formatDateKey(p.rangeEnd)} ${p.end} · ${formatSpan(minutes)} · ${p.type}`;
+    return `${formatDateKey(p.date)} ${formatTime(p.start)} → ${formatDateKey(p.rangeEnd)} ${formatTime(p.end)} · ${formatSpan(minutes)} · ${p.type}`;
   }
-  return `${formatDateKey(p.date)} · ${p.start} → ${p.end}${isOvernight({ start: p.start, end: p.end }) ? " (+1 day)" : ""} · ${formatDuration(minutes)} · ${p.type}`;
+  return `${formatDateKey(p.date)} · ${formatTime(p.start)} → ${formatTime(p.end)}${isOvernight({ start: p.start, end: p.end }) ? " (+1 day)" : ""} · ${formatDuration(minutes)} · ${p.type}`;
 }
 
 /**
@@ -52,14 +54,15 @@ function describeQuick(p) {
  * OnCallModal).
  *
  * The quick-add field takes the shorthand the user already writes —
- * "11/16 9-22", with a trailing "s" for secondary — and fills the fields
+ * "11/16 10am-10pm" (or "11/16 10-22"), with a trailing "s" for secondary —
+ * and fills the fields
  * below, which stay editable. Primary is the default type. Times are typed
  * rather than picked so "24:00" (until midnight) stays expressible.
  *
  * A shift may span days (mirrors the web FE): **Starts** and **Ends** each
  * open a date picker. A new start moves the whole shift (keeping its length
  * in days); a later end makes it one continuous multi-day shift, and
- * "12/18-12/21 18-9" says the same in the quick-add field. A one-day shift
+ * "12/18-12/21 6pm-9am" says the same in the quick-add field. A one-day shift
  * whose end time is before its start runs overnight, as it always has.
  */
 export default function OnCallModal({
@@ -83,8 +86,12 @@ export default function OnCallModal({
   const [date, setDate] = useState(initialRange.date);
   // The last day of the shift's date range (== date for a one-day shift).
   const [rangeEnd, setRangeEnd] = useState(initialRange.rangeEnd);
-  const [start, setStart] = useState(from?.start ?? "09:00");
-  const [end, setEnd] = useState(from?.end ?? "22:00");
+  // The times as typed ("10 PM", "9:30 am", or "22:00"); a new shift starts
+  // at 10 AM and ends at 10 PM (web FE parity).
+  const [startText, setStartText] = useState(formatTime(from?.start ?? "10:00"));
+  const [endText, setEndText] = useState(formatTime(from?.end ?? "22:00"));
+  const start = parseTimeInput(startText) ?? "";
+  const end = parseTimeInput(endText, true) ?? "";
   const [type, setType] = useState(from?.type ?? "primary");
   const [note, setNote] = useState(from?.note ?? "");
   // Which day the open date picker sets: "start", "end", or null (closed).
@@ -117,8 +124,8 @@ export default function OnCallModal({
     if (result) {
       setDate(result.date);
       setRangeEnd(result.rangeEnd);
-      setStart(result.start);
-      setEnd(result.end);
+      setStartText(formatTime(result.start));
+      setEndText(formatTime(result.end));
       setType(result.type);
       setFormError(null);
     }
@@ -126,11 +133,11 @@ export default function OnCallModal({
 
   function handleSubmit() {
     if (quick.trim() && !parsed) {
-      setFormError("Use M/D start-end, like 11/16 9-22 (add s for secondary).");
+      setFormError("Use M/D start-end, like 11/16 10am-10pm (add s for secondary).");
       return;
     }
     if (!timesValid) {
-      setFormError("Times must be HH:mm (end may be 24:00).");
+      setFormError("Times look like 10 AM or 9:30 PM.");
       return;
     }
     if (minutes === 0) {
@@ -175,7 +182,7 @@ export default function OnCallModal({
     >
       <TextField
         label="Quick add"
-        placeholder="11/16 9-22"
+        placeholder="11/16 10am-10pm"
         value={quick}
         onChangeText={handleQuickChange}
         autoCapitalize="none"
@@ -188,11 +195,11 @@ export default function OnCallModal({
             : quickTyped
               ? undefined
               : // Empty: say what the field understands (web FE parity)
-                "Month/day and hours fill the fields below — end with 's' for a secondary shift, or give two days (12/18-12/21 18-9) for several days."
+                "Month/day and hours (10am-10pm, or 10-22) fill the fields below — end with 's' for a secondary shift, or give two days (12/18-12/21 6pm-9am) for several days."
         }
         error={
           quickTyped && !parsed
-            ? "Use M/D start-end, like 11/16 9-22 or 11/12 22-6 (add s for secondary), or 12/18-12/21 18-9 for several days"
+            ? "Use M/D start-end, like 11/16 10am-10pm or 11/12 10pm-6am (add s for secondary), or 12/18-12/21 6pm-9am for several days"
             : undefined
         }
       />
@@ -283,19 +290,21 @@ export default function OnCallModal({
       <View style={styles.row}>
         <TextField
           label="Start"
-          value={start}
-          onChangeText={setStart}
-          placeholder="09:00"
-          keyboardType="numbers-and-punctuation"
+          value={startText}
+          onChangeText={setStartText}
+          placeholder="10 AM"
+          autoCapitalize="characters"
+          autoCorrect={false}
           inputStyle={styles.mono}
           style={styles.col}
         />
         <TextField
           label="End"
-          value={end}
-          onChangeText={setEnd}
-          placeholder="22:00"
-          keyboardType="numbers-and-punctuation"
+          value={endText}
+          onChangeText={setEndText}
+          placeholder="10 PM"
+          autoCapitalize="characters"
+          autoCorrect={false}
           inputStyle={styles.mono}
           style={styles.col}
         />

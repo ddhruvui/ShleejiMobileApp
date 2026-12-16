@@ -57,19 +57,19 @@ describe("OnCallSection", () => {
 
     // Opening gap: not covered right now.
     expect(screen.getByText("Not on call now")).toBeTruthy();
-    expect(screen.getByText("until Today 09:00")).toBeTruthy();
+    expect(screen.getByText("until Today 9 AM")).toBeTruthy();
 
     // The gap between the two shifts.
     expect(screen.getByText("Not on call")).toBeTruthy();
-    expect(screen.getByText("from Today 17:00 to Wed 11/11 09:00")).toBeTruthy();
+    expect(screen.getByText("from Today 5 PM to Wed 11/11 9 AM")).toBeTruthy();
     expect(screen.getByText("1d 16h")).toBeTruthy();
 
     // Shift cards, in time order, with the secondary one marked.
-    expect(screen.getByText("09:00 – 17:00")).toBeTruthy();
-    expect(screen.getByText("09:00 – 22:00")).toBeTruthy();
+    expect(screen.getByText("9 AM – 5 PM")).toBeTruthy();
+    expect(screen.getByText("9 AM – 10 PM")).toBeTruthy();
     expect(screen.getByText("secondary")).toBeTruthy();
     expect(screen.getByText("Today · Mon, Nov 9, 2026 · 8h")).toBeTruthy();
-    expect(screen.getByText("Nothing scheduled after Wed 11/11 22:00")).toBeTruthy();
+    expect(screen.getByText("Nothing scheduled after Wed 11/11 10 PM")).toBeTruthy();
 
     // Agenda order: gap now → shift → gap → shift
     const order = screen
@@ -106,7 +106,7 @@ describe("OnCallSection", () => {
 
     // The menu action runs after the sheet closes, then ConfirmModal asks.
     expect(
-      await screen.findByText("Delete the primary on-call shift on Mon, Nov 9, 2026 (09:00–17:00)?"),
+      await screen.findByText("Delete the primary on-call shift on Mon, Nov 9, 2026 (9 AM–5 PM)?"),
     ).toBeTruthy();
     expect(onCallApi.remove).not.toHaveBeenCalled();
 
@@ -130,8 +130,8 @@ describe("OnCallSection", () => {
     ).toBeTruthy();
     expect(screen.getByLabelText("Starts, Wed, Nov 11, 2026")).toBeTruthy();
     expect(screen.getByLabelText("Ends, same day")).toBeTruthy();
-    expect(screen.getByLabelText("Start").props.value).toBe("09:00");
-    expect(screen.getByLabelText("End").props.value).toBe("22:00");
+    expect(screen.getByLabelText("Start").props.value).toBe("9 AM");
+    expect(screen.getByLabelText("End").props.value).toBe("10 PM");
     expect(screen.getByLabelText("Note").props.value).toBe("backup");
     expect(screen.getByRole("radio", { name: "Secondary" })).toBeChecked();
 
@@ -160,7 +160,7 @@ describe("OnCallSection", () => {
     expect(screen.getByText("Add on-call shift")).toBeTruthy();
 
     fireEvent.changeText(screen.getByLabelText("Quick add on-call shift"), "11/16 9-22 s");
-    expect(screen.getByText("Mon, Nov 16, 2026 · 09:00 → 22:00 · 13h · secondary")).toBeTruthy();
+    expect(screen.getByText("Mon, Nov 16, 2026 · 9 AM → 10 PM · 13h · secondary")).toBeTruthy();
     expect(screen.getByRole("radio", { name: "Secondary" })).toBeChecked();
 
     fireEvent.press(screen.getByRole("button", { name: "Add" }));
@@ -177,6 +177,41 @@ describe("OnCallSection", () => {
     await waitFor(() => expect(onShiftsChanged).toHaveBeenCalledTimes(1));
   });
 
+  it("starts a new shift at 10 AM–10 PM and reads typed AM/PM times", async () => {
+    const addRef = React.createRef();
+    render(<OnCallSection addRef={addRef} />);
+    await screen.findByText("Upcoming");
+    act(() => addRef.current.openAdd());
+    expect(screen.getByLabelText("Start").props.value).toBe("10 AM");
+    expect(screen.getByLabelText("End").props.value).toBe("10 PM");
+
+    fireEvent.changeText(screen.getByLabelText("Start"), "9:30 pm");
+    fireEvent.changeText(screen.getByLabelText("End"), "6am");
+    expect(screen.getByText("8h 30m · ends next day")).toBeTruthy();
+    fireEvent.press(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() =>
+      expect(onCallApi.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          date: "2026-11-09",
+          endDate: "2026-11-10",
+          start: "21:30",
+          end: "06:00",
+        }),
+      ),
+    );
+  });
+
+  it("refuses a time it can't read", async () => {
+    const addRef = React.createRef();
+    render(<OnCallSection addRef={addRef} />);
+    await screen.findByText("Upcoming");
+    act(() => addRef.current.openAdd());
+    fireEvent.changeText(screen.getByLabelText("Start"), "13 pm");
+    fireEvent.press(screen.getByRole("button", { name: "Add" }));
+    expect(screen.getByText("Times look like 10 AM or 9:30 PM.")).toBeTruthy();
+    expect(onCallApi.create).not.toHaveBeenCalled();
+  });
+
   it("adds one multi-day shift from a range typed in quick add", async () => {
     const addRef = React.createRef();
     render(<OnCallSection addRef={addRef} />);
@@ -188,7 +223,7 @@ describe("OnCallSection", () => {
       "11/13-11/16 18-9",
     );
     expect(
-      screen.getByText("Fri, Nov 13, 2026 18:00 → Mon, Nov 16, 2026 09:00 · 2d 15h · primary"),
+      screen.getByText("Fri, Nov 13, 2026 6 PM → Mon, Nov 16, 2026 9 AM · 2d 15h · primary"),
     ).toBeTruthy();
     expect(screen.getByLabelText("Ends, Mon, Nov 16, 2026")).toBeTruthy();
     expect(screen.getByText("2d 15h · ends Mon, Nov 16")).toBeTruthy();
@@ -221,7 +256,7 @@ describe("OnCallSection", () => {
       new Date(2026, 10, 12),
     );
     expect(screen.getByLabelText("Ends, Thu, Nov 12, 2026")).toBeTruthy();
-    expect(screen.getByText("3d 13h · ends Thu, Nov 12")).toBeTruthy();
+    expect(screen.getByText("3d 12h · ends Thu, Nov 12")).toBeTruthy();
 
     // Starts: Wed Nov 11 → the shift moves to Wed–Sat
     fireEvent.press(screen.getByLabelText("Starts, Mon, Nov 9, 2026"));
@@ -268,7 +303,7 @@ describe("OnCallSection", () => {
     act(() => addRef.current.openAdd());
     expect(
       screen.getByText(
-        "Month/day and hours fill the fields below — end with 's' for a secondary shift, or give two days (12/18-12/21 18-9) for several days.",
+        "Month/day and hours (10am-10pm, or 10-22) fill the fields below — end with 's' for a secondary shift, or give two days (12/18-12/21 6pm-9am) for several days.",
       ),
     ).toBeTruthy();
   });
@@ -294,12 +329,12 @@ describe("OnCallSection", () => {
     fireEvent.changeText(screen.getByLabelText("Quick add on-call shift"), "tomorrow-ish");
     expect(
       screen.getByText(
-        "Use M/D start-end, like 11/16 9-22 or 11/12 22-6 (add s for secondary), or 12/18-12/21 18-9 for several days",
+        "Use M/D start-end, like 11/16 10am-10pm or 11/12 10pm-6am (add s for secondary), or 12/18-12/21 6pm-9am for several days",
       ),
     ).toBeTruthy();
     fireEvent.press(screen.getByRole("button", { name: "Add" }));
     expect(
-      screen.getByText("Use M/D start-end, like 11/16 9-22 (add s for secondary)."),
+      screen.getByText("Use M/D start-end, like 11/16 10am-10pm (add s for secondary)."),
     ).toBeTruthy();
     expect(onCallApi.create).not.toHaveBeenCalled();
   });

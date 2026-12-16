@@ -246,21 +246,23 @@ configured in `api/client.js`).
   **kept separate: they never change a task**. One agenda of the upcoming
   shifts (tap to edit, "⋯" for Edit/Copy/Delete, **primary with a solid red edge,
   secondary a dashed one**, shifts that end on a later day marked "+1", "+3" …) with the **off-call gaps spelled out
-  between them** — "Not on call from Mon 11/16 22:00 to Tue 11/24 09:00 ·
+  between them** — "Not on call from Mon 11/16 10 PM to Tue 11/24 9 AM ·
   7d 11h" — instead of paging week by week. Back-to-back or overlapping
   shifts count as one stretch of cover, and **shifts on consecutive dates get
   no "Not on call" row for the night between them** (a gap inside one day
   still shows); when you're free right now it opens
   with "Not on call now · until …", and it ends with "Nothing scheduled
-  after …". **A shift can span days** — one continuous shift such as Fri
-  18:00 → Mon 09:00: the sheet has **Starts** and **Ends** date rows (a new
+  after …". **Times read on the 12-hour clock** ("9:30 PM – 6 AM +1"); shifts
+  are still stored as `HH:mm`. **A shift can span days** — one continuous
+  shift such as Fri 6 PM → Mon 9 AM: the sheet has **Starts** and **Ends** date rows (a new
   start moves the whole shift and keeps its length; a later end makes it
   multi-day), and the card reads "Fri, Dec 18 → Mon, Dec 21 · 2d 15h". The
   title-bar "+" opens a bottom sheet
-  whose quick-add field (with a hint while empty) takes the shorthand `11/16 9-22` (add `s` for
-  secondary; `22-6` runs past midnight; `24` is a legal end; `12/18-12/21
-  18-9` for several days) and fills the type, date and time fields; Primary
-  is the default. **Copy shift** in a
+  whose quick-add field (with a hint while empty) takes the shorthand `11/16 10am-10pm` or `11/16 10-22` (add `s` for
+  secondary; `10pm-6am` runs past midnight; `24` is a legal 24-hour end;
+  `12/18-12/21 6pm-9am` for several days) and fills the type, date and time
+  fields — Start and End take "10 PM", "9:30 am" or "22:00". A new shift
+  starts at **10 AM–10 PM**; Primary is the default. **Copy shift** in a
   shift's "⋯" menu opens the same sheet with its start/end, type and note
   filled in and the date set to the day after it (a multi-day shift keeps its
   length) — pick the new date and Add to replicate it. Ended shifts disappear
