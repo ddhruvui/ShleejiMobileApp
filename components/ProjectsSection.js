@@ -35,39 +35,30 @@ function sameMoveGroup(a, b) {
   return a.done === b.done && (a.done || !!a.date === !!b.date);
 }
 
-/** `MM/DD` like the todo's date display; adds `/YY` when not the current year. */
+/** `M/D` (e.g. 8/14); adds `/YY` when not the current year. */
 function formatTaskDate(date) {
   const [y, m, d] = date.split("-").map(Number);
-  const label = `${String(m).padStart(2, "0")}/${String(d).padStart(2, "0")}`;
+  const label = `${m}/${d}`;
   return y === new Date().getFullYear()
     ? label
     : `${label}/${String(y % 100).padStart(2, "0")}`;
 }
 
 /**
- * The date badge for a project task, toned like the todo's TaskCard: "Today"
- * in brand, overdue-and-not-done in red, any other date neutral. Undated
- * tasks keep their "No date" badge — dated vs undated is one of the move
- * barriers, so the row shows which side of it a task sits on. Date keys
+ * The status badge for a project task: "Today" in brand, overdue-and-not-done
+ * in red, otherwise none. The date itself is shown as a "(M/D)" suffix on
+ * the task name, and undated tasks show nothing. Date keys
  * compare as strings (YYYY-MM-DD), never through `new Date("YYYY-MM-DD")`.
  */
 function dateBadge(task, today = todayDateKey()) {
-  if (!task.date) return { label: "No date", tone: "neutral" };
+  if (!task.date) return null;
   if (task.date === today) {
     return { label: "Today", tone: "primary", icon: "calendar" };
   }
   if (task.date < today && !task.done) {
-    return {
-      label: `Overdue · ${formatTaskDate(task.date)}`,
-      tone: "danger",
-      icon: "alert-circle",
-    };
+    return { label: "Overdue", tone: "danger", icon: "alert-circle" };
   }
-  return {
-    label: formatTaskDate(task.date),
-    tone: "neutral",
-    icon: "calendar-outline",
-  };
+  return null;
 }
 
 export default function ProjectsSection({ onTasksChanged, addRef }) {
@@ -670,6 +661,9 @@ function ProjectTaskRow({
   const [menuOpen, setMenuOpen] = useState(false);
   const [pressed, setPressed] = useState(false);
   const badge = dateBadge(task);
+  const title = task.date
+    ? `${task.name} (${formatTaskDate(task.date)})`
+    : task.name;
 
   const menuActions = [
     {
@@ -723,8 +717,8 @@ function ProjectTaskRow({
           onPressOut={() => setPressed(false)}
           disabled={busy}
           accessibilityRole="button"
-          accessibilityLabel={`${task.name}${task.done ? ", done" : ""}, ${
-            badge.label
+          accessibilityLabel={`${title}${task.done ? ", done" : ""}${
+            badge ? `, ${badge.label}` : ""
           }`}
           accessibilityHint="Opens the task. Long press for more actions."
           style={styles.taskBody}
@@ -733,11 +727,13 @@ function ProjectTaskRow({
             style={[styles.taskName, task.done && styles.taskNameDone]}
             numberOfLines={2}
           >
-            {task.name}
+            {title}
           </Text>
-          <View style={styles.badgeRow}>
-            <Badge label={badge.label} tone={badge.tone} icon={badge.icon} />
-          </View>
+          {badge ? (
+            <View style={styles.badgeRow}>
+              <Badge label={badge.label} tone={badge.tone} icon={badge.icon} />
+            </View>
+          ) : null}
           {task.notes ? (
             <Text style={styles.taskNotes} numberOfLines={1}>
               {task.notes}
@@ -753,8 +749,8 @@ function ProjectTaskRow({
 
       <ActionSheet
         visible={menuOpen}
-        title={task.name}
-        subtitle={badge.label}
+        title={title}
+        subtitle={badge?.label}
         actions={menuActions}
         onClose={() => setMenuOpen(false)}
       />
