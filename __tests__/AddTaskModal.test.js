@@ -43,4 +43,53 @@ describe("AddTaskModal", () => {
       expect.objectContaining({ ecd: { type: "day_of_week", value: ["Fri", "Mon"] } }),
     );
   });
+
+  it("bolds and underlines the selected notes text", () => {
+    const onConfirm = jest.fn();
+    render(<AddTaskModal visible headerName="Work" onConfirm={onConfirm} onCancel={() => {}} />);
+    fireEvent.changeText(screen.getByLabelText("Task name"), "Write report");
+    const notes = screen.getByLabelText("Notes");
+    fireEvent.changeText(notes, "Ship the report today");
+    expect(screen.getByText("Select text, then tap B or U to style it")).toBeTruthy();
+
+    fireEvent(notes, "selectionChange", { nativeEvent: { selection: { start: 9, end: 15 } } });
+    fireEvent.press(screen.getByRole("button", { name: "Bold" }));
+    expect(screen.getByLabelText("Notes").props.value).toBe("Ship the **report** today");
+
+    fireEvent(screen.getByLabelText("Notes"), "selectionChange", {
+      nativeEvent: { selection: { start: 20, end: 25 } },
+    });
+    fireEvent.press(screen.getByRole("button", { name: "Underline" }));
+    expect(screen.getByLabelText("Notes").props.value).toBe("Ship the **report** __today__");
+
+    // A styled note shows a formatted preview instead of the hint
+    expect(screen.getByLabelText("Preview: Ship the report today")).toBeTruthy();
+    expect(screen.queryByText("Select text, then tap B or U to style it")).toBeNull();
+
+    fireEvent.press(screen.getByRole("button", { name: "Add task" }));
+    expect(onConfirm).toHaveBeenCalledWith({
+      name: "Write report",
+      notes: "Ship the **report** __today__",
+      ecd: null,
+    });
+  });
+
+  it("unmarks a style when the selection is already wrapped", () => {
+    render(<AddTaskModal visible headerName="Work" onConfirm={() => {}} onCancel={() => {}} />);
+    const notes = screen.getByLabelText("Notes");
+    fireEvent.changeText(notes, "**Important** and __later__");
+
+    // Selecting the text inside the markers…
+    fireEvent(notes, "selectionChange", { nativeEvent: { selection: { start: 2, end: 11 } } });
+    fireEvent.press(screen.getByRole("button", { name: "Bold" }));
+    expect(screen.getByLabelText("Notes").props.value).toBe("Important and __later__");
+
+    // …or the markers themselves both remove them
+    fireEvent(screen.getByLabelText("Notes"), "selectionChange", {
+      nativeEvent: { selection: { start: 14, end: 23 } },
+    });
+    fireEvent.press(screen.getByRole("button", { name: "Underline" }));
+    expect(screen.getByLabelText("Notes").props.value).toBe("Important and later");
+    expect(screen.queryByLabelText(/^Preview:/)).toBeNull();
+  });
 });

@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import EditTaskModal from "./EditTaskModal";
 import ConfirmModal from "./ConfirmModal";
+import FormattedText from "./FormattedText";
 import { ActionSheet, Badge, Checkbox, IconButton } from "./ui";
 import { daysLabel, makeUpDayLabel } from "../utils/goalSync";
 import { addDaysToDateKey, isTaskDueToday, todayDateKey } from "../utils/ecd";
@@ -255,9 +256,7 @@ export default function TaskCard({
             </View>
           ) : null}
           {notes ? (
-            <Text style={styles.notesText} numberOfLines={1}>
-              {notes}
-            </Text>
+            <FormattedText markup={notes} style={styles.notesText} numberOfLines={1} />
           ) : null}
         </Pressable>
 

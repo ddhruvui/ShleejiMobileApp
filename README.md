@@ -89,7 +89,13 @@ configured in `api/client.js`).
   reason-less postpone is treated as procrastination, a valid reason as a
   legitimate deferral by the AI coach. A task row is one line — the due badge
   left of the name (recurring tasks show only "Repeats", or "Today" when due,
-  never the days), then the streak — with a second line only for notes. Tap a
+  never the days), then the streak — with a second line only for notes, shown
+  with their bold / underline. **Notes can be styled** in the add/edit sheets
+  (and a project task's sheet): select text and tap **B** or **U** to wrap it
+  in `**bold**` / `__underline__` markers, or tap again on wrapped text to
+  remove them; a **Preview** under the field shows the result. It's the same
+  markup the web app's notes editor writes, so both clients show the same
+  formatting. Tap a
   task to edit it; the edit sheet of a task owned by a goal or project says so
   at the top ("From a goal" / "From project <name>"). Its "⋯" menu
   has Edit, Move up, Move down and Delete. A header's "+" adds a task (so does
@@ -320,6 +326,8 @@ Shleeji/
 │   │                          #   SegmentedControl, Badge, Card, ScreenHeader, TextField, Banner,
 │   │                          #   Skeleton, Empty/Loading/Error states, ProgressBar, Avatar
 │   ├── TabBar.js              # Floating tab bar (active tab labelled)
+│   ├── NotesField.js          # Task notes field: B / U toolbar (toggleMarker) + formatted preview
+│   ├── FormattedText.js       # **bold** / __underline__ / ~~strike~~ markup as nested <Text> (notes, journal)
 │   ├── TaskCard.js  AddTaskModal.js  EditTaskModal.js
 │   ├── TodayList.js           # Today view: checkbox + name rows of tasks due today/overdue
 │   ├── AddButton.js           # Shared icon-only "+" (sits beside the screen title)
@@ -361,7 +369,7 @@ Shleeji/
     ├── projectSync.js         # project task ↔ todo sync helpers
     ├── lifeEventSync.js       # life event ↔ todo sync helpers
     ├── journal.js             # journal date keys, day/week numbers, save body (mirrors web utils/journal.ts)
-    ├── journalMarkup.js       # **bold** / __underline__ / ~~strike~~ markers + toggleMarker (mirrors web utils/journalMarkup.ts)
+    ├── journalMarkup.js       # **bold** / __underline__ / ~~strike~~ markers + toggleMarker, for journal + task notes (mirrors web utils/journalMarkup.ts)
     ├── oncall.js              # on-call shift maths, quick-add parser, agenda + gap wording (mirrors web utils/oncall.ts)
     └── notifications.js       # 8:30 AM / 4:00 PM daily reminders (silent on vacation days)
 ├── __tests__/                 # Jest + React Native Testing Library suites

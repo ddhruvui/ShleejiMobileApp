@@ -1,5 +1,6 @@
 /**
- * Journal text formatting (mirrors the pure part of TaskAtHandFE
+ * Journal and task-notes text formatting (task notes use it through
+ * components/NotesField and components/FormattedText; mirrors the pure part of TaskAtHandFE
  * src/utils/journalMarkup.ts — change both together).
  *
  * Journal lines and notes are stored as plain strings with inline markers —

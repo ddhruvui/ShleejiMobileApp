@@ -12,6 +12,7 @@ import * as tasksApi from "../api/tasks";
 import ProjectModal from "./ProjectModal";
 import ProjectTaskModal from "./ProjectTaskModal";
 import ConfirmModal from "./ConfirmModal";
+import FormattedText from "./FormattedText";
 import {
   ActionSheet,
   Badge,
@@ -735,9 +736,7 @@ function ProjectTaskRow({
             </View>
           ) : null}
           {task.notes ? (
-            <Text style={styles.taskNotes} numberOfLines={1}>
-              {task.notes}
-            </Text>
+            <FormattedText markup={task.notes} style={styles.taskNotes} numberOfLines={1} />
           ) : null}
         </Pressable>
         <IconButton

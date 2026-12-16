@@ -62,6 +62,14 @@ describe("TaskCard", () => {
     expect(screen.getByText("Infra first")).toBeTruthy();
   });
 
+  it("renders bold and underlined notes without the markers", () => {
+    setup({ notes: "**Infra** first, __then__ UI" });
+    expect(screen.getByText("Infra first, then UI")).toBeTruthy();
+    expect(screen.queryByText(/\*\*|__/)).toBeNull();
+    expect(screen.getByText("Infra")).toHaveStyle({ fontWeight: "700" });
+    expect(screen.getByText("then")).toHaveStyle({ textDecorationLine: "underline" });
+  });
+
   it("keeps checkbox and ⋯ outside the row button so screen readers reach them", () => {
     setup();
     const row = screen.getByTestId("task-t1");
