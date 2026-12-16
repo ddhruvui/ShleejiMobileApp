@@ -98,7 +98,11 @@ configured in `api/client.js`).
   formatting. Tap a
   task to edit it; the edit sheet of a task owned by a goal or project says so
   at the top ("From a goal" / "From project <name>"). Its "⋯" menu
-  has Edit, Move up, Move down and Delete. A header's "+" adds a task (so does
+  has Edit, Move up, Move down, **Copy task** and Delete. Copy task replicates
+  the task: it opens the Add task sheet for the same header prefilled with
+  its name, notes and due date/schedule — edit anything, then Add task
+  creates a new task (the original is untouched). A goal's habit under "One
+  Step At A Time" has no Copy task (its goal links to it by name). A header's "+" adds a task (so does
   tapping an empty header's "No tasks yet — add one!") and its
   "⋯" menu has Rename, Move up, Move down and Delete
 - **Views**: a swipeable chip row under the title — **Today**, **Tasks**,

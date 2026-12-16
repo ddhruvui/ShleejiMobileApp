@@ -51,6 +51,7 @@ import {
   streakFor,
 } from "../utils/goalSync";
 import {
+  LEGACY_ORIGIN_NOTE,
   syncProjectTasksForTodoDone,
   syncProjectTasksForTodoEdit,
   syncProjectTaskOrderForTodo,
@@ -140,7 +141,10 @@ export default function TodoScreen() {
 
   // Modal states
   const [deleteTarget, setDeleteTarget] = useState(null);
-  const [addTaskHeaderId, setAddTaskHeaderId] = useState(null);
+  // The add-task sheet's header, plus the fields to prefill when it was
+  // opened by a task's "Copy task" action: { headerId, initial? } | null
+  const [addTask, setAddTask] = useState(null);
+  const addTaskHeaderId = addTask ? addTask.headerId : null;
   const [headerModalState, setHeaderModalState] = useState(null);
   // Header whose "⋯" menu is open: { header, idx }
   const [headerMenu, setHeaderMenu] = useState(null);
@@ -360,6 +364,25 @@ export default function TodoScreen() {
 
   /* ── Task CRUD ── */
 
+  /**
+   * Replicate a task (mirrors the web FE): open the add-task sheet for its
+   * header prefilled with its name, notes and due date. Saving creates a new,
+   * undone task; the original is untouched. A goal/project task's legacy
+   * "Step towards …" note is left behind, as the edit sheet leaves it out.
+   */
+  const handleCopyTask = (task) => {
+    const notes =
+      originOf(task.headerId) &&
+      task.notes &&
+      LEGACY_ORIGIN_NOTE.test(task.notes.trim())
+        ? ""
+        : task.notes || "";
+    setAddTask({
+      headerId: task.headerId,
+      initial: { name: task.name, notes, ecd: task.ecd || null },
+    });
+  };
+
   const handleAddTask = async (draft) => {
     if (!addTaskHeaderId) return;
     try {
@@ -370,7 +393,7 @@ export default function TodoScreen() {
         ecd: draft.ecd,
       });
       await reloadHeaderTasks(addTaskHeaderId);
-      setAddTaskHeaderId(null);
+      setAddTask(null);
       setActionError(null);
     } catch (err) {
       setActionError(err.message);
@@ -650,6 +673,7 @@ export default function TodoScreen() {
       onMoveUp={handleMoveTaskUp(task.headerId)}
       onMoveDown={handleMoveTaskDown(task.headerId)}
       onDelete={handleDeleteTask(task.headerId)}
+      onCopy={handleCopyTask}
       onMakeUp={handleMakeUp}
       {...extra}
     />
@@ -841,7 +865,7 @@ export default function TodoScreen() {
                     icon="add"
                     label={`Add task to ${header.name}`}
                     color={colors.primary}
-                    onPress={() => setAddTaskHeaderId(header._id)}
+                    onPress={() => setAddTask({ headerId: header._id })}
                   />
                   <IconButton
                     icon="ellipsis-horizontal"
@@ -873,7 +897,7 @@ export default function TodoScreen() {
                 {/* Tappable, like the web FE's empty-header button */}
                 {visibleTasks.length === 0 && (
                   <Pressable
-                    onPress={() => setAddTaskHeaderId(header._id)}
+                    onPress={() => setAddTask({ headerId: header._id })}
                     accessibilityRole="button"
                     accessibilityLabel={`No tasks yet — add one to ${header.name}`}
                     style={({ pressed }) => [styles.emptyRow, pressed && styles.emptyRowPressed]}
@@ -1015,8 +1039,9 @@ export default function TodoScreen() {
       <AddTaskModal
         visible={!!addTaskHeaderId}
         headerName={addTaskHeader?.name || ""}
+        initial={addTask?.initial}
         onConfirm={handleAddTask}
-        onCancel={() => setAddTaskHeaderId(null)}
+        onCancel={() => setAddTask(null)}
       />
 
       <HeaderModal

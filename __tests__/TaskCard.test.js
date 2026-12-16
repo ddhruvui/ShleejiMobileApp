@@ -102,6 +102,26 @@ describe("TaskCard", () => {
     await waitFor(() => expect(onDelete).toHaveBeenCalledWith("t1"));
   });
 
+  it("runs Copy task from the ⋯ menu with the whole task", async () => {
+    const onCopy = jest.fn();
+    const { task } = setup({}, { onCopy });
+    fireEvent.press(screen.getByLabelText("More actions for Review Q4 roadmap"));
+    fireEvent.press(screen.getByRole("button", { name: "Copy task" }));
+    await waitFor(() => expect(onCopy).toHaveBeenCalledWith(task));
+  });
+
+  it("offers Copy task only when the screen handles it", () => {
+    setup();
+    fireEvent.press(screen.getByLabelText("More actions for Review Q4 roadmap"));
+    expect(screen.queryByRole("button", { name: "Copy task" })).toBeNull();
+  });
+
+  it("hides Copy task on a goal-managed habit", () => {
+    setup({ name: "Walk 20 min" }, { goalManaged: true, onCopy: jest.fn() });
+    fireEvent.press(screen.getByLabelText("More actions for Walk 20 min"));
+    expect(screen.queryByRole("button", { name: "Copy task" })).toBeNull();
+  });
+
   it("keeps a done task from moving above an undone one (the done barrier)", () => {
     setup({ done: true }, { prevTaskDone: false, nextTaskDone: true });
     fireEvent.press(screen.getByLabelText("More actions for Review Q4 roadmap"));
