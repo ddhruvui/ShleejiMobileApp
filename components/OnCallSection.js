@@ -54,7 +54,7 @@ export default function OnCallSection({ addRef, onShiftsChanged }) {
   const [now, setNow] = useState(() => new Date());
   const [modalState, setModalState] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
-  // The shift whose "⋯" menu (edit / delete) is open.
+  // The shift whose "⋯" menu (edit / copy / delete) is open.
   const [menuFor, setMenuFor] = useState(null);
 
   useImperativeHandle(addRef, () => ({
@@ -85,7 +85,8 @@ export default function OnCallSection({ addRef, onShiftsChanged }) {
   const handleSave = async (draft) => {
     if (!modalState) return;
     try {
-      if (modalState.mode === "add") {
+      if (modalState.mode !== "edit") {
+        // "add", or "copy": a new shift started from an existing one's hours
         await onCallApi.create(draft);
       } else {
         await onCallApi.update(modalState.shift._id, draft);
@@ -134,6 +135,13 @@ export default function OnCallSection({ addRef, onShiftsChanged }) {
           label: "Edit shift",
           icon: "pencil",
           onPress: () => setModalState({ mode: "edit", shift: menuFor }),
+        },
+        {
+          key: "copy",
+          label: "Copy shift",
+          icon: "copy-outline",
+          hint: "Same hours on another date",
+          onPress: () => setModalState({ mode: "copy", shift: menuFor }),
         },
         {
           key: "delete",
@@ -222,6 +230,7 @@ export default function OnCallSection({ addRef, onShiftsChanged }) {
       {modalState && (
         <OnCallModal
           shift={modalState.mode === "edit" ? modalState.shift : undefined}
+          copyOf={modalState.mode === "copy" ? modalState.shift : undefined}
           error={modalState.error}
           onConfirm={handleSave}
           onCancel={() => setModalState(null)}
