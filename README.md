@@ -244,7 +244,7 @@ configured in `api/client.js`).
   reminders are silenced** for booked days
 - **On-call** — your on-call shifts (date, start–end, primary or secondary),
   **kept separate: they never change a task**. One agenda of the upcoming
-  shifts (tap to edit, "⋯" for Edit/Delete, **primary with a solid red edge,
+  shifts (tap to edit, "⋯" for Edit/Copy/Delete, **primary with a solid red edge,
   secondary a dashed one**, overnight shifts marked "+1") with the **off-call gaps spelled out
   between them** — "Not on call from Mon 11/16 22:00 to Tue 11/24 09:00 ·
   7d 11h" — instead of paging week by week. Back-to-back or overlapping
@@ -253,7 +253,10 @@ configured in `api/client.js`).
   after …". The title-bar "+" opens a bottom sheet
   whose quick-add field (with a hint while empty) takes the shorthand `11/16 9-22` (add `s` for
   secondary; `22-6` runs past midnight; `24` is a legal end) and fills the
-  type, date and time fields; Primary is the default. Ended shifts disappear
+  type, date and time fields; Primary is the default. **Copy shift** in a
+  shift's "⋯" menu opens the same sheet with its start/end, type and note
+  filled in and the date set to the next day — pick the new date and Add to
+  replicate it. Ended shifts disappear
   the minute they end and the backend deletes them overnight — there is no
   past list. **A running shift shows an "on call now · until … · Xh left" banner above every
   Todo view.** Same behaviour as the web app's On-call view

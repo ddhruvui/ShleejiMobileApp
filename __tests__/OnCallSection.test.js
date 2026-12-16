@@ -104,6 +104,37 @@ describe("OnCallSection", () => {
     await waitFor(() => expect(screen.queryByTestId("shift-s1")).toBeNull());
   });
 
+  it("copies a shift's hours, type and note to the next day from its ⋯ menu", async () => {
+    const onShiftsChanged = jest.fn(() => Promise.resolve());
+    render(<OnCallSection addRef={React.createRef()} onShiftsChanged={onShiftsChanged} />);
+
+    fireEvent.press(await screen.findByLabelText("More actions for on-call shift 2026-11-10"));
+    fireEvent.press(screen.getByRole("button", { name: "Copy shift" }));
+
+    expect(await screen.findByText("Add on-call shift")).toBeTruthy();
+    expect(
+      screen.getByText("Same hours as the Tue, Nov 10, 2026 shift — pick the new date"),
+    ).toBeTruthy();
+    expect(screen.getByLabelText("Date, Wed, Nov 11, 2026")).toBeTruthy();
+    expect(screen.getByLabelText("Start").props.value).toBe("09:00");
+    expect(screen.getByLabelText("End").props.value).toBe("22:00");
+    expect(screen.getByLabelText("Note").props.value).toBe("backup");
+    expect(screen.getByRole("radio", { name: "Secondary" })).toBeChecked();
+
+    fireEvent.press(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() =>
+      expect(onCallApi.create).toHaveBeenCalledWith({
+        date: "2026-11-11",
+        start: "09:00",
+        end: "22:00",
+        type: "secondary",
+        note: "backup",
+      }),
+    );
+    expect(onCallApi.update).not.toHaveBeenCalled();
+    await waitFor(() => expect(onShiftsChanged).toHaveBeenCalledTimes(1));
+  });
+
   it("adds a shift from the quick-add shorthand via addRef.openAdd()", async () => {
     const addRef = React.createRef();
     const onShiftsChanged = jest.fn(() => Promise.resolve());

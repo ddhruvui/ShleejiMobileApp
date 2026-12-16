@@ -12,7 +12,7 @@ import {
   shiftMinutes,
   startMinutes,
 } from "../utils/oncall";
-import { formatDateKey } from "../utils/ecd";
+import { addDaysToDateKey, formatDateKey } from "../utils/ecd";
 import { colors, radii, spacing, type as typography, HIT_TARGET } from "../theme";
 
 /** "YYYY-MM-DD" → a local Date, parsed by component for timezone safety. */
@@ -32,13 +32,26 @@ const MONO = Platform.OS === "ios" ? "Menlo" : "monospace";
  * below, which stay editable. Primary is the default type. Times are typed
  * rather than picked so "24:00" (until midnight) stays expressible.
  */
-export default function OnCallModal({ shift, onConfirm, onCancel, visible = true, error }) {
+export default function OnCallModal({
+  shift,
+  // Adding a copy of this shift (mirrors the web FE): the sheet starts with
+  // its times, type and note on the following day, ready for a new date.
+  copyOf,
+  onConfirm,
+  onCancel,
+  visible = true,
+  error,
+}) {
+  const from = shift ?? copyOf;
   const [quick, setQuick] = useState("");
-  const [date, setDate] = useState(shift?.date ?? dateKeyOf(new Date()));
-  const [start, setStart] = useState(shift?.start ?? "09:00");
-  const [end, setEnd] = useState(shift?.end ?? "22:00");
-  const [type, setType] = useState(shift?.type ?? "primary");
-  const [note, setNote] = useState(shift?.note ?? "");
+  const [date, setDate] = useState(
+    shift?.date ??
+      (copyOf ? addDaysToDateKey(copyOf.date, 1) : dateKeyOf(new Date())),
+  );
+  const [start, setStart] = useState(from?.start ?? "09:00");
+  const [end, setEnd] = useState(from?.end ?? "22:00");
+  const [type, setType] = useState(from?.type ?? "primary");
+  const [note, setNote] = useState(from?.note ?? "");
   const [picking, setPicking] = useState(false);
   const [formError, setFormError] = useState(null);
 
@@ -83,6 +96,11 @@ export default function OnCallModal({ shift, onConfirm, onCancel, visible = true
       onClose={onCancel}
       error={error}
       title={shift ? "Edit on-call shift" : "Add on-call shift"}
+      subtitle={
+        copyOf && !shift
+          ? `Same hours as the ${formatDateKey(copyOf.date)} shift — pick the new date`
+          : undefined
+      }
       testID="oncall-sheet"
       footer={
         <SheetActions>
