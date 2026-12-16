@@ -22,12 +22,14 @@ import {
 import { formatDateKey } from "../utils/ecd";
 import {
   dateKeyOf,
-  formatDuration,
+
   formatMoment,
   formatSpan,
   isActive,
-  isOvernight,
+  extraDays,
   onCallAgenda,
+  rangeEndOf,
+  shiftEndDate,
   shiftMinutes,
 } from "../utils/oncall";
 import { colors, radii, shadows, spacing, type } from "../theme";
@@ -177,7 +179,7 @@ export default function OnCallSection({ addRef, onShiftsChanged }) {
             right={
               <Text style={styles.totals}>
                 {shiftCount} {shiftCount === 1 ? "shift" : "shifts"} ·{" "}
-                {formatDuration(totalMinutes)} on call
+                {formatSpan(totalMinutes)} on call
               </Text>
             }
           />
@@ -240,9 +242,11 @@ export default function OnCallSection({ addRef, onShiftsChanged }) {
       <ConfirmModal
         visible={!!deleteTarget}
         message={
-          deleteTarget
-            ? `Delete the ${deleteTarget.type} on-call shift on ${formatDateKey(deleteTarget.date)} (${deleteTarget.start}–${deleteTarget.end})?`
-            : ""
+          !deleteTarget
+            ? ""
+            : rangeEndOf(deleteTarget) > deleteTarget.date
+              ? `Delete the ${deleteTarget.type} on-call shift from ${formatDateKey(deleteTarget.date)} ${deleteTarget.start} to ${formatDateKey(shiftEndDate(deleteTarget))} ${deleteTarget.end}?`
+              : `Delete the ${deleteTarget.type} on-call shift on ${formatDateKey(deleteTarget.date)} (${deleteTarget.start}–${deleteTarget.end})?`
         }
         onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}
@@ -259,10 +263,11 @@ export default function OnCallSection({ addRef, onShiftsChanged }) {
 function ShiftCard({ shift, active, isToday, onEdit, onMore }) {
   const [pressed, setPressed] = useState(false);
   const primary = shift.type === "primary";
-  const overnight = isOvernight(shift);
-  const meta = `${isToday ? "Today · " : ""}${formatDateKey(shift.date)} · ${formatDuration(
-    shiftMinutes(shift),
-  )}${shift.note ? ` · ${shift.note}` : ""}`;
+  const plusDays = extraDays(shift);
+  const multiDay = rangeEndOf(shift) > shift.date;
+  const meta = `${isToday ? "Today · " : ""}${formatDateKey(shift.date)}${
+    multiDay ? ` → ${formatDateKey(shiftEndDate(shift))}` : ""
+  } · ${formatSpan(shiftMinutes(shift))}${shift.note ? ` · ${shift.note}` : ""}`;
   return (
     // Body and "⋯" are siblings so each is its own screen-reader stop; the
     // whole card highlights while the body is pressed.
@@ -283,7 +288,9 @@ function ShiftCard({ shift, active, isToday, onEdit, onMore }) {
         accessibilityRole="button"
         accessibilityLabel={`${primary ? "Primary" : "Secondary"} on-call shift ${shift.start} to ${
           shift.end
-        }${overnight ? " next day" : ""}${active ? ", on now" : ""}, ${meta}`}
+        }${
+          plusDays === 1 ? " next day" : plusDays > 1 ? ` ${plusDays} days later` : ""
+        }${active ? ", on now" : ""}, ${meta}`}
         accessibilityHint="Edits the shift. Long press for more actions."
         style={styles.shiftMain}
       >
@@ -291,7 +298,7 @@ function ShiftCard({ shift, active, isToday, onEdit, onMore }) {
           <Text style={styles.shiftTimes}>
             {shift.start} – {shift.end}
           </Text>
-          {overnight && <Text style={styles.plus1}>+1</Text>}
+          {plusDays > 0 && <Text style={styles.plus1}>+{plusDays}</Text>}
           {!primary && <Badge label="secondary" tone="danger" outline />}
           {active && <Badge label="now" tone="danger" icon="radio-button-on" />}
         </View>

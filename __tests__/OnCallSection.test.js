@@ -115,7 +115,8 @@ describe("OnCallSection", () => {
     expect(
       screen.getByText("Same hours as the Tue, Nov 10, 2026 shift — pick the new date"),
     ).toBeTruthy();
-    expect(screen.getByLabelText("Date, Wed, Nov 11, 2026")).toBeTruthy();
+    expect(screen.getByLabelText("Starts, Wed, Nov 11, 2026")).toBeTruthy();
+    expect(screen.getByLabelText("Ends, same day")).toBeTruthy();
     expect(screen.getByLabelText("Start").props.value).toBe("09:00");
     expect(screen.getByLabelText("End").props.value).toBe("22:00");
     expect(screen.getByLabelText("Note").props.value).toBe("backup");
@@ -125,6 +126,7 @@ describe("OnCallSection", () => {
     await waitFor(() =>
       expect(onCallApi.create).toHaveBeenCalledWith({
         date: "2026-11-11",
+        endDate: "2026-11-11",
         start: "09:00",
         end: "22:00",
         type: "secondary",
@@ -152,6 +154,7 @@ describe("OnCallSection", () => {
     await waitFor(() =>
       expect(onCallApi.create).toHaveBeenCalledWith({
         date: "2026-11-16",
+        endDate: "2026-11-16",
         start: "09:00",
         end: "22:00",
         type: "secondary",
@@ -161,6 +164,90 @@ describe("OnCallSection", () => {
     await waitFor(() => expect(onShiftsChanged).toHaveBeenCalledTimes(1));
   });
 
+  it("adds one multi-day shift from a range typed in quick add", async () => {
+    const addRef = React.createRef();
+    render(<OnCallSection addRef={addRef} />);
+    await screen.findByText("Upcoming");
+    act(() => addRef.current.openAdd());
+
+    fireEvent.changeText(
+      screen.getByLabelText("Quick add on-call shift"),
+      "11/13-11/16 18-9",
+    );
+    expect(
+      screen.getByText("Fri, Nov 13, 2026 18:00 → Mon, Nov 16, 2026 09:00 · 2d 15h · primary"),
+    ).toBeTruthy();
+    expect(screen.getByLabelText("Ends, Mon, Nov 16, 2026")).toBeTruthy();
+    expect(screen.getByText("2d 15h · ends Mon, Nov 16")).toBeTruthy();
+
+    fireEvent.press(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() =>
+      expect(onCallApi.create).toHaveBeenCalledWith({
+        date: "2026-11-13",
+        endDate: "2026-11-16",
+        start: "18:00",
+        end: "09:00",
+        type: "primary",
+        note: "",
+      }),
+    );
+  });
+
+  it("picks the end day with Ends, and moving Starts keeps the length", async () => {
+    const addRef = React.createRef();
+    render(<OnCallSection addRef={addRef} />);
+    await screen.findByText("Upcoming");
+    act(() => addRef.current.openAdd());
+
+    // Ends: Thu Nov 12 → a Mon 09:00 → Thu 22:00 shift
+    fireEvent.press(screen.getByLabelText("Ends, same day"));
+    fireEvent(
+      screen.getByTestId("oncall-date-picker"),
+      "onChange",
+      { type: "set" },
+      new Date(2026, 10, 12),
+    );
+    expect(screen.getByLabelText("Ends, Thu, Nov 12, 2026")).toBeTruthy();
+    expect(screen.getByText("3d 13h · ends Thu, Nov 12")).toBeTruthy();
+
+    // Starts: Wed Nov 11 → the shift moves to Wed–Sat
+    fireEvent.press(screen.getByLabelText("Starts, Mon, Nov 9, 2026"));
+    fireEvent(
+      screen.getByTestId("oncall-date-picker"),
+      "onChange",
+      { type: "set" },
+      new Date(2026, 10, 11),
+    );
+    expect(screen.getByLabelText("Ends, Sat, Nov 14, 2026")).toBeTruthy();
+
+    fireEvent.press(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() =>
+      expect(onCallApi.create).toHaveBeenCalledWith(
+        expect.objectContaining({ date: "2026-11-11", endDate: "2026-11-14" }),
+      ),
+    );
+  });
+
+  it("shows a multi-day shift as one card with its end day", async () => {
+    onCallApi.getAll.mockResolvedValue([
+      {
+        _id: "w1",
+        date: "2026-11-13",
+        endDate: "2026-11-16",
+        start: "18:00",
+        end: "09:00",
+        type: "primary",
+        note: "",
+      },
+    ]);
+    render(<OnCallSection addRef={React.createRef()} />);
+    expect(await screen.findByText("+3")).toBeTruthy();
+    expect(
+      screen.getByText("Fri, Nov 13, 2026 → Mon, Nov 16, 2026 · 2d 15h"),
+    ).toBeTruthy();
+    expect(screen.getByText("1 shift · 2d 15h on call")).toBeTruthy();
+  });
+
   it("explains the quick-add shorthand while the field is empty", async () => {
     const addRef = React.createRef();
     render(<OnCallSection addRef={addRef} />);
@@ -168,7 +255,7 @@ describe("OnCallSection", () => {
     act(() => addRef.current.openAdd());
     expect(
       screen.getByText(
-        "Month/day and hours fill the fields below — end with 's' for a secondary shift.",
+        "Month/day and hours fill the fields below — end with 's' for a secondary shift, or give two days (12/18-12/21 18-9) for several days.",
       ),
     ).toBeTruthy();
   });
@@ -193,7 +280,9 @@ describe("OnCallSection", () => {
 
     fireEvent.changeText(screen.getByLabelText("Quick add on-call shift"), "tomorrow-ish");
     expect(
-      screen.getByText("Use M/D start-end, like 11/16 9-22 or 11/12 22-6 (add s for secondary)"),
+      screen.getByText(
+        "Use M/D start-end, like 11/16 9-22 or 11/12 22-6 (add s for secondary), or 12/18-12/21 18-9 for several days",
+      ),
     ).toBeTruthy();
     fireEvent.press(screen.getByRole("button", { name: "Add" }));
     expect(

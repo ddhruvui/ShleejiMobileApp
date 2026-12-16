@@ -245,20 +245,25 @@ configured in `api/client.js`).
 - **On-call** — your on-call shifts (date, start–end, primary or secondary),
   **kept separate: they never change a task**. One agenda of the upcoming
   shifts (tap to edit, "⋯" for Edit/Copy/Delete, **primary with a solid red edge,
-  secondary a dashed one**, overnight shifts marked "+1") with the **off-call gaps spelled out
+  secondary a dashed one**, shifts that end on a later day marked "+1", "+3" …) with the **off-call gaps spelled out
   between them** — "Not on call from Mon 11/16 22:00 to Tue 11/24 09:00 ·
   7d 11h" — instead of paging week by week. Back-to-back or overlapping
   shifts count as one stretch of cover; when you're free right now it opens
   with "Not on call now · until …", and it ends with "Nothing scheduled
-  after …". The title-bar "+" opens a bottom sheet
+  after …". **A shift can span days** — one continuous shift such as Fri
+  18:00 → Mon 09:00: the sheet has **Starts** and **Ends** date rows (a new
+  start moves the whole shift and keeps its length; a later end makes it
+  multi-day), and the card reads "Fri, Dec 18 → Mon, Dec 21 · 2d 15h". The
+  title-bar "+" opens a bottom sheet
   whose quick-add field (with a hint while empty) takes the shorthand `11/16 9-22` (add `s` for
-  secondary; `22-6` runs past midnight; `24` is a legal end) and fills the
-  type, date and time fields; Primary is the default. **Copy shift** in a
+  secondary; `22-6` runs past midnight; `24` is a legal end; `12/18-12/21
+  18-9` for several days) and fills the type, date and time fields; Primary
+  is the default. **Copy shift** in a
   shift's "⋯" menu opens the same sheet with its start/end, type and note
-  filled in and the date set to the next day — pick the new date and Add to
-  replicate it. Ended shifts disappear
+  filled in and the date set to the day after it (a multi-day shift keeps its
+  length) — pick the new date and Add to replicate it. Ended shifts disappear
   the minute they end and the backend deletes them overnight — there is no
-  past list. **A running shift shows an "on call now · until … · Xh left" banner above every
+  past list (a multi-day shift is kept while it runs). **A running shift shows an "on call now · until … · Xh left" banner above every
   Todo view.** Same behaviour as the web app's On-call view
 - **What vacation changes** — it's a lens on the history, not a pause button:
   the backend cron runs unchanged, and anything ticked off while away still

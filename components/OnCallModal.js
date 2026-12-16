@@ -4,11 +4,17 @@ import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { Sheet, SheetActions, Button, TextField, FieldLabel } from "./ui";
 import {
+  copyRange,
   dateKeyOf,
+  daysBetween,
+  endDateFor,
   endMinutes,
+  extraDays,
   formatDuration,
+  formatSpan,
   isOvernight,
   parseQuickAdd,
+  rangeEndOf,
   shiftMinutes,
   startMinutes,
 } from "../utils/oncall";
@@ -23,6 +29,24 @@ function parseKey(key) {
 
 const MONO = Platform.OS === "ios" ? "Menlo" : "monospace";
 
+/** "Fri, Dec 18" — the year only when it isn't this one. */
+function shortDay(key) {
+  const full = formatDateKey(key);
+  return key.slice(0, 4) === dateKeyOf(new Date()).slice(0, 4)
+    ? full.replace(/, \d{4}$/, "")
+    : full;
+}
+
+/** What the quick-add field parsed, in words (web FE parity). */
+function describeQuick(p) {
+  const endDate = endDateFor(p.date, p.rangeEnd, p.start, p.end);
+  const minutes = shiftMinutes({ date: p.date, endDate, start: p.start, end: p.end });
+  if (p.rangeEnd > p.date) {
+    return `${formatDateKey(p.date)} ${p.start} → ${formatDateKey(p.rangeEnd)} ${p.end} · ${formatSpan(minutes)} · ${p.type}`;
+  }
+  return `${formatDateKey(p.date)} · ${p.start} → ${p.end}${isOvernight({ start: p.start, end: p.end }) ? " (+1 day)" : ""} · ${formatDuration(minutes)} · ${p.type}`;
+}
+
 /**
  * Add or edit an on-call shift — a bottom sheet (mirrors the web FE's
  * OnCallModal).
@@ -31,6 +55,12 @@ const MONO = Platform.OS === "ios" ? "Menlo" : "monospace";
  * "11/16 9-22", with a trailing "s" for secondary — and fills the fields
  * below, which stay editable. Primary is the default type. Times are typed
  * rather than picked so "24:00" (until midnight) stays expressible.
+ *
+ * A shift may span days (mirrors the web FE): **Starts** and **Ends** each
+ * open a date picker. A new start moves the whole shift (keeping its length
+ * in days); a later end makes it one continuous multi-day shift, and
+ * "12/18-12/21 18-9" says the same in the quick-add field. A one-day shift
+ * whose end time is before its start runs overnight, as it always has.
  */
 export default function OnCallModal({
   shift,
@@ -43,27 +73,50 @@ export default function OnCallModal({
   error,
 }) {
   const from = shift ?? copyOf;
+  const [initialRange] = useState(() => {
+    if (shift) return { date: shift.date, rangeEnd: rangeEndOf(shift) };
+    if (copyOf) return copyRange(copyOf);
+    const today = dateKeyOf(new Date());
+    return { date: today, rangeEnd: today };
+  });
   const [quick, setQuick] = useState("");
-  const [date, setDate] = useState(
-    shift?.date ??
-      (copyOf ? addDaysToDateKey(copyOf.date, 1) : dateKeyOf(new Date())),
-  );
+  const [date, setDate] = useState(initialRange.date);
+  // The last day of the shift's date range (== date for a one-day shift).
+  const [rangeEnd, setRangeEnd] = useState(initialRange.rangeEnd);
   const [start, setStart] = useState(from?.start ?? "09:00");
   const [end, setEnd] = useState(from?.end ?? "22:00");
   const [type, setType] = useState(from?.type ?? "primary");
   const [note, setNote] = useState(from?.note ?? "");
-  const [picking, setPicking] = useState(false);
+  // Which day the open date picker sets: "start", "end", or null (closed).
+  const [picking, setPicking] = useState(null);
   const [formError, setFormError] = useState(null);
 
   const parsed = quick.trim() ? parseQuickAdd(quick, new Date()) : null;
   const timesValid = startMinutes(start) !== null && endMinutes(end) !== null;
-  const minutes = timesValid ? shiftMinutes({ start, end }) : 0;
+  const endDate = endDateFor(date, rangeEnd, start, end);
+  const minutes = timesValid ? shiftMinutes({ date, endDate, start, end }) : 0;
+  const daysLater = extraDays({ date, endDate, start, end });
+
+  function pickDay(which, day) {
+    if (which === "start") {
+      // Move the whole shift, keeping how many days it spans.
+      setRangeEnd(addDaysToDateKey(day, daysBetween(date, rangeEnd)));
+      setDate(day);
+    } else if (day < date) {
+      // An end before the start: a one-day shift on that day.
+      setDate(day);
+      setRangeEnd(day);
+    } else {
+      setRangeEnd(day);
+    }
+  }
 
   function handleQuickChange(value) {
     setQuick(value);
     const result = value.trim() ? parseQuickAdd(value, new Date()) : null;
     if (result) {
       setDate(result.date);
+      setRangeEnd(result.rangeEnd);
       setStart(result.start);
       setEnd(result.end);
       setType(result.type);
@@ -85,7 +138,7 @@ export default function OnCallModal({
       return;
     }
     setFormError(null);
-    onConfirm({ date, start, end, type, note: note.trim() });
+    onConfirm({ date, endDate, start, end, type, note: note.trim() });
   }
 
   const quickTyped = quick.trim() !== "";
@@ -131,15 +184,15 @@ export default function OnCallModal({
         inputStyle={styles.mono}
         helper={
           quickTyped && parsed
-            ? `${formatDateKey(parsed.date)} · ${parsed.start} → ${parsed.end}${isOvernight(parsed) ? " (+1 day)" : ""} · ${formatDuration(shiftMinutes(parsed))} · ${parsed.type}`
+            ? describeQuick(parsed)
             : quickTyped
               ? undefined
               : // Empty: say what the field understands (web FE parity)
-                "Month/day and hours fill the fields below — end with 's' for a secondary shift."
+                "Month/day and hours fill the fields below — end with 's' for a secondary shift, or give two days (12/18-12/21 18-9) for several days."
         }
         error={
           quickTyped && !parsed
-            ? "Use M/D start-end, like 11/16 9-22 or 11/12 22-6 (add s for secondary)"
+            ? "Use M/D start-end, like 11/16 9-22 or 11/12 22-6 (add s for secondary), or 12/18-12/21 18-9 for several days"
             : undefined
         }
       />
@@ -177,25 +230,52 @@ export default function OnCallModal({
         })}
       </View>
 
-      <FieldLabel>Date</FieldLabel>
-      <Pressable
-        onPress={() => setPicking(true)}
-        accessibilityRole="button"
-        accessibilityLabel={`Date, ${formatDateKey(date)}`}
-        accessibilityHint="Opens the date picker"
-        style={({ pressed }) => [styles.dateBtn, pressed && styles.dateBtnPressed]}
-      >
-        <Text style={styles.dateText}>{formatDateKey(date)}</Text>
-        <Ionicons name="calendar-outline" size={20} color={colors.primary} />
-      </Pressable>
+      <View style={styles.row}>
+        {["start", "end"].map((which) => {
+          const label = which === "start" ? "Starts" : "Ends";
+          const shown =
+            which === "start"
+              ? shortDay(date)
+              : rangeEnd === date
+                ? "Same day"
+                : shortDay(rangeEnd);
+          return (
+            <View key={which} style={styles.col}>
+              <FieldLabel>{label}</FieldLabel>
+              <Pressable
+                onPress={() => setPicking(which)}
+                accessibilityRole="button"
+                accessibilityLabel={`${label}, ${
+                  which === "end" && rangeEnd === date
+                    ? "same day"
+                    : formatDateKey(which === "start" ? date : rangeEnd)
+                }`}
+                accessibilityHint={
+                  which === "start"
+                    ? "Opens the date picker. Moves the whole shift."
+                    : "Opens the date picker. A later day makes it a multi-day shift."
+                }
+                style={({ pressed }) => [styles.dateBtn, pressed && styles.dateBtnPressed]}
+              >
+                <Text style={styles.dateText} numberOfLines={1}>
+                  {shown}
+                </Text>
+                <Ionicons name="calendar-outline" size={20} color={colors.primary} />
+              </Pressable>
+            </View>
+          );
+        })}
+      </View>
       {picking && (
         <DateTimePicker
-          value={parseKey(date)}
+          testID="oncall-date-picker"
+          value={parseKey(picking === "start" ? date : rangeEnd)}
           mode="date"
           display={Platform.OS === "ios" ? "spinner" : "default"}
           onChange={(event, selected) => {
-            setPicking(false);
-            if (selected) setDate(dateKeyOf(selected));
+            const which = picking;
+            setPicking(null);
+            if (selected) pickDay(which, dateKeyOf(selected));
           }}
         />
       )}
@@ -236,7 +316,13 @@ export default function OnCallModal({
         />
         <Text style={[styles.summaryText, minutes === 0 && styles.summaryTextError]}>
           {minutes > 0
-            ? `${formatDuration(minutes)}${isOvernight({ start, end }) ? " · ends next day" : ""}`
+            ? `${formatSpan(minutes)}${
+                daysLater === 1
+                  ? " · ends next day"
+                  : daysLater > 1
+                    ? ` · ends ${shortDay(endDate)}`
+                    : ""
+              }`
             : "Start and end can't be the same."}
         </Text>
       </View>
