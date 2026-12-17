@@ -8,7 +8,6 @@ jest.mock("../../api/journal", () => ({
   get: jest.fn(),
   save: jest.fn(() => Promise.resolve({})),
   sort: jest.fn(),
-  summarise: jest.fn(),
   getRange: jest.fn(() => Promise.resolve([])),
   remove: jest.fn(() => Promise.resolve({})),
 }));
@@ -469,112 +468,6 @@ describe("JournalScreen", () => {
       fireEvent.press(await screen.findByRole("button", { name: 'File "Call the bank" as a long task' }));
       expect(await screen.findByText("Action failed: Task is not waiting to be sorted")).toBeTruthy();
       expect(screen.getByRole("button", { name: 'File "Call the bank" as a long task' })).not.toBeDisabled();
-    });
-  });
-
-  describe("AI summary of the tray", () => {
-    const captured = (date = today) => ({
-      ...blankPage(date),
-      _id: "p1",
-      unsorted: [
-        { taskId: "t1", text: "Call the bank", header: "Home", notes: "" },
-        { taskId: "t2", text: "Finish tax documents", header: "Home", notes: "" },
-      ],
-      capturedTaskIds: ["t1", "t2"],
-    });
-    const LINES = ["__Home__:", "Called the bank and finished the tax documents."];
-    const summarised = (extra = []) => ({
-      page: { ...captured(), shortTasks: [...extra, ...LINES], unsorted: [] },
-      lines: LINES,
-    });
-    const summariseBtn = () => screen.getByRole("button", { name: "Summarise done tasks with AI" });
-
-    it("offers Summarise all only while done tasks are waiting", async () => {
-      render(<JournalScreen />);
-      await screen.findByRole("button", { name: "Habits line 1, empty" });
-      expect(screen.queryByRole("button", { name: "Summarise done tasks with AI" })).toBeNull();
-    });
-
-    it("replaces the tray with the summary the server filed under Short tasks", async () => {
-      journalApi.get.mockResolvedValue(captured());
-      journalApi.summarise.mockResolvedValue(summarised());
-      render(<JournalScreen />);
-      await screen.findByRole("header", { name: "Done today — short or long?" });
-      fireEvent.press(summariseBtn());
-      await waitFor(() => expect(journalApi.summarise).toHaveBeenCalledWith(today));
-      // The header line is underlined markup, read as plain text
-      expect(await screen.findByRole("button", { name: "Short tasks: Home:" })).toBeTruthy();
-      expect(
-        screen.getByRole("button", { name: "Short tasks: Called the bank and finished the tax documents." }),
-      ).toBeTruthy();
-      expect(screen.queryByText(/short or long\?/)).toBeNull();
-      expect(screen.queryByRole("button", { name: "Summarise done tasks with AI" })).toBeNull();
-      // The server wrote the lines: nothing is saved back from here
-      expect(journalApi.save).not.toHaveBeenCalled();
-    });
-
-    it("saves pending edits first, then holds the page still until the summary is back", async () => {
-      journalApi.get.mockResolvedValue(captured());
-      let resolveSummary;
-      journalApi.summarise.mockImplementation(() => new Promise((r) => (resolveSummary = r)));
-      render(<JournalScreen />);
-      await openLine("Short tasks line 1, empty");
-      fireEvent.changeText(screen.getByLabelText("Short tasks line 1"), "Groceries");
-      fireEvent.press(summariseBtn());
-      await waitFor(() => expect(journalApi.summarise).toHaveBeenCalled());
-      expect(journalApi.save).toHaveBeenCalledWith(today, expect.objectContaining({ shortTasks: ["Groceries"] }));
-      expect(journalApi.save.mock.invocationCallOrder[0]).toBeLessThan(
-        journalApi.summarise.mock.invocationCallOrder[0],
-      );
-
-      // Busy: the button says so, the page takes no touches, and it cannot turn
-      expect(summariseBtn()).toBeDisabled();
-      expect(screen.getByText("Summarising…")).toBeTruthy();
-      expect(screen.getByTestId("journal-page").props.pointerEvents).toBe("none");
-      expect(screen.getByRole("button", { name: 'File "Call the bank" as a short task' })).toBeDisabled();
-      expect(screen.getByRole("button", { name: "Next day" })).toBeDisabled();
-      expect(screen.getByRole("button", { name: "Previous day" })).toBeDisabled();
-      // A second press while it is out does nothing
-      fireEvent.press(summariseBtn());
-      expect(journalApi.summarise).toHaveBeenCalledTimes(1);
-
-      await act(async () => resolveSummary(summarised(["Groceries"])));
-      expect(await screen.findByRole("button", { name: "Short tasks: Groceries" })).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Short tasks: Home:" })).toBeTruthy();
-      expect(screen.getByTestId("journal-page").props.pointerEvents).toBe("auto");
-      expect(screen.getByRole("button", { name: "Next day" })).not.toBeDisabled();
-    });
-
-    it("keeps the tray and shows why when the summary fails", async () => {
-      journalApi.get.mockResolvedValue(captured());
-      journalApi.summarise.mockRejectedValue(
-        new Error("The AI model is busy right now — nothing was changed. Try again in a minute."),
-      );
-      render(<JournalScreen />);
-      await screen.findByRole("header", { name: "Done today — short or long?" });
-      fireEvent.press(summariseBtn());
-      expect(
-        await screen.findByText(
-          "Action failed: The AI model is busy right now — nothing was changed. Try again in a minute.",
-        ),
-      ).toBeTruthy();
-      expect(screen.getByRole("button", { name: 'File "Call the bank" as a short task' })).not.toBeDisabled();
-      expect(summariseBtn()).not.toBeDisabled();
-      expect(screen.getByText("Summarise all")).toBeTruthy();
-    });
-
-    it("waits for a filing in flight before it can be pressed", async () => {
-      journalApi.get.mockResolvedValue(captured());
-      let resolveSort;
-      journalApi.sort.mockImplementation(() => new Promise((r) => (resolveSort = r)));
-      render(<JournalScreen />);
-      fireEvent.press(await screen.findByRole("button", { name: 'File "Call the bank" as a short task' }));
-      await waitFor(() => expect(journalApi.sort).toHaveBeenCalled());
-      expect(summariseBtn()).toBeDisabled();
-      await act(async () =>
-        resolveSort({ ...captured(), shortTasks: ["Call the bank"], unsorted: [captured().unsorted[1]] }),
-      );
-      await waitFor(() => expect(summariseBtn()).not.toBeDisabled());
     });
   });
 

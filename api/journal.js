@@ -52,16 +52,5 @@ export const sort = (date, taskId, to) =>
     body: JSON.stringify({ taskId, to }),
   });
 
-/**
- * POST /journal/:date/summary — have the AI summarise every done task waiting
- * in `unsorted`, grouped by header/project, in a few plain-language lines.
- * The server appends them to `shortTasks` (an underlined `__Header__:` line,
- * then its sentences) and takes the summarised tasks out of the tray.
- * Returns `{ page, lines }`. Rejects when nothing is waiting (400) or the
- * model is unavailable (503) — the page is unchanged in both cases. Slow:
- * 45 s–2 min as a rule, ~3.5 min at worst.
- */
-export const summarise = (date) => apiFetch(`/journal/${date}/summary`, { method: "POST" });
-
 /** DELETE /journal/:date — clear the day's page, returns { deleted: date } */
 export const remove = (date) => apiFetch(`/journal/${date}`, { method: "DELETE" });
