@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { StyleSheet, View, Text, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as insightsApi from "../api/insights";
@@ -15,10 +15,13 @@ import {
   SectionHeader,
 } from "./ui";
 import { colors, spacing, type } from "../theme";
+import { todayDateKey } from "../utils/ecd";
 
 /**
  * Insights view: exact habit/task stats from the archive, plus the latest
- * AI coaching report with an on-demand "Generate now" button.
+ * AI coaching report with an on-demand "Generate now" button, and the
+ * Journal: what got done today, grouped by header/project and written up in
+ * plain language on request (mirrors the web FE's InsightsPanel).
  * Rendered inside TodoScreen's ScrollView when the Insights toggle is active.
  */
 export default function InsightsSection() {
@@ -27,6 +30,48 @@ export default function InsightsSection() {
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState(null);
+  const [day, setDay] = useState(null);
+  const [dayError, setDayError] = useState(null);
+  const [summarizing, setSummarizing] = useState(false);
+
+  // One write-up at a time: a second request (a reload, or a tap while the
+  // automatic one is out) would only race the first.
+  const summarizingRef = useRef(false);
+
+  const handleSummarize = useCallback(async () => {
+    if (summarizingRef.current) return;
+    summarizingRef.current = true;
+    setSummarizing(true);
+    setDayError(null);
+    try {
+      setDay(
+        await insightsApi.generateJournal(todayDateKey(), deviceTimeZone()),
+      );
+    } catch (err) {
+      setDayError(err.message);
+    }
+    summarizingRef.current = false;
+    setSummarizing(false);
+  }, []);
+
+  // Loaded on its own so a failure here never hides the stats above. The
+  // summary writes itself (mirrors the web FE): when today has done tasks and
+  // no write-up yet (or one written before more was ticked off), it is asked
+  // for straight away; "Refresh" asks again.
+  const loadDay = useCallback(async () => {
+    setDayError(null);
+    let view;
+    try {
+      view = await insightsApi.getJournal(todayDateKey(), deviceTimeZone());
+    } catch (err) {
+      setDayError(err.message);
+      return;
+    }
+    setDay(view);
+    if (view.taskCount > 0 && (!view.summary || view.stale)) {
+      handleSummarize();
+    }
+  }, [handleSummarize]);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -49,7 +94,9 @@ export default function InsightsSection() {
 
   useEffect(() => {
     loadAll();
-  }, [loadAll]);
+    loadDay();
+  }, [loadAll, loadDay]);
+
 
   const handleGenerate = async () => {
     setGenerating(true);
@@ -299,6 +346,117 @@ export default function InsightsSection() {
           )}
         </Card>
       </View>
+
+      {/* ── Journal: what got done today ── */}
+      <JournalBlock
+        day={day}
+        error={dayError}
+        onDismissError={() => setDayError(null)}
+        summarizing={summarizing}
+        onSummarize={handleSummarize}
+      />
+    </View>
+  );
+}
+
+/** The phone's IANA time zone, so the server reads "today" the same way. */
+export function deviceTimeZone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "America/New_York";
+  } catch {
+    return "America/New_York";
+  }
+}
+
+/**
+ * Today's done tasks grouped by header/project — each group an underlined
+ * "Name:" line, like a heading in the journal — with the AI's plain-language
+ * lines once written, or the task names until then.
+ */
+function JournalBlock({ day, error, onDismissError, summarizing, onSummarize }) {
+  const hasTasks = day != null && day.taskCount > 0;
+  const summary = day?.summary ?? null;
+  // The stored write-up wins; until there is one, the plain task names
+  const groups = summary
+    ? summary.groups
+    : (day?.groups ?? []).map((g) => ({
+        name: g.name,
+        lines: g.tasks.map((t) => t.name),
+      }));
+
+  return (
+    <View style={styles.section}>
+      <SectionHeader
+        title="Journal"
+        right={
+          hasTasks ? (
+            <View style={styles.headerMeta}>
+              <CountPill count={day.taskCount} />
+              <Button
+                title={summary ? "Refresh" : "Summarize"}
+                icon="sparkles"
+                variant="tonal"
+                onPress={onSummarize}
+                loading={summarizing}
+                accessibilityHint="Write today's summary in plain language with AI"
+                testID="insights-journal-summarize"
+              />
+            </View>
+          ) : null
+        }
+      />
+      {error ? (
+        <Banner tone="danger" icon="alert" onDismiss={onDismissError}>
+          {`Journal error: ${error}`}
+        </Banner>
+      ) : null}
+      <Card>
+        {day == null && !error ? (
+          <Text style={styles.emptyText}>Loading today's work…</Text>
+        ) : !hasTasks ? (
+          day != null ? (
+            <Text style={styles.emptyText}>
+              Nothing ticked off yet today. Tasks you mark done show up here,
+              grouped by project.
+            </Text>
+          ) : null
+        ) : (
+          <>
+            {summarizing ? (
+              <Text style={styles.metaText}>
+                Writing today's summary — this can take a minute.
+              </Text>
+            ) : !summary ? (
+              <Text style={styles.metaText}>
+                Done today — not summarized yet. Tap "Summarize" to try again.
+              </Text>
+            ) : day.stale ? (
+              <Text style={[styles.metaText, styles.staleText]}>
+                You've ticked off more since this was written — tap "Refresh"
+                to include it.
+              </Text>
+            ) : null}
+            {groups.map((g) => (
+              <View key={g.name} style={styles.journalGroup}>
+                <Text style={styles.journalHeading}>
+                  <Text style={styles.journalName}>{g.name}</Text>:
+                </Text>
+                {g.lines.map((line, i) => (
+                  <View key={i} style={styles.journalLineRow}>
+                    <Text style={styles.journalDash}>–</Text>
+                    <Text style={styles.journalLine}>{line}</Text>
+                  </View>
+                ))}
+              </View>
+            ))}
+            {summary ? (
+              <Text style={styles.metaText}>
+                Written {new Date(summary.generatedAt).toLocaleString()}
+              </Text>
+            ) : null}
+          </>
+        )}
+      </Card>
     </View>
   );
 }
@@ -666,5 +824,36 @@ const styles = StyleSheet.create({
     ...type.subhead,
     textAlign: "center",
     paddingVertical: spacing.sm,
+  },
+
+  /* Journal */
+  staleText: {
+    color: colors.warningText,
+  },
+  journalGroup: {
+    marginBottom: spacing.md,
+  },
+  journalHeading: {
+    ...type.callout,
+    fontWeight: "600",
+    color: colors.text,
+    marginBottom: spacing.xs,
+  },
+  journalName: {
+    textDecorationLine: "underline",
+  },
+  journalLineRow: {
+    flexDirection: "row",
+    gap: spacing.sm,
+    marginBottom: spacing.xs,
+  },
+  journalDash: {
+    ...type.footnote,
+    color: colors.textSecondary,
+  },
+  journalLine: {
+    ...type.footnote,
+    color: colors.text,
+    flex: 1,
   },
 });
