@@ -309,6 +309,15 @@ configured in `api/client.js`).
     "Generate now" is not limited by that, except while on vacation, when
     reports are paused and the button is disabled ("Paused while you're on
     vacation")
+  - Journal: what you got done **today**, grouped by project/header — each
+    group an underlined "Name:" heading with its lines below, like a page of
+    the journal. It lists the one-time tasks ticked done today (habits left
+    out), and AI writes them up **on its own** as a few short plain-language
+    lines per project from each task's name and notes ("Reached out to Olena
+    and BAL about premium processing"). The write-up is stored, so it shows at
+    once next time; it is rewritten when you have ticked off more since, and
+    **Refresh** rewrites it on demand. Read-only — it never writes to the
+    Journal page
   - A vacation notice when relevant: that the numbers are frozen and as of which
     day, a welcome-back line after a trip, or how many vacation days in the
     period were excluded from the rates
@@ -367,7 +376,7 @@ Shleeji/
 │   ├── AffirmationsList.js    # Daily affirmations list (backend-synced)
 │   ├── AffirmationModal.js    # Add/edit (+ delete) affirmation sheet
 │   ├── CallModal.js           # Add/edit call modal (name + biweekly/monthly)
-│   ├── InsightsSection.js     # Insights view (stats + AI report)
+│   ├── InsightsSection.js     # Insights view (stats + AI report + today's Journal)
 │   ├── VacationSection.js     # Vacation view (ranges + the re-date list)
 │   ├── VacationModal.js       # Book/edit a vacation (two inclusive dates)
 │   ├── RedateModal.js         # Move one task out of a vacation to a picked day

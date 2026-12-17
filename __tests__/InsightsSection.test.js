@@ -7,7 +7,45 @@ jest.mock("../api/insights", () => ({
   getStats: jest.fn(),
   getLatest: jest.fn(),
   generate: jest.fn(),
+  getJournal: jest.fn(),
+  generateJournal: jest.fn(),
 }));
+
+const EMPTY_DAY = {
+  date: "2026-11-09",
+  timeZone: "America/New_York",
+  taskCount: 0,
+  groups: [],
+  summary: null,
+  stale: false,
+};
+
+const BUSY_DAY = {
+  ...EMPTY_DAY,
+  taskCount: 3,
+  groups: [
+    {
+      name: "Task At Hand",
+      tasks: [
+        { taskId: "t1", name: "Duplicate a task" },
+        { taskId: "t2", name: "Readable dates" },
+      ],
+    },
+    { name: "I-140", tasks: [{ taskId: "t3", name: "Email BAL" }] },
+  ],
+};
+
+const SUMMARIZED_DAY = {
+  ...BUSY_DAY,
+  summary: {
+    generatedAt: "2026-11-09T13:00:00Z",
+    model: "gemini-3.7-flash",
+    groups: [
+      { name: "Task At Hand", lines: ["Dates are easier to read, and any task can be duplicated."] },
+      { name: "I-140", lines: ["Contacted BAL about premium processing."] },
+    ],
+  },
+};
 
 const STATS = {
   eventCount: 30,
@@ -55,6 +93,8 @@ beforeEach(() => {
   insightsApi.getStats.mockResolvedValue(STATS);
   insightsApi.getLatest.mockResolvedValue(LATEST);
   insightsApi.generate.mockResolvedValue(LATEST);
+  insightsApi.getJournal.mockResolvedValue(EMPTY_DAY);
+  insightsApi.generateJournal.mockResolvedValue(SUMMARIZED_DAY);
 });
 
 afterEach(() => {
@@ -95,9 +135,9 @@ describe("InsightsSection", () => {
     expect(screen.getByText("Solid week overall.")).toBeTruthy();
     expect(screen.getByText("• Taxes keep moving")).toBeTruthy();
 
-    // Same order as before: Habits, Tasks, Coach
+    // Same order as the web FE: Habits, Tasks, Coach, Journal
     const headers = screen.getAllByRole("header").map((h) => h.props.children);
-    expect(headers).toEqual(["Habits", "Tasks", "Coach"]);
+    expect(headers).toEqual(["Habits", "Tasks", "Coach", "Journal"]);
   });
 
   it("generates a fresh report on demand", async () => {
@@ -149,5 +189,81 @@ describe("InsightsSection", () => {
     expect(screen.getByText("No task history yet")).toBeTruthy();
     fireEvent.press(screen.getByLabelText("Dismiss"));
     expect(screen.queryByText("Insights error: boom")).toBeNull();
+  });
+
+  describe("Journal", () => {
+    it("asks for today in the phone's time zone and shows the empty state", async () => {
+      render(<InsightsSection />);
+      expect(
+        await screen.findByText(/Nothing ticked off yet today/),
+      ).toBeTruthy();
+      expect(insightsApi.getJournal).toHaveBeenCalledWith(
+        "2026-11-09",
+        expect.any(String),
+      );
+      expect(screen.queryByRole("button", { name: "Summarize" })).toBeNull();
+      expect(insightsApi.generateJournal).not.toHaveBeenCalled();
+    });
+
+    it("lists today's done tasks under their project headings while the summary is written", async () => {
+      insightsApi.getJournal.mockResolvedValue(BUSY_DAY);
+      insightsApi.generateJournal.mockReturnValue(new Promise(() => {}));
+      render(<InsightsSection />);
+      expect(await screen.findByText("Email BAL")).toBeTruthy();
+      expect(screen.getByText("Task At Hand")).toBeTruthy();
+      expect(screen.getByText("I-140")).toBeTruthy();
+      expect(screen.getByText("Duplicate a task")).toBeTruthy();
+      expect(screen.getByText(/this can take a minute/)).toBeTruthy();
+    });
+
+    it("writes the summary on its own and shows its lines", async () => {
+      insightsApi.getJournal.mockResolvedValue(BUSY_DAY);
+      render(<InsightsSection />);
+      expect(
+        await screen.findByText("Contacted BAL about premium processing."),
+      ).toBeTruthy();
+      expect(insightsApi.generateJournal).toHaveBeenCalledTimes(1);
+      expect(insightsApi.generateJournal).toHaveBeenCalledWith(
+        "2026-11-09",
+        expect.any(String),
+      );
+      expect(screen.queryByText("Email BAL")).toBeNull();
+      expect(screen.getByRole("button", { name: "Refresh" })).toBeTruthy();
+    });
+
+    it("shows a stored summary without writing a new one, and rewrites on Refresh", async () => {
+      insightsApi.getJournal.mockResolvedValue(SUMMARIZED_DAY);
+      render(<InsightsSection />);
+      expect(
+        await screen.findByText("Contacted BAL about premium processing."),
+      ).toBeTruthy();
+      expect(insightsApi.generateJournal).not.toHaveBeenCalled();
+      fireEvent.press(screen.getByRole("button", { name: "Refresh" }));
+      await waitFor(() =>
+        expect(insightsApi.generateJournal).toHaveBeenCalledTimes(1),
+      );
+    });
+
+    it("rewrites a summary that is out of date", async () => {
+      insightsApi.getJournal.mockResolvedValue({ ...SUMMARIZED_DAY, stale: true });
+      render(<InsightsSection />);
+      await waitFor(() =>
+        expect(insightsApi.generateJournal).toHaveBeenCalledTimes(1),
+      );
+      await waitFor(() =>
+        expect(screen.queryByText(/You've ticked off more/)).toBeNull(),
+      );
+    });
+
+    it("shows why the summary failed and keeps the task list", async () => {
+      insightsApi.getJournal.mockResolvedValue(BUSY_DAY);
+      insightsApi.generateJournal.mockRejectedValue(new Error("The AI model is busy right now."));
+      render(<InsightsSection />);
+      expect(
+        await screen.findByText("Journal error: The AI model is busy right now."),
+      ).toBeTruthy();
+      expect(screen.getByText("Email BAL")).toBeTruthy();
+      expect(screen.getByText(/not summarized yet/)).toBeTruthy();
+    });
   });
 });
