@@ -105,6 +105,76 @@ describe("JournalScreen", () => {
     expect(screen.getByLabelText("Short tasks line 1").props.value).toBe("Call the bank");
   });
 
+  describe("nesting", () => {
+    it("numbers lines under a pointer 1., 2. and the next level a., b.", async () => {
+      journalApi.get.mockResolvedValue({
+        ...blankPage(today),
+        _id: "p1",
+        shortTasks: ["Project", "\tWeb", "\t\tDates", "\t\tCopy", "\tPhone", "Other", "\tSheet"],
+      });
+      render(<JournalScreen />);
+      expect(await screen.findByRole("button", { name: "Short tasks: Project" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Short tasks, point 1.: Web" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Short tasks, point a.: Dates" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Short tasks, point b.: Copy" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Short tasks, point 2.: Phone" })).toBeTruthy();
+      // numbering restarts under the next "–" line
+      expect(screen.getByRole("button", { name: "Short tasks, point 1.: Sheet" })).toBeTruthy();
+      expect(screen.getAllByText("1.")).toHaveLength(2);
+    });
+
+    it("moves a line in and out from the toolbar and saves its level as tabs", async () => {
+      journalApi.get.mockResolvedValue({ ...blankPage(today), _id: "p1", shortTasks: ["Project", "Web"] });
+      render(<JournalScreen />);
+      await openLine("Short tasks: Web");
+      fireEvent.press(screen.getByRole("button", { name: "Move line in" }));
+      await waitFor(() =>
+        expect(journalApi.save).toHaveBeenLastCalledWith(
+          today,
+          expect.objectContaining({ shortTasks: ["Project", "\tWeb"] }),
+        ),
+      );
+      expect(screen.getByLabelText("Short tasks line 2, point 1.")).toBeTruthy();
+      // never more than one level deeper than the line above
+      fireEvent.press(screen.getByRole("button", { name: "Move line in" }));
+      expect(screen.getByLabelText("Short tasks line 2, point 1.")).toBeTruthy();
+      fireEvent.press(screen.getByRole("button", { name: "Move line out" }));
+      await waitFor(() =>
+        expect(journalApi.save).toHaveBeenLastCalledWith(
+          today,
+          expect.objectContaining({ shortTasks: ["Project", "Web"] }),
+        ),
+      );
+    });
+
+    it("the first line of a section can't be moved in", async () => {
+      journalApi.get.mockResolvedValue({ ...blankPage(today), _id: "p1", shortTasks: ["Project"] });
+      render(<JournalScreen />);
+      await openLine("Short tasks: Project");
+      fireEvent.press(screen.getByRole("button", { name: "Move line in" }));
+      expect(screen.getByLabelText("Short tasks line 1")).toBeTruthy();
+    });
+
+    it("return keeps the level; backspace on an empty nested line moves it out first", async () => {
+      journalApi.get.mockResolvedValue({ ...blankPage(today), _id: "p1", shortTasks: ["Project", "\tWeb"] });
+      render(<JournalScreen />);
+      await openLine("Short tasks, point 1.: Web");
+      fireEvent(screen.getByLabelText("Short tasks line 2, point 1."), "submitEditing");
+      const third = await screen.findByLabelText("Short tasks line 3, point 2.");
+      fireEvent(third, "keyPress", { nativeEvent: { key: "Backspace" } });
+      const outdented = await screen.findByLabelText("Short tasks line 3");
+      fireEvent(outdented, "keyPress", { nativeEvent: { key: "Backspace" } });
+      await waitFor(() => expect(screen.queryByLabelText("Short tasks line 3")).toBeNull());
+    });
+
+    it("shows no nesting buttons while Notes is being edited", async () => {
+      render(<JournalScreen />);
+      fireEvent.press(await screen.findByRole("button", { name: "Notes, empty" }));
+      expect(screen.getByRole("button", { name: "Bold" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Move line in" })).toBeNull();
+    });
+  });
+
   it("the B / U / S toolbar toggles markers around the selection", async () => {
     journalApi.get.mockResolvedValue({ ...blankPage(today), _id: "p1", longTasks: ["Read Gita"] });
     render(<JournalScreen />);
