@@ -62,11 +62,8 @@ import {
  * Tasks ticked done (on the Todo tab or the web app) are captured by the
  * backend: habits land in Habits, everything else waits in `unsorted`, shown
  * as a tray at the top of the page to file as Short / Long or leave out
- * (POST /journal/:date/sort) — or to hand to the AI all at once ("Summarise
- * all", POST /journal/:date/summary), which files a few plain lines per
- * header/project under Short tasks and empties the tray. The tab stays
- * mounted, so the page is reloaded (after flushing unsaved edits) whenever
- * the tab gains focus.
+ * (POST /journal/:date/sort). The tab stays mounted, so the page is reloaded
+ * (after flushing unsaved edits) whenever the tab gains focus.
  */
 
 const SAVE_DELAY_MS = 700;
@@ -111,9 +108,6 @@ export default function JournalScreen() {
   const [forcedSelection, setForcedSelection] = useState(null);
   // taskIds of tray items whose sort request is in flight
   const [sorting, setSorting] = useState([]);
-  // The AI summary is being written: the page is held still until it lands
-  const [summarising, setSummarising] = useState(false);
-  const summarisingRef = useRef(false);
   const bottomClearance = useBottomClearance();
   const keyboardOverlap = useKeyboardOverlap();
 
@@ -280,35 +274,6 @@ export default function JournalScreen() {
     }
   };
 
-  /* ── Summarising the tray with AI ── */
-
-  // Every done task in the tray becomes a few plain lines per header/project
-  // under Short tasks. The model can take a while, and the server appends to
-  // Short tasks — a save sent from here in the meantime would overwrite that
-  // list — so the page takes no touches and does not turn until it is back.
-  const summarise = async () => {
-    if (summarisingRef.current) return;
-    const date = dateRef.current;
-    summarisingRef.current = true;
-    setSummarising(true);
-    setFocus(null);
-    try {
-      await flush();
-      const { page } = await journalApi.summarise(date);
-      if (date === dateRef.current) {
-        const m = toModel(page);
-        modelRef.current = m;
-        setModel(m);
-      }
-      setActionError(null);
-    } catch (err) {
-      setActionError(err.message);
-    } finally {
-      summarisingRef.current = false;
-      setSummarising(false);
-    }
-  };
-
   /* ── Turning pages ── */
 
   // Fetch the target page first, then turn (mirrors the web FE): the old
@@ -317,7 +282,7 @@ export default function JournalScreen() {
   const goTo = useCallback(
     async (key) => {
       const from = dateRef.current;
-      if (key === from || turning.current || summarisingRef.current) return;
+      if (key === from || turning.current) return;
       turning.current = true;
       setFocus(null);
       const seq = ++loadSeq.current;
@@ -551,25 +516,9 @@ export default function JournalScreen() {
             {`Done ${dateKey === todayKey ? "today" : "this day"} — short or long?`}
           </Text>
         </View>
-        {/* Its own line: the title already fills a phone's width. */}
-        <View style={styles.lineRow}>
-          <View style={styles.marginCol} />
-          <Button
-            title={summarising ? "Summarising…" : "Summarise all"}
-            icon="sparkles"
-            variant="tonal"
-            size="sm"
-            loading={summarising}
-            disabled={sorting.length > 0}
-            accessibilityLabel="Summarise done tasks with AI"
-            accessibilityHint="Groups these by header or project and writes a short, plain summary under Short tasks"
-            onPress={summarise}
-            style={styles.summarise}
-          />
-        </View>
         {model.unsorted.map((item) => {
           const plain = plainText(item.text);
-          const busy = summarising || sorting.includes(item.taskId);
+          const busy = sorting.includes(item.taskId);
           return (
             <View key={item.taskId} style={styles.lineRow}>
               <Text style={[styles.dash, styles.check]} accessible={false} importantForAccessibility="no">
@@ -691,10 +640,8 @@ export default function JournalScreen() {
     return (
       <>
         {renderTray()}
-        <View style={summarising && styles.waiting}>
-          {JOURNAL_SECTIONS.map(renderSection)}
-          {renderNotes()}
-        </View>
+        {JOURNAL_SECTIONS.map(renderSection)}
+        {renderNotes()}
       </>
     );
   };
@@ -709,25 +656,15 @@ export default function JournalScreen() {
         subtitle={[stamp || weekday, SAVE_LABELS[saveState]].filter(Boolean).join(" · ")}
         right={
           <>
-            <IconButton
-              icon="chevron-back"
-              label="Previous day"
-              disabled={summarising}
-              onPress={() => goTo(shiftDay(dateKey, -1))}
-            />
+            <IconButton icon="chevron-back" label="Previous day" onPress={() => goTo(shiftDay(dateKey, -1))} />
             <Button
               title="Today"
               variant="tonal"
               size="sm"
-              disabled={summarising || dateKey === todayKey}
+              disabled={dateKey === todayKey}
               onPress={() => goTo(todayKey)}
             />
-            <IconButton
-              icon="chevron-forward"
-              label="Next day"
-              disabled={summarising}
-              onPress={() => goTo(shiftDay(dateKey, 1))}
-            />
+            <IconButton icon="chevron-forward" label="Next day" onPress={() => goTo(shiftDay(dateKey, 1))} />
           </>
         }
       >
@@ -786,9 +723,6 @@ export default function JournalScreen() {
             <Animated.View
               {...pan.panHandlers}
               testID="journal-page"
-              // No touches while the AI summary is out (see `summarise`)
-              pointerEvents={summarising ? "none" : "auto"}
-              accessibilityState={{ busy: summarising }}
               style={[
                 styles.paper,
                 {
@@ -962,8 +896,6 @@ const styles = StyleSheet.create({
   notesBody: { minHeight: JOURNAL_LINE * 5 },
   notesInput: { minHeight: JOURNAL_LINE * 5, paddingLeft: 0 },
   tray: { paddingBottom: JOURNAL_LINE },
-  summarise: { marginLeft: spacing.sm, alignSelf: "center" },
-  waiting: { opacity: 0.5 },
   trayTitle: { flexShrink: 1 },
   check: { color: colors.success },
   trayText: { flex: 1, minHeight: JOURNAL_LINE, paddingLeft: spacing.sm, justifyContent: "center" },
