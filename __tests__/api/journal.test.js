@@ -37,6 +37,11 @@ describe("api/journal", () => {
     });
   });
 
+  it("summarise POSTs to the day's summary", () => {
+    journalApi.summarise("2026-12-04");
+    expect(apiFetch).toHaveBeenCalledWith("/journal/2026-12-04/summary", { method: "POST" });
+  });
+
   it("remove DELETEs the day's page", () => {
     journalApi.remove("2026-12-04");
     expect(apiFetch).toHaveBeenCalledWith("/journal/2026-12-04", { method: "DELETE" });
