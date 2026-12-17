@@ -1,5 +1,5 @@
 import React from "react";
-import { Alert, Dimensions } from "react-native";
+import { Dimensions, ScrollView } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react-native";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
@@ -43,6 +43,16 @@ async function renderDream({ photos } = {}) {
 }
 
 describe("Dream tab", () => {
+
+  // Found on Android: sheets opened from rows sit under this ScrollView in the
+  // responder tree, so with the default "never" the first tap on a sheet's
+  // Save only closed the keyboard and the press was lost.
+  it("lets a sheet's buttons work on the first tap while the keyboard is open", async () => {
+    await renderDream();
+    const lists = screen.UNSAFE_getAllByType(ScrollView).filter((v) => !v.props.horizontal);
+    expect(lists.length).toBeGreaterThan(0);
+    for (const list of lists) expect(list.props.keyboardShouldPersistTaps).toBe("handled");
+  });
   it("shows the board first, then the affirmations, with one summary", async () => {
     await renderDream({ photos: PHOTOS });
     expect(
@@ -64,7 +74,7 @@ describe("Dream tab", () => {
     affirmationsApi.getAll.mockResolvedValue([]);
     render(<DreamScreen />);
     expect(await screen.findByText("No dreams yet")).toBeTruthy();
-    expect(await screen.findByText("No affirmations yet")).toBeTruthy();
+    expect(await screen.findByText("No affirmations yet — add one!")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Add photos" })).toBeTruthy();
   });
 
@@ -183,16 +193,40 @@ describe("Dream tab", () => {
       });
     });
 
-    it("deletes after the native confirmation", async () => {
-      const alert = jest.spyOn(Alert, "alert").mockImplementation((title, msg, buttons) => {
-        buttons?.find((b) => b.style === "destructive")?.onPress();
-      });
+    it("asks in the confirm dialog, once the edit sheet has closed, before deleting", async () => {
       await renderDream();
       fireEvent.press(screen.getByRole("button", { name: "I am calm and focused" }));
       fireEvent.press(screen.getByLabelText("Delete affirmation"));
+      expect(await screen.findByText('Delete affirmation "I am calm and focused"?')).toBeTruthy();
+      expect(screen.getByText("This can't be undone.")).toBeTruthy();
+      expect(screen.queryByLabelText("Affirmation")).toBeNull();
+      expect(affirmationsApi.remove).not.toHaveBeenCalled();
+      fireEvent.press(screen.getByRole("button", { name: "Delete" }));
       await waitFor(() => expect(affirmationsApi.remove).toHaveBeenCalledWith("a1"));
       await waitFor(() => expect(screen.queryByText("I am calm and focused")).toBeNull());
-      alert.mockRestore();
+      expect(screen.queryByText(/Delete affirmation "/)).toBeNull();
+    });
+
+    it("cancelling the confirm keeps the affirmation", async () => {
+      await renderDream();
+      fireEvent.press(screen.getByRole("button", { name: "I am calm and focused" }));
+      fireEvent.press(screen.getByLabelText("Delete affirmation"));
+      await screen.findByText('Delete affirmation "I am calm and focused"?');
+      fireEvent.press(screen.getAllByRole("button", { name: "Cancel" }).at(-1));
+      await waitFor(() => expect(screen.queryByText(/Delete affirmation "/)).toBeNull());
+      expect(affirmationsApi.remove).not.toHaveBeenCalled();
+      expect(screen.getByText("I am calm and focused")).toBeTruthy();
+    });
+
+    it("keeps the confirm open with the error when the delete fails", async () => {
+      affirmationsApi.remove.mockRejectedValueOnce(new Error("Server down"));
+      await renderDream();
+      fireEvent.press(screen.getByRole("button", { name: "I am calm and focused" }));
+      fireEvent.press(screen.getByLabelText("Delete affirmation"));
+      fireEvent.press(await screen.findByRole("button", { name: "Delete" }));
+      expect(await screen.findAllByText("Action failed: Server down")).toHaveLength(2);
+      expect(screen.getByText('Delete affirmation "I am calm and focused"?')).toBeTruthy();
+      expect(screen.getByText("I am calm and focused")).toBeTruthy();
     });
 
     it("keeps the sheet open on a failed save, then leaves a dismissible banner", async () => {

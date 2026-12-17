@@ -63,7 +63,7 @@ export default function TodayList({ tasks, onToggleDone, restart = null }) {
           >
             <Checkbox
               checked={false}
-              label={`Mark "${task.name}" done`}
+              label={`Mark "${task.name}" as done`}
               onPress={() => onToggleDone(task)}
               style={styles.checkbox}
             />

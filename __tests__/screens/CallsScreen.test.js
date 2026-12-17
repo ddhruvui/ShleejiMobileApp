@@ -1,4 +1,5 @@
 import React from "react";
+import { ScrollView } from "react-native";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react-native";
 import CallsScreen from "../../screens/CallsScreen";
 import * as callsApi from "../../api/calls";
@@ -22,6 +23,17 @@ beforeEach(() => {
 });
 
 describe("CallsScreen", () => {
+
+  // Found on Android: sheets opened from rows sit under this ScrollView in the
+  // responder tree, so with the default "never" the first tap on a sheet's
+  // Save only closed the keyboard and the press was lost.
+  it("lets a sheet's buttons work on the first tap while the keyboard is open", async () => {
+    render(<CallsScreen />);
+    await screen.findByText("Grandma");
+    const lists = screen.UNSAFE_getAllByType(ScrollView).filter((v) => !v.props.horizontal);
+    expect(lists.length).toBeGreaterThan(0);
+    for (const list of lists) expect(list.props.keyboardShouldPersistTaps).toBe("handled");
+  });
   it("groups people by cycle with progress", async () => {
     render(<CallsScreen />);
     expect(await screen.findByText("Grandma")).toBeTruthy();
@@ -29,12 +41,12 @@ describe("CallsScreen", () => {
     expect(screen.getByText("Biweekly")).toBeTruthy();
     expect(screen.getByText("Monthly")).toBeTruthy();
     expect(screen.getByText("0 / 2")).toBeTruthy();
-    expect(screen.getByRole("checkbox", { name: "Mark Grandma not called" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Mark Grandma as not called" })).toBeChecked();
   });
 
   it("ticks someone off as called", async () => {
     render(<CallsScreen />);
-    fireEvent.press(await screen.findByRole("checkbox", { name: "Mark Uncle Raj called" }));
+    fireEvent.press(await screen.findByRole("checkbox", { name: "Mark Uncle Raj as called" }));
     await waitFor(() => expect(callsApi.update).toHaveBeenCalledWith("c3", { done: true }));
     expect(callsApi.getAll).toHaveBeenCalledTimes(2); // refetch, no optimistic update
   });
@@ -49,6 +61,28 @@ describe("CallsScreen", () => {
     await waitFor(() =>
       expect(callsApi.create).toHaveBeenCalledWith({ name: "Priya", frequency: "monthly" }),
     );
+  });
+
+  it("words empty sections and the empty list like the web app", async () => {
+    callsApi.getAll.mockResolvedValueOnce(CALLS.filter((c) => c.frequency === "monthly"));
+    const { unmount } = render(<CallsScreen />);
+    expect(await screen.findByText("No biweekly calls.")).toBeTruthy();
+    unmount();
+    callsApi.getAll.mockResolvedValueOnce([]);
+    render(<CallsScreen />);
+    expect(await screen.findByText("No calls yet — add one!")).toBeTruthy();
+    expect(
+      screen.getByText("A call is someone you must ring biweekly (twice a month) or monthly."),
+    ).toBeTruthy();
+  });
+
+  it("explains the chosen frequency under the picker", async () => {
+    render(<CallsScreen />);
+    await screen.findByText("Grandma");
+    fireEvent.press(screen.getByLabelText("Add call"));
+    expect(screen.getByTestId("call-frequency-hint")).toHaveTextContent("Twice a month.");
+    fireEvent.press(screen.getByRole("tab", { name: "Monthly" }));
+    expect(screen.getByTestId("call-frequency-hint")).toHaveTextContent("Once a month.");
   });
 
   it("adds from the keyboard's return key", async () => {
@@ -81,6 +115,20 @@ describe("CallsScreen", () => {
     expect(await screen.findByText('Delete call "Uncle Raj"?')).toBeTruthy();
     fireEvent.press(screen.getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(callsApi.remove).toHaveBeenCalledWith("c3"));
+  });
+
+  it("keeps the delete confirm open, with the error inside it, when the delete fails", async () => {
+    callsApi.remove.mockRejectedValueOnce(new Error("Server down"));
+    render(<CallsScreen />);
+    fireEvent.press(await screen.findByLabelText("More actions for Uncle Raj"));
+    fireEvent.press(screen.getByRole("button", { name: "Delete call" }));
+    fireEvent.press(await screen.findByRole("button", { name: "Delete" }));
+    // Behind the dialog and inside it; the dialog is still up for a retry
+    expect(await screen.findAllByText("Action failed: Server down")).toHaveLength(2);
+    expect(screen.getByText('Delete call "Uncle Raj"?')).toBeTruthy();
+    fireEvent.press(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(callsApi.remove).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText('Delete call "Uncle Raj"?')).toBeNull());
   });
 
   it("edits when the name is tapped", async () => {

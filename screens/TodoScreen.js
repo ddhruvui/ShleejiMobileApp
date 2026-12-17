@@ -266,7 +266,11 @@ export default function TodoScreen() {
     loadAll();
     refreshStreaks();
     refreshRestart();
-  }, [loadAll, refreshStreaks, refreshRestart]);
+    // Booked days silence reminders and drive the banners, so a pull picks
+    // up vacations and on-call shifts changed elsewhere (e.g. the web app).
+    refreshVacations();
+    refreshOnCall();
+  }, [loadAll, refreshStreaks, refreshRestart, refreshVacations, refreshOnCall]);
 
   /* ── Reload tasks for a single header ── */
   const reloadHeaderTasks = useCallback(async (headerId) => {
@@ -290,6 +294,8 @@ export default function TodoScreen() {
       setActionError(null);
     } catch (err) {
       setActionError(err.message);
+      // The dialog stays open; show the failure inside it too
+      setHeaderModalState((s) => (s ? { ...s, error: err.message } : s));
     }
   };
 
@@ -310,6 +316,8 @@ export default function TodoScreen() {
       setActionError(null);
     } catch (err) {
       setActionError(err.message);
+      // The dialog stays open; show the failure inside it too
+      setHeaderModalState((s) => (s ? { ...s, error: err.message } : s));
     }
   };
 
@@ -333,6 +341,8 @@ export default function TodoScreen() {
       setActionError(null);
     } catch (err) {
       setActionError(err.message);
+      // The dialog stays open; show the failure inside it too
+      setDeleteTarget((s) => (s ? { ...s, error: err.message } : s));
     }
   };
 
@@ -397,6 +407,8 @@ export default function TodoScreen() {
       setActionError(null);
     } catch (err) {
       setActionError(err.message);
+      // The dialog stays open; show the failure inside it too
+      setAddTask((s) => (s ? { ...s, error: err.message } : s));
     }
   };
 
@@ -529,6 +541,8 @@ export default function TodoScreen() {
       setActionError(null);
     } catch (err) {
       setActionError(err.message);
+      // The dialog stays open; show the failure inside it too
+      setDeleteTarget((s) => (s ? { ...s, error: err.message } : s));
     }
   };
 
@@ -637,6 +651,16 @@ export default function TodoScreen() {
     };
   })();
 
+  // Live indicators on the view chips (the web FE's sidebar dots), in the
+  // colours of the banners they echo: on call now, on vacation now.
+  const liveDots = {
+    onCall: currentShift ? { color: colors.danger, label: "on call now" } : undefined,
+    vacation:
+      vacationStatus?.onVacation && vacationStatus.active
+        ? { color: colors.info, label: "on vacation now" }
+        : undefined,
+  };
+
   const dueTodayCount = headers.reduce(
     (n, h) => n + h.tasks.filter((t) => !t.done && isTaskDueToday(t.ecd)).length,
     0,
@@ -712,6 +736,7 @@ export default function TodoScreen() {
                   testID={`chip-${id}`}
                   label={p.label}
                   icon={p.icon}
+                  dot={liveDots[p.key]}
                   selected={panel === p.key}
                   onPress={() => togglePanel(p.key)}
                 />
@@ -722,6 +747,11 @@ export default function TodoScreen() {
       </ScreenHeader>
 
       <ScrollView
+        // Sheets opened from rows in here (edit task, every panel's forms,
+        // affirmations) sit under this ScrollView in the responder tree: with
+        // the default "never" the first tap on a sheet's Save only dismissed
+        // the keyboard and the press was lost.
+        keyboardShouldPersistTaps="handled"
         style={styles.scrollView}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomClearance }]}
         refreshControl={
@@ -821,6 +851,7 @@ export default function TodoScreen() {
           <VacationSection
             addRef={vacationAddRef}
             onStatusChanged={setVacationStatus}
+            onVacationsChanged={setVacations}
             onTasksChanged={async () => {
               await loadAll();
               await refreshVacations();
@@ -913,7 +944,7 @@ export default function TodoScreen() {
             compact
             icon="file-tray-outline"
             title="No headers yet — add one!"
-            message="Headers group related tasks, like Work or Home."
+            message="Headers group your tasks — try “Work”, “Home” or “Health”."
             actionLabel="Add header"
             onAction={() => setHeaderModalState({ mode: "add" })}
           />
@@ -973,7 +1004,7 @@ export default function TodoScreen() {
             ? [
                 {
                   key: "rename",
-                  label: "Rename header",
+                  label: "Edit header",
                   icon: "pencil",
                   onPress: () =>
                     setHeaderModalState({
@@ -1027,6 +1058,7 @@ export default function TodoScreen() {
         requireReason={
           deleteTarget?.type === "task" && deleteTarget?.done === false
         }
+        error={deleteTarget?.error}
         onConfirm={
           deleteTarget?.type === "header"
             ? handleDeleteHeader
@@ -1039,6 +1071,7 @@ export default function TodoScreen() {
         visible={!!addTaskHeaderId}
         headerName={addTaskHeader?.name || ""}
         initial={addTask?.initial}
+        error={addTask?.error}
         onConfirm={handleAddTask}
         onCancel={() => setAddTask(null)}
       />
@@ -1051,6 +1084,7 @@ export default function TodoScreen() {
         onConfirm={
           headerModalState?.mode === "add" ? handleAddHeader : handleEditHeader
         }
+        error={headerModalState?.error}
         onCancel={() => setHeaderModalState(null)}
       />
     </View>

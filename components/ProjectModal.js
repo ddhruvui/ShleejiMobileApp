@@ -6,6 +6,8 @@ export default function ProjectModal({
   projectName,
   onConfirm,
   onCancel,
+  // A failed save, shown inside the sheet (it stays open with the draft)
+  error,
 }) {
   const [name, setName] = useState(projectName || "");
   const inputRef = useRef(null);
@@ -27,6 +29,7 @@ export default function ProjectModal({
     <Sheet
       visible={visible}
       onClose={onCancel}
+      error={error}
       title={projectName ? "Edit project" : "Add project"}
       subtitle={
         projectName

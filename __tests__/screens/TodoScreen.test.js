@@ -1,10 +1,13 @@
 import React from "react";
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react-native";
+import { render, screen, fireEvent, waitFor, within, act } from "@testing-library/react-native";
+import { ScrollView } from "react-native";
 import TodoScreen, { todayLine } from "../../screens/TodoScreen";
 import * as headersApi from "../../api/headers";
 import * as tasksApi from "../../api/tasks";
 import * as vacationsApi from "../../api/vacations";
 import * as restartApi from "../../api/restart";
+import * as onCallApi from "../../api/oncall";
+import { syncDailyReminders } from "../../utils/notifications";
 import { addDaysToDateKey, todayDateKey } from "../../utils/ecd";
 import { fetchOneStepStreaks, pauseAllStartedSteps } from "../../utils/goalSync";
 import {
@@ -53,10 +56,14 @@ jest.mock("../../utils/lifeEventSync", () => ({
 // Panels are tested on their own; here they only need to show up and expose
 // the add hook the title-bar "+" reaches into.
 const mockOpenAdd = jest.fn();
+// Each mocked panel's latest props, so a test can play the panel's callbacks
+const mockPanelProps = {};
 function mockPanel(label) {
   const React = require("react");
   const { Text } = require("react-native");
-  return function Panel({ addRef }) {
+  return function Panel(props) {
+    const { addRef } = props;
+    mockPanelProps[label] = props;
     React.useImperativeHandle(addRef, () => ({ openAdd: () => mockOpenAdd(label) }));
     return <Text>{`${label} panel`}</Text>;
   };
@@ -112,9 +119,9 @@ describe("TodoScreen — Today", () => {
     const list = screen.getByTestId("today-list");
     // Header order, then task order — the done and undated task stay off.
     expect(within(list).getAllByRole("checkbox").map((c) => c.props.accessibilityLabel)).toEqual([
-      'Mark "Review roadmap" done',
-      'Mark "Fix flaky CI" done',
-      'Mark "Walk 20 min" done',
+      'Mark "Review roadmap" as done',
+      'Mark "Fix flaky CI" as done',
+      'Mark "Walk 20 min" as done',
     ]);
     expect(screen.queryByText("Book flights")).toBeNull();
     // No headers, dates, menus or add button on Today.
@@ -145,7 +152,7 @@ describe("TodoScreen — Today", () => {
         id === "w" ? TASKS.w.map((t) => (t._id === "t1" ? { ...t, done: true } : t)) : TASKS[id],
       ),
     );
-    fireEvent.press(screen.getByRole("checkbox", { name: 'Mark "Review roadmap" done' }));
+    fireEvent.press(screen.getByRole("checkbox", { name: 'Mark "Review roadmap" as done' }));
     await waitFor(() => expect(tasksApi.update).toHaveBeenCalledWith("t1", { done: true }));
     await waitFor(() => expect(syncProjectTasksForTodoDone).toHaveBeenCalledWith("t1", true));
     await waitFor(() => expect(screen.queryByText("Review roadmap")).toBeNull());
@@ -220,7 +227,7 @@ describe("TodoScreen", () => {
 
   it("toggles a task and mirrors it to linked projects", async () => {
     await renderTodo();
-    fireEvent.press(screen.getByRole("checkbox", { name: 'Mark "Review roadmap" done' }));
+    fireEvent.press(screen.getByRole("checkbox", { name: 'Mark "Review roadmap" as done' }));
     await waitFor(() => expect(tasksApi.update).toHaveBeenCalledWith("t1", { done: true }));
     await waitFor(() => expect(syncProjectTasksForTodoDone).toHaveBeenCalledWith("t1", true));
   });
@@ -243,6 +250,14 @@ describe("TodoScreen", () => {
     fireEvent.press(screen.getByRole("button", { name: "Move down" }));
     await waitFor(() => expect(headersApi.update).toHaveBeenCalledWith("w", { priority: 1 }));
     await waitFor(() => expect(headersApi.getAll).toHaveBeenCalledTimes(2)); // reloads order
+  });
+
+  it("edits a header through 'Edit header', like the web app", async () => {
+    await renderTodo();
+    fireEvent.press(screen.getByLabelText("More actions for Work"));
+    fireEvent.press(screen.getByRole("button", { name: "Edit header" }));
+    expect(await screen.findByText("Edit header")).toBeTruthy();
+    expect(screen.getByLabelText("Header name").props.value).toBe("Work");
   });
 
   it("pauses started goal steps when One Step At A Time is deleted", async () => {
@@ -320,6 +335,27 @@ describe("TodoScreen", () => {
     expect(screen.getByText("Vacation panel")).toBeTruthy();
   });
 
+  it("puts a live dot on the Vacation chip while on vacation", async () => {
+    vacationsApi.getStatus.mockResolvedValue({
+      onVacation: true,
+      active: { dayOfVacation: 2, totalDays: 5, note: "Goa" },
+    });
+    await renderTodo();
+    expect(await screen.findByTestId("chip-vacation-dot")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Vacation, on vacation now" })).toBeTruthy();
+    expect(screen.queryByTestId("chip-onCall-dot")).toBeNull();
+  });
+
+  it("puts a live dot on the On-call chip while a shift is running", async () => {
+    onCallApi.getAll.mockResolvedValueOnce([
+      { _id: "s1", type: "primary", date: today, start: "00:00", end: "23:59", note: "" },
+    ]);
+    await renderTodo();
+    expect(await screen.findByTestId("chip-onCall-dot")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "On-call, on call now" })).toBeTruthy();
+    expect(screen.queryByTestId("chip-vacation-dot")).toBeNull();
+  });
+
   it("makes up a missed habit day and refreshes the streaks", async () => {
     fetchOneStepStreaks.mockResolvedValue({
       "walk 20 min": {
@@ -360,7 +396,7 @@ describe("TodoScreen", () => {
   it("reports a failed action in a dismissible banner", async () => {
     tasksApi.update.mockRejectedValueOnce(new Error("Server down"));
     await renderTodo();
-    fireEvent.press(screen.getByRole("checkbox", { name: 'Mark "Review roadmap" done' }));
+    fireEvent.press(screen.getByRole("checkbox", { name: 'Mark "Review roadmap" as done' }));
     expect(await screen.findByText("Action failed: Server down")).toBeTruthy();
     fireEvent.press(screen.getByLabelText("Dismiss"));
     expect(screen.queryByText("Action failed: Server down")).toBeNull();
@@ -383,5 +419,73 @@ describe("TodoScreen", () => {
     expect(screen.getByText("Goals panel")).toBeTruthy();
     expect(screen.queryByText("Network request failed")).toBeNull();
     expect(screen.getByLabelText("Add goal")).toBeTruthy();
+  });
+});
+
+describe("TodoScreen — dialogs keep their failures", () => {
+  it("keeps Add task open with the error inside it", async () => {
+    tasksApi.create.mockRejectedValueOnce(new Error("Server down"));
+    await renderTodo();
+    fireEvent.press(screen.getByLabelText("Add task to Work"));
+    fireEvent.changeText(screen.getByLabelText("Task name"), "Write retro");
+    fireEvent.press(screen.getByRole("button", { name: "Add task" }));
+    // Behind the sheet and inside it; the draft is kept for a retry
+    expect(await screen.findAllByText("Action failed: Server down")).toHaveLength(2);
+    expect(screen.getByLabelText("Task name").props.value).toBe("Write retro");
+  });
+
+  it("keeps Add header open with the error inside it", async () => {
+    headersApi.create.mockRejectedValueOnce(new Error("Name taken"));
+    await renderTodo();
+    fireEvent.press(screen.getByLabelText("Add header"));
+    fireEvent.changeText(screen.getByLabelText("Header name"), "Home");
+    // The sheet's own "Add header" (the title-bar "+" shares the name)
+    fireEvent.press(screen.getAllByRole("button", { name: "Add header" }).at(-1));
+    expect(await screen.findAllByText("Action failed: Name taken")).toHaveLength(2);
+    expect(screen.getByLabelText("Header name").props.value).toBe("Home");
+  });
+
+  it("keeps the delete confirm open with the error inside it", async () => {
+    tasksApi.remove.mockRejectedValueOnce(new Error("Server down"));
+    await renderTodo();
+    fireEvent.press(screen.getByLabelText("More actions for Book flights"));
+    fireEvent.press(screen.getByRole("button", { name: "Delete task" }));
+    fireEvent.press(await screen.findByRole("button", { name: "Delete" }));
+    expect(await screen.findAllByText("Action failed: Server down")).toHaveLength(2);
+    expect(screen.getByText('Delete task "Book flights"?')).toBeTruthy();
+  });
+
+  // Found on Android: sheets opened from rows sit under this ScrollView in the
+  // responder tree, so with the default "never" the first tap on a sheet's
+  // Save only closed the keyboard and the press was lost.
+  it("lets a sheet's buttons work on the first tap while the keyboard is open", async () => {
+    await renderTodo();
+    const lists = screen.UNSAFE_getAllByType(ScrollView).filter((v) => !v.props.horizontal);
+    expect(lists.length).toBeGreaterThan(0);
+    for (const list of lists) expect(list.props.keyboardShouldPersistTaps).toBe("handled");
+  });
+});
+
+describe("TodoScreen — vacations and reminders", () => {
+  it("silences reminders for a trip booked in the Vacation view straight away", async () => {
+    await renderTodo();
+    fireEvent.press(screen.getByTestId("chip-vacation"));
+    await screen.findByText("Vacation panel");
+    const trip = { _id: "v1", startDate: today, endDate: today, note: "" };
+    syncDailyReminders.mockClear();
+    act(() => mockPanelProps.Vacation.onVacationsChanged([trip]));
+    await waitFor(() =>
+      expect(syncDailyReminders).toHaveBeenLastCalledWith(expect.any(Array), [trip]),
+    );
+  });
+
+  it("pull-to-refresh also refreshes vacations and on-call shifts", async () => {
+    await renderTodo();
+    const vacationLoads = vacationsApi.getAll.mock.calls.length;
+    const onCallLoads = onCallApi.getAll.mock.calls.length;
+    const list = screen.UNSAFE_getAllByType(ScrollView).find((v) => v.props.refreshControl);
+    await act(async () => list.props.refreshControl.props.onRefresh());
+    await waitFor(() => expect(vacationsApi.getAll.mock.calls.length).toBe(vacationLoads + 1));
+    expect(onCallApi.getAll.mock.calls.length).toBe(onCallLoads + 1);
   });
 });

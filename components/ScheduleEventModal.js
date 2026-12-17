@@ -46,6 +46,8 @@ export default function ScheduleEventModal({
   initialSelected, // tasks pre-checked when the modal opens; defaults to all
   onConfirm,
   onCancel,
+  // A failed save, shown inside the sheet (it stays open with the draft)
+  error,
 }) {
   const [date, setDate] = useState(formatDateToISO(new Date()));
   const [showDatePicker, setShowDatePicker] = useState(false);
@@ -121,6 +123,7 @@ export default function ScheduleEventModal({
     <Sheet
       visible={visible}
       onClose={onCancel}
+      error={error}
       title="Add to todo"
       subtitle={event.name}
       footer={

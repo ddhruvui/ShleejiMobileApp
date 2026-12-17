@@ -1,9 +1,12 @@
 import React, { useState, useRef, useEffect } from "react";
+import { StyleSheet, Text } from "react-native";
 import { Sheet, SheetActions, Button, TextField, FieldLabel, SegmentedControl } from "./ui";
+import { spacing, type } from "../theme";
 
+// Hints match the web FE's CallModal
 const FREQUENCIES = [
-  { value: "biweekly", label: "Biweekly" },
-  { value: "monthly", label: "Monthly" },
+  { value: "biweekly", label: "Biweekly", hint: "Twice a month." },
+  { value: "monthly", label: "Monthly", hint: "Once a month." },
 ];
 
 /**
@@ -69,8 +72,14 @@ export default function CallModal({ visible, call, onConfirm, onCancel, error })
         options={FREQUENCIES}
         value={frequency}
         onChange={setFrequency}
-        style={{ marginBottom: 16 }}
       />
+      <Text style={styles.hint} testID="call-frequency-hint">
+        {FREQUENCIES.find((o) => o.value === frequency)?.hint}
+      </Text>
     </Sheet>
   );
 }
+
+const styles = StyleSheet.create({
+  hint: { ...type.footnote, marginTop: spacing.xs, marginBottom: spacing.lg },
+});

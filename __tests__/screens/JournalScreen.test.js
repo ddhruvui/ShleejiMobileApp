@@ -44,6 +44,9 @@ const blankPage = (date) => ({
 beforeEach(() => {
   jest.clearAllMocks();
   journalApi.get.mockImplementation((date) => Promise.resolve(blankPage(date)));
+  // clearAllMocks keeps implementations: reset the ones tests override
+  journalApi.save.mockImplementation(() => Promise.resolve({}));
+  journalApi.getRange.mockImplementation(() => Promise.resolve([]));
 });
 
 async function openLine(label) {
@@ -172,6 +175,183 @@ describe("JournalScreen", () => {
     ).toBeTruthy();
     fireEvent.press(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByText(/Action failed/)).toBeNull();
+  });
+
+  describe("save status", () => {
+    it("shows Saving… while an edit is pending and Saved once it lands", async () => {
+      let resolveSave;
+      journalApi.save.mockImplementationOnce(() => new Promise((r) => (resolveSave = r)));
+      render(<JournalScreen />);
+      await openLine("Habits line 1, empty");
+      expect(screen.queryByText(/Saving…|Saved/)).toBeNull();
+      fireEvent.changeText(screen.getByLabelText("Habits line 1"), "Walk");
+      expect(screen.getByText(/· Saving…$/)).toBeTruthy();
+      await waitFor(() => expect(journalApi.save).toHaveBeenCalled());
+      expect(screen.getByText(/· Saving…$/)).toBeTruthy();
+      await act(async () => resolveSave({}));
+      expect(await screen.findByText(/· Saved$/)).toBeTruthy();
+    });
+
+    it("drops the status after a failed save", async () => {
+      journalApi.save.mockRejectedValueOnce(new Error("Server down"));
+      render(<JournalScreen />);
+      await openLine("Habits line 1, empty");
+      fireEvent.changeText(screen.getByLabelText("Habits line 1"), "Walk");
+      expect(await screen.findByText("Action failed: Server down")).toBeTruthy();
+      expect(screen.queryByText(/Saving…|Saved/)).toBeNull();
+    });
+
+    it("sends saves one at a time, in the order they were written", async () => {
+      const resolvers = [];
+      journalApi.save.mockImplementation(() => new Promise((r) => resolvers.push(r)));
+      render(<JournalScreen />);
+      await openLine("Habits line 1, empty");
+      fireEvent.changeText(screen.getByLabelText("Habits line 1"), "Walk");
+      await waitFor(() => expect(journalApi.save).toHaveBeenCalledTimes(1));
+      fireEvent.changeText(screen.getByLabelText("Habits line 1"), "Walk far");
+      // Debounce passes, but the second PUT waits for the first to finish.
+      await act(() => new Promise((r) => setTimeout(r, 800)));
+      expect(journalApi.save).toHaveBeenCalledTimes(1);
+      await act(async () => resolvers[0]({}));
+      await waitFor(() => expect(journalApi.save).toHaveBeenCalledTimes(2));
+      expect(journalApi.save).toHaveBeenLastCalledWith(
+        today,
+        expect.objectContaining({ habits: ["Walk far"] }),
+      );
+      await act(async () => resolvers[1]({}));
+      expect(await screen.findByText(/· Saved$/)).toBeTruthy();
+    });
+  });
+
+  describe("turning pages", () => {
+    it("keeps the current page until the next one has loaded", async () => {
+      journalApi.get.mockResolvedValueOnce({ ...blankPage(today), _id: "p1", habits: ["Walk"] });
+      let resolveNext;
+      journalApi.get.mockImplementationOnce(() => new Promise((r) => (resolveNext = r)));
+      render(<JournalScreen />);
+      await screen.findByRole("button", { name: "Habits: Walk" });
+      fireEvent.press(screen.getByRole("button", { name: "Previous day" }));
+      await waitFor(() => expect(journalApi.get).toHaveBeenCalledWith(shiftDay(today, -1)));
+      // Still today's page, under today's date, while yesterday loads.
+      expect(screen.getByRole("button", { name: "Today" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Habits: Walk" })).toBeTruthy();
+      await act(async () =>
+        resolveNext({ ...blankPage(shiftDay(today, -1)), _id: "p0", habits: ["Read"] }),
+      );
+      expect(await screen.findByRole("button", { name: "Habits: Read" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Habits: Walk" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Today" })).not.toBeDisabled();
+    });
+
+    it("stays on the page when the next one fails to load", async () => {
+      journalApi.get.mockResolvedValueOnce({ ...blankPage(today), _id: "p1", habits: ["Walk"] });
+      journalApi.get.mockRejectedValueOnce(new Error("Network down"));
+      render(<JournalScreen />);
+      await screen.findByRole("button", { name: "Habits: Walk" });
+      fireEvent.press(screen.getByRole("button", { name: "Next day" }));
+      expect(await screen.findByText("Action failed: Network down")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Habits: Walk" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Today" })).toBeDisabled();
+    });
+
+    it("saves edits for the page they were typed on", async () => {
+      render(<JournalScreen />);
+      await openLine("Habits line 1, empty");
+      fireEvent.changeText(screen.getByLabelText("Habits line 1"), "Dhun");
+      fireEvent.press(screen.getByRole("button", { name: "Next day" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Today" })).not.toBeDisabled());
+      await openLine("Habits line 1, empty");
+      fireEvent.changeText(screen.getByLabelText("Habits line 1"), "Walk");
+      await waitFor(() =>
+        expect(journalApi.save).toHaveBeenCalledWith(
+          shiftDay(today, 1),
+          expect.objectContaining({ habits: ["Walk"] }),
+        ),
+      );
+      expect(journalApi.save).toHaveBeenCalledWith(today, expect.objectContaining({ habits: ["Dhun"] }));
+      expect(journalApi.save).not.toHaveBeenCalledWith(
+        shiftDay(today, 1),
+        expect.objectContaining({ habits: ["Dhun"] }),
+      );
+    });
+  });
+
+  describe("deleting a line", () => {
+    it("removes a written line in one tap and saves", async () => {
+      journalApi.get.mockResolvedValue({
+        ...blankPage(today),
+        _id: "p1",
+        shortTasks: ["Call the bank", "Groceries"],
+      });
+      render(<JournalScreen />);
+      await screen.findByRole("button", { name: "Short tasks: Call the bank" });
+      fireEvent.press(screen.getByRole("button", { name: "Delete short tasks line 1" }));
+      expect(screen.queryByRole("button", { name: "Short tasks: Call the bank" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Short tasks: Groceries" })).toBeTruthy();
+      await waitFor(() =>
+        expect(journalApi.save).toHaveBeenCalledWith(
+          today,
+          expect.objectContaining({ shortTasks: ["Groceries"] }),
+        ),
+      );
+    });
+
+    it("leaves a blank pointer when the last line goes, and blank lines have no ×", async () => {
+      journalApi.get.mockResolvedValue({ ...blankPage(today), _id: "p1", habits: ["Walk"] });
+      render(<JournalScreen />);
+      await screen.findByRole("button", { name: "Habits: Walk" });
+      expect(screen.queryByRole("button", { name: "Delete short tasks line 1" })).toBeNull();
+      fireEvent.press(screen.getByRole("button", { name: "Delete habits line 1" }));
+      expect(screen.getByRole("button", { name: "Habits line 1, empty" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Delete habits line 1" })).toBeNull();
+      await waitFor(() =>
+        expect(journalApi.save).toHaveBeenCalledWith(today, expect.objectContaining({ habits: [] })),
+      );
+    });
+  });
+
+  describe("pick a page", () => {
+    const longDay = (key) =>
+      new Date(...key.split("-").map((n, i) => (i === 1 ? Number(n) - 1 : Number(n)))).toLocaleDateString(
+        "en-GB",
+        { weekday: "long", day: "numeric", month: "long" },
+      );
+    const firstOfMonth = (key) => `${key.slice(0, 8)}01`;
+
+    it("opens this month, marks written days and turns to a picked one", async () => {
+      const first = firstOfMonth(today);
+      const written = today === first ? shiftDay(today, 1) : first;
+      journalApi.getRange.mockResolvedValue([{ ...blankPage(written), habits: ["Walk"] }]);
+      render(<JournalScreen />);
+      await screen.findByRole("button", { name: "Habits line 1, empty" });
+      fireEvent.press(screen.getByRole("button", { name: "Pick a page" }));
+      await waitFor(() =>
+        expect(journalApi.getRange).toHaveBeenCalledWith(first, expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/)),
+      );
+      const day = await screen.findByRole(
+        "button",
+        { name: `${longDay(written)}, written` },
+        { includeHiddenElements: true },
+      );
+      expect(
+        screen.getByRole("button", { name: longDay(today), selected: true }, { includeHiddenElements: true }),
+      ).toBeTruthy();
+      fireEvent.press(day);
+      await waitFor(() => expect(journalApi.get).toHaveBeenCalledWith(written));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Today" })).not.toBeDisabled());
+    });
+
+    it("pages back a month and fetches its written days", async () => {
+      render(<JournalScreen />);
+      await screen.findByRole("button", { name: "Habits line 1, empty" });
+      fireEvent.press(screen.getByRole("button", { name: "Pick a page" }));
+      await waitFor(() => expect(journalApi.getRange).toHaveBeenCalledTimes(1));
+      fireEvent.press(
+        screen.getByRole("button", { name: "Previous month" }, { includeHiddenElements: true }),
+      );
+      const prevFirst = firstOfMonth(shiftDay(firstOfMonth(today), -1));
+      await waitFor(() => expect(journalApi.getRange).toHaveBeenLastCalledWith(prevFirst, shiftDay(firstOfMonth(today), -1)));
+    });
   });
 
   describe("done-task tray", () => {

@@ -252,10 +252,12 @@ describe("EventsSection", () => {
     fireEvent.press(screen.getByRole("button", { name: "Delete event" }));
     fireEvent.press(await screen.findByRole("button", { name: "Delete" }));
 
+    // The confirm stays open for a retry and carries the message too
     expect(
-      await screen.findByText("Action failed: Network request failed", {
+      await screen.findAllByText("Action failed: Network request failed", {
         includeHiddenElements: true,
       }),
-    ).toBeTruthy();
+    ).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Delete" })).toBeTruthy();
   });
 });

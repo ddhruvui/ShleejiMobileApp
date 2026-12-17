@@ -93,7 +93,7 @@ describe("OnCallSection", () => {
     onCallApi.getAll.mockResolvedValue([]);
     render(<OnCallSection addRef={React.createRef()} />);
     expect(
-      await screen.findByText("No upcoming on-call shifts — add one with the + above."),
+      await screen.findByText("No upcoming on-call shifts — add one!"),
     ).toBeTruthy();
   });
 
@@ -115,6 +115,18 @@ describe("OnCallSection", () => {
     await waitFor(() => expect(onCallApi.remove).toHaveBeenCalledWith("s1"));
     await waitFor(() => expect(onShiftsChanged).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.queryByTestId("shift-s1")).toBeNull());
+  });
+
+  it("keeps the delete confirm open, with the error inside it, when the delete fails", async () => {
+    onCallApi.remove.mockRejectedValueOnce(new Error("Server down"));
+    render(<OnCallSection addRef={React.createRef()} onShiftsChanged={jest.fn()} />);
+    fireEvent.press(await screen.findByLabelText("More actions for on-call shift 2026-11-09"));
+    fireEvent.press(screen.getByRole("button", { name: "Delete shift" }));
+    fireEvent.press(await screen.findByRole("button", { name: "Delete" }));
+    expect(await screen.findAllByText("Action failed: Server down")).toHaveLength(2);
+    expect(
+      screen.getByText("Delete the primary on-call shift on Mon, Nov 9, 2026 (9 AM–5 PM)?"),
+    ).toBeTruthy();
   });
 
   it("copies a shift's hours, type and note to the next day from its ⋯ menu", async () => {

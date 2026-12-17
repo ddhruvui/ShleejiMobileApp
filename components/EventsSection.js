@@ -100,6 +100,8 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef }) {
       setError(null);
     } catch (err) {
       setError(err.message);
+      // The dialog stays open; show the failure inside it too
+      setEventModalState((s) => (s ? { ...s, error: err.message } : s));
     }
   };
 
@@ -112,6 +114,8 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef }) {
       setError(null);
     } catch (err) {
       setError(err.message);
+      // The dialog stays open; show the failure inside it too
+      setDeleteTarget((s) => (s ? { ...s, error: err.message } : s));
     }
   };
 
@@ -146,6 +150,8 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef }) {
       onTasksAdded();
     } catch (err) {
       setError(err.message);
+      // The dialog stays open; show the failure inside it too
+      setScheduleState((s) => (s ? { ...s, error: err.message } : s));
     }
   };
 
@@ -318,6 +324,7 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef }) {
         event={
           eventModalState?.mode === "edit" ? eventModalState.event : undefined
         }
+        error={eventModalState?.error}
         onConfirm={handleSaveEvent}
         onCancel={() => setEventModalState(null)}
       />
@@ -326,6 +333,7 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef }) {
         visible={!!scheduleState}
         event={scheduleState?.event}
         initialSelected={scheduleState?.initialSelected}
+        error={scheduleState?.error}
         onConfirm={handleSchedule}
         onCancel={() => setScheduleState(null)}
       />
@@ -333,6 +341,7 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef }) {
       <ConfirmModal
         visible={!!deleteTarget}
         message={`Delete event "${deleteTarget?.name}"? Tasks already added to the todo stay.`}
+        error={deleteTarget?.error}
         onConfirm={handleDeleteEvent}
         onCancel={() => setDeleteTarget(null)}
       />

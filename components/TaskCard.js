@@ -192,7 +192,7 @@ export default function TaskCard({
       <View style={[styles.card, pressed && styles.pressed]}>
         <Checkbox
           checked={task.done}
-          label={task.done ? `Mark "${task.name}" not done` : `Mark "${task.name}" done`}
+          label={task.done ? `Mark "${task.name}" as not done` : `Mark "${task.name}" as done`}
           onPress={() => onToggleDone(task._id)}
           style={styles.checkbox}
         />
@@ -223,10 +223,7 @@ export default function TaskCard({
                 style={styles.dueBadge}
               />
             ) : null}
-            <Text
-              style={[styles.name, task.done && styles.nameDone]}
-              numberOfLines={2}
-            >
+            <Text style={[styles.name, task.done && styles.nameDone]}>
               {task.name}
             </Text>
             {/* Habit streak, same badge the Goals view shows on the step this
@@ -268,7 +265,8 @@ export default function TaskCard({
             </View>
           ) : null}
           {notes ? (
-            <FormattedText markup={notes} style={styles.notesText} numberOfLines={1} />
+            // In full, like the web FE (no one-line clamp)
+            <FormattedText markup={notes} style={styles.notesText} />
           ) : null}
         </Pressable>
 

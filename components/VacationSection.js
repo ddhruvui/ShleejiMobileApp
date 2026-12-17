@@ -84,7 +84,7 @@ const STATUS = {
  * stops a trip booked in advance being read as procrastination: the reschedule
  * happens before the vacation starts, so its timestamp alone proves nothing.
  */
-export default function VacationSection({ onTasksChanged, addRef, onStatusChanged }) {
+export default function VacationSection({ onTasksChanged, addRef, onStatusChanged, onVacationsChanged }) {
   const [vacations, setVacations] = useState([]);
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -119,11 +119,14 @@ export default function VacationSection({ onTasksChanged, addRef, onStatusChange
       setStatus(current);
       setLoading(false);
       if (onStatusChanged) onStatusChanged(current);
+      // The full list too: TodoScreen silences reminders on booked days, so a
+      // trip booked, moved or cancelled here must reach it straight away.
+      if (onVacationsChanged) onVacationsChanged(all);
     } catch (err) {
       setError(err.message);
       setLoading(false);
     }
-  }, [onStatusChanged]);
+  }, [onStatusChanged, onVacationsChanged]);
 
   useEffect(() => {
     load();
@@ -158,6 +161,8 @@ export default function VacationSection({ onTasksChanged, addRef, onStatusChange
       setError(null);
     } catch (err) {
       setError(err.message);
+      // The confirm stays open; show the failure inside it too
+      setDeleteTarget((t) => (t ? { ...t, error: err.message } : t));
     }
   };
 
@@ -412,6 +417,7 @@ export default function VacationSection({ onTasksChanged, addRef, onStatusChange
             ? `Delete the vacation from ${formatDay(deleteTarget.startDate)} to ${formatDay(deleteTarget.endDate)}? Those days will count as ordinary days again.`
             : ""
         }
+        error={deleteTarget?.error}
         onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}
       />

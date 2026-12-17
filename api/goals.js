@@ -2,21 +2,23 @@
  * API service for Goals collection.
  *
  * A goal is a long-term aim (e.g. "Improve Health") with an ordered backlog
- * of small steps/habits built one at a time. Starting a step creates a daily
+ * of small steps/habits built one at a time. Goals themselves are ordered by
+ * a contiguous `priority` (0..n-1), the same scheme headers and projects use.
+ * Starting a step creates a daily
  * task under the "One Step At A Time" header — the goal itself only tracks
  * each step's status (pending → active → under_progress). Under-progress
  * habits are lifelong: their daily task stays until the step is paused.
  *
  * Endpoints:
- *   GET    /goals           – get all goals sorted by name ASC
+ *   GET    /goals           – get all goals sorted by priority ASC
  *   POST   /goals           – create new goal { name, steps }
- *   PUT    /goals/:id       – update goal name and/or steps (replaced wholesale)
+ *   PUT    /goals/:id       – update goal name, steps and/or priority (steps replaced wholesale)
  *   DELETE /goals/:id       – delete goal
  */
 
 import { apiFetch } from "./client";
 
-/** GET /goals — returns all goals sorted by name ASC */
+/** GET /goals — returns all goals sorted by priority ASC */
 export const getAll = () => apiFetch("/goals");
 
 /** POST /goals — creates a new goal */

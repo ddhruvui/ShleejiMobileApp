@@ -111,6 +111,8 @@ export default function LifeEventsSection({ onTasksChanged, addRef }) {
       setError(null);
     } catch (err) {
       setError(err.message);
+      // The dialog stays open; show the failure inside it too
+      setModalState((s) => (s ? { ...s, error: err.message } : s));
     }
   };
 
@@ -137,8 +139,9 @@ export default function LifeEventsSection({ onTasksChanged, addRef }) {
       await loadEvents();
       setError(null);
     } catch (err) {
-      setError(err.message);
+      // Reload first: a successful reload clears the error, so set it after.
       await loadEvents();
+      setError(err.message);
     }
   };
 
@@ -152,6 +155,8 @@ export default function LifeEventsSection({ onTasksChanged, addRef }) {
       setError(null);
     } catch (err) {
       setError(err.message);
+      // The dialog stays open; show the failure inside it too
+      setDeleteTarget((s) => (s ? { ...s, error: err.message } : s));
     }
   };
 
@@ -219,8 +224,8 @@ export default function LifeEventsSection({ onTasksChanged, addRef }) {
                   checked={!!event.done}
                   label={
                     event.done
-                      ? `Mark "${event.name}" not done`
-                      : `Mark "${event.name}" done`
+                      ? `Mark "${event.name}" as not done`
+                      : `Mark "${event.name}" as done`
                   }
                   onPress={() => handleToggleDone(event)}
                   style={styles.checkbox}
@@ -295,6 +300,7 @@ export default function LifeEventsSection({ onTasksChanged, addRef }) {
         lifeEvent={
           modalState?.mode === "edit" ? modalState.lifeEvent : undefined
         }
+        error={modalState?.error}
         onConfirm={handleSaveEvent}
         onCancel={() => setModalState(null)}
       />
@@ -302,6 +308,7 @@ export default function LifeEventsSection({ onTasksChanged, addRef }) {
       <ConfirmModal
         visible={!!deleteTarget}
         message={`Delete life event "${deleteTarget?.name}"? It will no longer be added to your todo each year (this year's task, if already added, stays).`}
+        error={deleteTarget?.error}
         onConfirm={handleDeleteEvent}
         onCancel={() => setDeleteTarget(null)}
       />

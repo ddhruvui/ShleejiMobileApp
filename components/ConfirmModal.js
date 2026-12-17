@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Modal, View, Text, Pressable, StyleSheet, KeyboardAvoidingView, Platform } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { Button, TextField } from "./ui";
+import { Banner, Button, TextField } from "./ui";
 import { colors, radii, shadows, spacing, type } from "../theme";
 
 /**
@@ -28,6 +28,9 @@ export default function ConfirmModal({
   // Line under the message. Destructive confirms say it can't be undone, as
   // every web FE delete dialog does; pass null to drop it.
   note = tone === "danger" ? "This can't be undone." : null,
+  // A failed confirm keeps the dialog open (web FE parity); the screen's
+  // "Action failed" banner sits behind it, so the dialog shows the message.
+  error,
 }) {
   const [reason, setReason] = useState("");
   const [noLongerRequired, setNoLongerRequired] = useState(false);
@@ -113,6 +116,11 @@ export default function ConfirmModal({
               style={styles.reason}
             />
           )}
+          {error ? (
+            <Banner tone="danger" icon="alert" style={styles.error}>
+              {`Action failed: ${error}`}
+            </Banner>
+          ) : null}
           <View style={styles.actions}>
             <Button
               title="Cancel"
@@ -204,6 +212,9 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     color: colors.textSecondary,
+  },
+  error: {
+    marginBottom: spacing.md,
   },
   actions: {
     flexDirection: "row",

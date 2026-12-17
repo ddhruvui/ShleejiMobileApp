@@ -11,7 +11,7 @@ import { Sheet, SheetActions, Button, TextField } from "./ui";
  * kept, since scheduling later creates the tasks in exactly this order.
  * onConfirm receives { name, tasks }.
  */
-export default function EventModal({ visible, event, onConfirm, onCancel }) {
+export default function EventModal({ visible, event, onConfirm, onCancel, error }) {
   const [name, setName] = useState("");
   const [tasksText, setTasksText] = useState("");
   const inputRef = useRef(null);
@@ -41,6 +41,7 @@ export default function EventModal({ visible, event, onConfirm, onCancel }) {
     <Sheet
       visible={visible}
       onClose={onCancel}
+      error={error}
       title={event ? "Edit event" : "Add event"}
       subtitle="A reusable bundle of tasks you can drop into your todo"
       footer={

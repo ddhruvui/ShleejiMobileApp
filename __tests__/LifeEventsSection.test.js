@@ -59,7 +59,7 @@ describe("LifeEventsSection", () => {
     expect(screen.getByText("7 Mar")).toBeTruthy();
     expect(screen.getByText("in todo")).toBeTruthy();
     expect(
-      screen.getByRole("checkbox", { name: 'Mark "Anniversary" not done' }),
+      screen.getByRole("checkbox", { name: 'Mark "Anniversary" as not done' }),
     ).toBeChecked();
   });
 
@@ -79,7 +79,7 @@ describe("LifeEventsSection", () => {
   it("toggles done and mirrors it onto the linked todo task", async () => {
     const { onTasksChanged } = renderSection();
     fireEvent.press(
-      await screen.findByRole("checkbox", { name: 'Mark "Mom\'s birthday" done' }),
+      await screen.findByRole("checkbox", { name: 'Mark "Mom\'s birthday" as done' }),
     );
 
     await waitFor(() => expect(lifeEventsApi.getAll).toHaveBeenCalledTimes(2));
@@ -94,7 +94,7 @@ describe("LifeEventsSection", () => {
   it("toggles done without touching the todo when there is no linked task", async () => {
     const { onTasksChanged } = renderSection();
     fireEvent.press(
-      await screen.findByRole("checkbox", { name: 'Mark "Anniversary" not done' }),
+      await screen.findByRole("checkbox", { name: 'Mark "Anniversary" as not done' }),
     );
     await waitFor(() =>
       expect(lifeEventsApi.update).toHaveBeenCalledWith("l2", { done: false }),
@@ -193,6 +193,21 @@ describe("LifeEventsSection", () => {
     );
   });
 
+  it("keeps the error banner after a failed move (the reload must not clear it)", async () => {
+    lifeEventsApi.update.mockRejectedValueOnce(new Error("Server down"));
+    renderSection();
+    fireEvent.press(
+      await screen.findByRole("button", {
+        name: "More actions for Mom's birthday",
+      }),
+    );
+    const loads = lifeEventsApi.getAll.mock.calls.length;
+    fireEvent.press(screen.getByRole("button", { name: "Move down" }));
+    expect(await screen.findByText("Action failed: Server down")).toBeTruthy();
+    await waitFor(() => expect(lifeEventsApi.getAll.mock.calls.length).toBe(loads + 1));
+    expect(screen.getByText("Action failed: Server down")).toBeTruthy();
+  });
+
   it("opens the edit sheet when a row is tapped", async () => {
     renderSection();
     fireEvent.press(await screen.findByTestId("lifeevent-l2"));
@@ -220,7 +235,7 @@ describe("LifeEventsSection", () => {
     lifeEventsApi.update.mockRejectedValue(new Error("boom"));
     renderSection();
     fireEvent.press(
-      await screen.findByRole("checkbox", { name: 'Mark "Mom\'s birthday" done' }),
+      await screen.findByRole("checkbox", { name: 'Mark "Mom\'s birthday" as done' }),
     );
     expect(await screen.findByText("Action failed: boom")).toBeTruthy();
     fireEvent.press(screen.getByLabelText("Dismiss"));

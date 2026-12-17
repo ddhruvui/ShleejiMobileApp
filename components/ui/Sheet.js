@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Banner from "./Banner";
+import useKeyboardOverlap from "./useKeyboardOverlap";
 import { colors, radii, shadows, spacing, type } from "../../theme";
 
 const OFFSCREEN = 600;
@@ -34,6 +35,8 @@ const DISMISS_DISTANCE = 110;
  * (see SheetActions). `onDismiss` fires after the modal has fully closed on
  * iOS (used by ActionSheet to chain into another modal safely).
  */
+const KeyboardShell = Platform.OS === "ios" ? KeyboardAvoidingView : View;
+
 export default function Sheet({
   visible,
   onClose,
@@ -52,6 +55,7 @@ export default function Sheet({
   testID,
 }) {
   const insets = useSafeAreaInsets();
+  const androidKeyboard = useKeyboardOverlap(visible);
   const translateY = useRef(new Animated.Value(OFFSCREEN)).current;
 
   useEffect(() => {
@@ -112,9 +116,16 @@ export default function Sheet({
       onRequestClose={onClose}
       onDismiss={onDismiss}
     >
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        style={styles.root}
+      {/* iOS: KeyboardAvoidingView. Android (edge-to-edge): RN's
+          KeyboardAvoidingView keeps the navigation bar's height as padding
+          after the keyboard hides, leaving the sheet ~26dp above the bottom
+          with the tab bar showing under it — so there the sheet follows the
+          keyboard's own show/hide events instead. */}
+      {/* (a disabled KeyboardAvoidingView still writes paddingBottom: 0 over
+          its style, so Android gets a plain View here) */}
+      <KeyboardShell
+        {...(Platform.OS === "ios" ? { behavior: "padding" } : null)}
+        style={[styles.root, Platform.OS === "android" && { paddingBottom: androidKeyboard }]}
       >
         <Pressable
           style={StyleSheet.absoluteFill}
@@ -174,7 +185,7 @@ export default function Sheet({
             <View style={[styles.footer, { paddingBottom: bottomPad }]}>{footer}</View>
           ) : null}
         </Animated.View>
-      </KeyboardAvoidingView>
+      </KeyboardShell>
     </Modal>
   );
 }

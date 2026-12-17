@@ -58,6 +58,7 @@ export default function GoalsSection({ onTasksChanged, addRef }) {
 
   // Modal states. There is no edit mode: the goal heading has no Edit button,
   // so a goal is created here and afterwards only its steps change.
+  // false, or {} while open ({ error } after a failed save)
   const [addGoalOpen, setAddGoalOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [addStepGoal, setAddStepGoal] = useState(null);
@@ -70,7 +71,7 @@ export default function GoalsSection({ onTasksChanged, addRef }) {
   // This panel has no toolbar of its own: TodoScreen's title-bar "+" opens the
   // add-goal modal through this handle while the Goals view is showing.
   useImperativeHandle(addRef, () => ({
-    openAdd: () => setAddGoalOpen(true),
+    openAdd: () => setAddGoalOpen({}),
   }));
 
   const loadGoals = useCallback(async () => {
@@ -112,6 +113,8 @@ export default function GoalsSection({ onTasksChanged, addRef }) {
       setError(null);
     } catch (err) {
       setError(err.message);
+      // The dialog stays open; show the failure inside it too
+      setAddGoalOpen((s) => (s ? { ...s, error: err.message } : s));
     }
   };
 
@@ -131,6 +134,8 @@ export default function GoalsSection({ onTasksChanged, addRef }) {
       setError(null);
     } catch (err) {
       setError(err.message);
+      // The dialog stays open; show the failure inside it too
+      setAddStepGoal((s) => (s ? { ...s, error: err.message } : s));
     } finally {
       setAddingStep(false);
     }
@@ -143,8 +148,9 @@ export default function GoalsSection({ onTasksChanged, addRef }) {
       await loadGoals();
       setError(null);
     } catch (err) {
-      setError(err.message);
+      // Reload first: a successful reload clears the error, so set it after.
       await loadGoals();
+      setError(err.message);
     }
   };
 
@@ -181,6 +187,8 @@ export default function GoalsSection({ onTasksChanged, addRef }) {
       setError(null);
     } catch (err) {
       setError(err.message);
+      // The dialog stays open; show the failure inside it too
+      setDeleteTarget((s) => (s ? { ...s, error: err.message } : s));
     }
   };
 
@@ -259,6 +267,8 @@ export default function GoalsSection({ onTasksChanged, addRef }) {
       onTasksChanged();
     } catch (err) {
       setError(err.message);
+      // The dialog stays open; show the failure inside it too
+      setDaysTarget((s) => (s ? { ...s, error: err.message } : s));
     } finally {
       setBusyStep(null);
     }
@@ -285,6 +295,8 @@ export default function GoalsSection({ onTasksChanged, addRef }) {
       onTasksChanged();
     } catch (err) {
       setError(err.message);
+      // The dialog stays open; show the failure inside it too
+      setDaysTarget((s) => (s ? { ...s, error: err.message } : s));
     } finally {
       setBusyStep(null);
     }
@@ -336,6 +348,8 @@ export default function GoalsSection({ onTasksChanged, addRef }) {
       if (step.status !== "pending") onTasksChanged();
     } catch (err) {
       setError(err.message);
+      // The dialog stays open; show the failure inside it too
+      setDeleteStepTarget((s) => (s ? { ...s, error: err.message } : s));
     } finally {
       setBusyStep(null);
     }
@@ -435,7 +449,8 @@ export default function GoalsSection({ onTasksChanged, addRef }) {
 
       {/* Modals */}
       <GoalModal
-        visible={addGoalOpen}
+        visible={!!addGoalOpen}
+        error={addGoalOpen?.error}
         onConfirm={handleSaveGoal}
         onCancel={() => setAddGoalOpen(false)}
       />
@@ -454,6 +469,7 @@ export default function GoalsSection({ onTasksChanged, addRef }) {
             : undefined
         }
         mode={daysTarget?.mode}
+        error={daysTarget?.error}
         busy={
           !!daysTarget &&
           busyStep === `${daysTarget.goal._id}:${daysTarget.index}`
@@ -470,6 +486,7 @@ export default function GoalsSection({ onTasksChanged, addRef }) {
         visible={!!addStepGoal}
         goalName={addStepGoal?.name}
         busy={addingStep}
+        error={addStepGoal?.error}
         onConfirm={handleAddStep}
         onCancel={() => setAddStepGoal(null)}
       />
@@ -486,6 +503,7 @@ export default function GoalsSection({ onTasksChanged, addRef }) {
               }`
             : ""
         }
+        error={deleteStepTarget?.error}
         onConfirm={handleDeleteStep}
         onCancel={() => setDeleteStepTarget(null)}
       />
@@ -493,6 +511,7 @@ export default function GoalsSection({ onTasksChanged, addRef }) {
       <ConfirmModal
         visible={!!deleteTarget}
         message={`Delete goal "${deleteTarget?.name}"? Tasks already added to the todo stay.`}
+        error={deleteTarget?.error}
         onConfirm={handleDeleteGoal}
         onCancel={() => setDeleteTarget(null)}
       />
@@ -711,7 +730,7 @@ function StepRow({
           accessibilityHint="Opens the actions for this step."
           style={styles.stepBody}
         >
-          <Text style={styles.stepName} numberOfLines={2}>
+          <Text style={styles.stepName}>
             {step.name}
           </Text>
           {/* Same slot the todo uses for the ECD badge. A started step is a

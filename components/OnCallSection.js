@@ -114,8 +114,9 @@ export default function OnCallSection({ addRef, onShiftsChanged }) {
       await load();
       if (onShiftsChanged) await onShiftsChanged();
     } catch (err) {
-      setDeleteTarget(null);
+      // Stay open for a retry (web FE parity), with the failure inside it
       setError(err.message);
+      setDeleteTarget((t) => (t ? { ...t, error: err.message } : t));
     }
   };
 
@@ -169,7 +170,7 @@ export default function OnCallSection({ addRef, onShiftsChanged }) {
           <EmptyState
             compact
             icon="notifications-outline"
-            title="No upcoming on-call shifts — add one with the + above."
+            title="No upcoming on-call shifts — add one!"
             message="Type the shorthand you already use, like 11/16 10am-10pm. On-call is kept separate and never changes your tasks."
           />
         </Card>
@@ -249,6 +250,7 @@ export default function OnCallSection({ addRef, onShiftsChanged }) {
               ? `Delete the ${deleteTarget.type} on-call shift from ${formatDateKey(deleteTarget.date)} ${formatTime(deleteTarget.start)} to ${formatDateKey(shiftEndDate(deleteTarget))} ${formatTime(deleteTarget.end)}?`
               : `Delete the ${deleteTarget.type} on-call shift on ${formatDateKey(deleteTarget.date)} (${formatTime(deleteTarget.start)}–${formatTime(deleteTarget.end)})?`
         }
+        error={deleteTarget?.error}
         onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}
       />
