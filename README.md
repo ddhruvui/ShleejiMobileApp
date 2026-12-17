@@ -183,7 +183,11 @@ configured in `api/client.js`).
   starts with **Make up Mon**: do an extra session, confirm, and the streak
   keeps going (`POST /tasks/:id/makeup`, same rules as the web app — only the
   latest missed day, never a vacation day, never two misses in a row; the day
-  still counts as missed in the completion rate). A progress line and bar under the goal name (e.g. "1 of 4 under
+  then counts as kept). Ticking that habit done — on **Today**, the task list or By date — asks
+  a plain question first: **Did you do yesterday's too?** — **Yes, I did
+  both** keeps the streak, **No, just today** only ticks it (the miss can only
+  be covered until midnight). On **Today** a habit's row also shows its 🔥
+  streak and a **Missed yesterday** tag while that day is open. A progress line and bar under the goal name (e.g. "1 of 4 under
   progress") track how many steps are running. Goals are ordered with Move
   up/down in the goal's "⋯" menu (a server-side contiguous priority, like
   headers and projects), and each step's "⋯" menu has its own Move up/down
