@@ -2,9 +2,10 @@ import React, { useState } from "react";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import EditTaskModal from "./EditTaskModal";
 import ConfirmModal from "./ConfirmModal";
+import MakeUpTickModal from "./MakeUpTickModal";
 import FormattedText from "./FormattedText";
 import { ActionSheet, Badge, Checkbox, IconButton } from "./ui";
-import { daysLabel, makeUpDayLabel } from "../utils/goalSync";
+import { daysLabel, makeUpDayLabel, makeUpDayPhrase } from "../utils/goalSync";
 import { LEGACY_ORIGIN_NOTE } from "../utils/projectSync";
 import { addDaysToDateKey, isTaskDueToday, todayDateKey } from "../utils/ecd";
 import { colors, spacing, type } from "../theme";
@@ -110,7 +111,10 @@ export default function TaskCard({
   onMakeUp,
 }) {
   const [editModalOpen, setEditModalOpen] = useState(false);
-  const [makeUpOpen, setMakeUpOpen] = useState(false);
+  // Which make-up question is open (mirrors web FE TaskCard): "button" — the
+  // "⋯" menu's Make up item, make up only — or "tick" — ticking the habit
+  // done while a miss is open: "Make up <day> too?" / "Just today".
+  const [makeUpAsk, setMakeUpAsk] = useState(null);
   // A missed habit day still open for a make-up — "skipped Mon, doing it
   // twice today" keeps the streak.
   const makeUp = onMakeUp && streak ? streak.makeUp || null : null;
@@ -141,7 +145,7 @@ export default function TaskCard({
             key: "makeup",
             label: `Make up ${makeUpDay}`,
             icon: "refresh",
-            onPress: () => setMakeUpOpen(true),
+            onPress: () => setMakeUpAsk("button"),
           },
         ]
       : []),
@@ -193,7 +197,11 @@ export default function TaskCard({
         <Checkbox
           checked={task.done}
           label={task.done ? `Mark "${task.name}" as not done` : `Mark "${task.name}" as done`}
-          onPress={() => onToggleDone(task._id)}
+          onPress={() =>
+            !task.done && makeUp
+              ? setMakeUpAsk("tick")
+              : onToggleDone(task._id)
+          }
           style={styles.checkbox}
         />
 
@@ -304,19 +312,38 @@ export default function TaskCard({
       />
 
       {makeUp ? (
-        <ConfirmModal
-          visible={makeUpOpen}
-          tone="accent"
-          icon="refresh"
-          title={`Make up ${makeUpDay}?`}
-          message={`You missed "${task.name}" on ${makeUpDay}. Do an extra session to cover it and your 🔥 ${makeUp.restores}-day streak keeps going. ${makeUpDay} still counts as missed in your completion rate. This can't be undone.`}
-          confirmLabel="I made it up"
-          onConfirm={() => {
-            setMakeUpOpen(false);
-            onMakeUp(task._id);
-          }}
-          onCancel={() => setMakeUpOpen(false)}
-        />
+        makeUpAsk === "tick" ? (
+          <MakeUpTickModal
+            visible
+            taskName={task.name}
+            dayLabel={makeUpDayPhrase(makeUp.dueDate)}
+            restores={makeUp.restores}
+            onConfirm={async () => {
+              setMakeUpAsk(null);
+              await onToggleDone(task._id);
+              await onMakeUp(task._id);
+            }}
+            onDecline={() => {
+              setMakeUpAsk(null);
+              onToggleDone(task._id);
+            }}
+            onCancel={() => setMakeUpAsk(null)}
+          />
+        ) : (
+          <ConfirmModal
+            visible={makeUpAsk === "button"}
+            tone="accent"
+            icon="refresh"
+            title={`Make up ${makeUpDay}?`}
+            message={`You missed "${task.name}" on ${makeUpDay}. Do an extra session to cover it and your 🔥 ${makeUp.restores}-day streak keeps going. ${makeUpDay} then counts as kept. This can't be undone.`}
+            confirmLabel="I made it up"
+            onConfirm={() => {
+              setMakeUpAsk(null);
+              onMakeUp(task._id);
+            }}
+            onCancel={() => setMakeUpAsk(null)}
+          />
+        )
       ) : null}
     </>
   );

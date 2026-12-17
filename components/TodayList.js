@@ -1,8 +1,10 @@
-import React from "react";
+import React, { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { Card, Checkbox, EmptyState } from "./ui";
+import { Badge, Card, Checkbox, EmptyState } from "./ui";
 import { colors, radii, spacing, type } from "../theme";
 import { TODAY_QUOTE } from "../utils/restart";
+import { makeUpDayPhrase } from "../utils/goalSync";
+import MakeUpTickModal from "./MakeUpTickModal";
 
 /**
  * Today (mirrors web FE `TodayList`): one flat list of the open tasks due
@@ -15,7 +17,39 @@ import { TODAY_QUOTE } from "../utils/restart";
  * been wiped with POST /restart — "Restarted from **<date>** · Day N" with
  * that day's encouragement (`restart` from `utils/restart.restartBanner`).
  */
-export default function TodayList({ tasks, onToggleDone, restart = null }) {
+export default function TodayList({
+  tasks,
+  onToggleDone,
+  streakFor,
+  restart = null,
+}) {
+  const [asking, setAsking] = useState(null);
+
+  const tick = (task) => {
+    const makeUp = streakFor?.(task)?.makeUp ?? null;
+    if (makeUp) setAsking({ task, makeUp });
+    else onToggleDone(task);
+  };
+
+  const answer = (alsoMakeUp) => {
+    if (!asking) return;
+    const { task } = asking;
+    setAsking(null);
+    onToggleDone(task, alsoMakeUp);
+  };
+
+  const makeUpDialog = asking ? (
+    <MakeUpTickModal
+      visible
+      taskName={asking.task.name}
+      dayLabel={makeUpDayPhrase(asking.makeUp.dueDate)}
+      restores={asking.makeUp.restores}
+      onConfirm={() => answer(true)}
+      onDecline={() => answer(false)}
+      onCancel={() => setAsking(null)}
+    />
+  ) : null;
+
   const intro = (
     <>
       <Text style={styles.quote} testID="today-quote">
@@ -56,21 +90,46 @@ export default function TodayList({ tasks, onToggleDone, restart = null }) {
     <>
       {intro}
       <Card padded={false} style={styles.card} testID="today-list">
-        {tasks.map((task, idx) => (
-          <View
-            key={task._id}
-            style={[styles.row, idx === 0 && styles.firstRow]}
-          >
-            <Checkbox
-              checked={false}
-              label={`Mark "${task.name}" as done`}
-              onPress={() => onToggleDone(task)}
-              style={styles.checkbox}
-            />
-            <Text style={styles.name}>{task.name}</Text>
-          </View>
-        ))}
+        {tasks.map((task, idx) => {
+          const streak = streakFor?.(task);
+          const missed = streak?.makeUp
+            ? makeUpDayPhrase(streak.makeUp.dueDate)
+            : null;
+          return (
+            <View
+              key={task._id}
+              style={[styles.row, idx === 0 && styles.firstRow]}
+            >
+              <Checkbox
+                checked={false}
+                label={`Mark "${task.name}" as done`}
+                onPress={() => tick(task)}
+                style={styles.checkbox}
+              />
+              <Text style={styles.name}>{task.name}</Text>
+              {streak ? (
+                <Badge
+                  label={`🔥 ${streak.current}`}
+                  tone="accent"
+                  accessibilityLabel={`Current streak ${streak.current}`}
+                  style={styles.tag}
+                />
+              ) : null}
+              {missed ? (
+                <Badge
+                  label={`Missed ${missed}`}
+                  icon="refresh"
+                  tone="accent"
+                  outline
+                  accessibilityLabel={`Missed ${missed}: tick it to cover that day too`}
+                  style={styles.tag}
+                />
+              ) : null}
+            </View>
+          );
+        })}
       </Card>
+      {makeUpDialog}
     </>
   );
 }
@@ -130,6 +189,9 @@ const styles = StyleSheet.create({
   },
   checkbox: {
     marginLeft: spacing.xs,
+  },
+  tag: {
+    marginLeft: spacing.sm,
   },
   name: {
     flex: 1,

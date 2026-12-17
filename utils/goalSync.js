@@ -77,6 +77,21 @@ export function makeUpDayLabel(dueDate) {
   ];
 }
 
+/**
+ * How a make-up question names the missed day (mirrors web FE): "yesterday"
+ * when it was — which for a daily habit it always is — else its weekday.
+ * `now` is the local date to measure from (tests pin it).
+ */
+export function makeUpDayPhrase(dueDate, now = new Date()) {
+  const [y, m, d] = dueDate.split("-").map(Number);
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  return yesterday.getFullYear() === y &&
+    yesterday.getMonth() === m - 1 &&
+    yesterday.getDate() === d
+    ? "yesterday"
+    : makeUpDayLabel(dueDate);
+}
+
 export async function fetchOneStepStreaks() {
   try {
     const stats = await insightsApi.getStats();

@@ -821,7 +821,15 @@ export default function TodoScreen() {
           <TodayList
             tasks={todayTasks(headers, todayDateKey())}
             restart={restartBanner(latestRestart?.date, todayDateKey())}
-            onToggleDone={(task) => handleToggleDone(task.headerId)(task._id)}
+            streakFor={(task) =>
+              oneStepHeaderIds.has(task.headerId)
+                ? streakFor(streaks, task.name)
+                : undefined
+            }
+            onToggleDone={async (task, alsoMakeUp) => {
+              await handleToggleDone(task.headerId)(task._id);
+              if (alsoMakeUp) await handleMakeUp(task._id);
+            }}
           />
         )}
 

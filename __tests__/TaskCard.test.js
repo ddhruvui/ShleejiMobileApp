@@ -1,4 +1,5 @@
 import React from "react";
+import { Modal } from "react-native";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react-native";
 import TaskCard, { resolveEcd } from "../components/TaskCard";
 import { addDaysToDateKey, todayDateKey } from "../utils/ecd";
@@ -191,6 +192,49 @@ describe("TaskCard", () => {
     await screen.findByText("Make up Mon?");
     fireEvent.press(screen.getAllByRole("button", { name: "Cancel" }).pop());
     expect(onMakeUp).not.toHaveBeenCalled();
+  });
+
+  describe("ticking a habit with a missed day open", () => {
+    const habit = { name: "Walk 20 min", ecd: { type: "day_of_week", value: ["Mon", "Wed"] } };
+    const open = { current: 0, longest: 4, makeUp: { dueDate: "2026-11-30", restores: 4 } };
+
+    it("asks to make up the day too, then ticks and makes it up", async () => {
+      const onMakeUp = jest.fn();
+      const { onToggleDone } = setup(habit, { streak: open, onMakeUp });
+      fireEvent.press(screen.getByRole("checkbox", { name: 'Mark "Walk 20 min" as done' }));
+      expect(screen.getByText("Did you do Mon's too?")).toBeTruthy();
+      expect(onToggleDone).not.toHaveBeenCalled();
+
+      fireEvent.press(screen.getByRole("button", { name: "Yes, I did both" }));
+      await waitFor(() => expect(onMakeUp).toHaveBeenCalledWith("t1"));
+      expect(onToggleDone).toHaveBeenCalledWith("t1");
+    });
+
+    it("ticks only on No, just today", () => {
+      const onMakeUp = jest.fn();
+      const { onToggleDone } = setup(habit, { streak: open, onMakeUp });
+      fireEvent.press(screen.getByRole("checkbox", { name: 'Mark "Walk 20 min" as done' }));
+      fireEvent.press(screen.getByRole("button", { name: "No, just today" }));
+      expect(onToggleDone).toHaveBeenCalledWith("t1");
+      expect(onMakeUp).not.toHaveBeenCalled();
+    });
+
+    it("does nothing when the dialog is dismissed", () => {
+      const onMakeUp = jest.fn();
+      const { onToggleDone } = setup(habit, { streak: open, onMakeUp });
+      fireEvent.press(screen.getByRole("checkbox", { name: 'Mark "Walk 20 min" as done' }));
+      fireEvent(screen.UNSAFE_getAllByType(Modal).find((m) => m.props.visible), "requestClose");
+      expect(onToggleDone).not.toHaveBeenCalled();
+      expect(onMakeUp).not.toHaveBeenCalled();
+      expect(screen.queryByText("Did you do Mon's too?")).toBeNull();
+    });
+
+    it("unticks a done habit without asking", () => {
+      const { onToggleDone } = setup({ ...habit, done: true }, { streak: open, onMakeUp: jest.fn() });
+      fireEvent.press(screen.getByRole("checkbox", { name: 'Mark "Walk 20 min" as not done' }));
+      expect(onToggleDone).toHaveBeenCalledWith("t1");
+      expect(screen.queryByText("Did you do Mon's too?")).toBeNull();
+    });
   });
 
   it("offers no make-up when nothing is open", () => {
