@@ -42,12 +42,18 @@ export default function StepDaysModal({
   busy,
   onConfirm,
   onCancel,
+  // A failed save, shown inside the sheet (it stays open with the draft)
+  error,
 }) {
   const [days, setDays] = useState(initialDays || WEEK_DAYS);
 
+  // Reset only when the sheet opens: the parent builds `initialDays` afresh on
+  // every render, so depending on it would drop the picked days on any
+  // re-render (e.g. a failed save clearing the busy flag).
   useEffect(() => {
     if (visible) setDays(initialDays || WEEK_DAYS);
-  }, [visible, initialDays]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible]);
 
   // Always emitted in week order so it matches what the backend stores and
   // what the todo card renders.
@@ -67,6 +73,7 @@ export default function StepDaysModal({
     <Sheet
       visible={visible}
       onClose={onCancel}
+      error={error}
       title={mode === "start" ? "Start step" : "Change days"}
       subtitle={stepName || undefined}
       footer={
@@ -108,7 +115,7 @@ export default function StepDaysModal({
               ]}
             >
               <Text style={[styles.dayText, on && styles.dayTextOn]}>
-                {day.slice(0, 2)}
+                {day}
               </Text>
             </Pressable>
           );

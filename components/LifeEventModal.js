@@ -58,6 +58,8 @@ export default function LifeEventModal({
   lifeEvent,
   onConfirm,
   onCancel,
+  // A failed save, shown inside the sheet (it stays open with the draft)
+  error,
 }) {
   const [name, setName] = useState("");
   const [day, setDay] = useState(1);
@@ -96,6 +98,7 @@ export default function LifeEventModal({
     <Sheet
       visible={visible}
       onClose={onCancel}
+      error={error}
       title={isEdit ? "Edit life event" : "Add life event"}
       subtitle="Repeats every year — it lands in your todo on the day."
       footer={

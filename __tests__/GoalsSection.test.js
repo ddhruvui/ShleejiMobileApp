@@ -204,8 +204,12 @@ describe("GoalsSection — add goal", () => {
     fireEvent.changeText(screen.getByLabelText("Goal name"), "Read more");
     fireEvent.press(screen.getByRole("button", { name: "Add" }));
 
-    expect(await screen.findByText("Action failed: Name taken")).toBeTruthy();
+    // On the panel behind the sheet, and inside the still-open sheet
+    expect(await screen.findAllByText("Action failed: Name taken")).toHaveLength(2);
+    expect(screen.getByLabelText("Goal name").props.value).toBe("Read more");
     fireEvent.press(screen.getByLabelText("Dismiss error"));
+    expect(screen.getAllByText("Action failed: Name taken")).toHaveLength(1);
+    fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByText("Action failed: Name taken")).toBeNull();
   });
 
@@ -238,6 +242,20 @@ describe("GoalsSection — menus", () => {
     await waitFor(() =>
       expect(goalsApi.update).toHaveBeenCalledWith("g1", { priority: 1 }),
     );
+  });
+
+  it("keeps the error banner after a failed move (the reload must not clear it)", async () => {
+    goalsApi.update.mockRejectedValueOnce(new Error("Server down"));
+    renderPanel();
+    await screen.findByText(HEALTH.name);
+
+    fireEvent.press(screen.getByLabelText(`More actions for ${HEALTH.name}`));
+    fireEvent.press(screen.getByRole("button", { name: "Move down" }));
+
+    expect(await screen.findByText("Action failed: Server down")).toBeTruthy();
+    // The move's reload has finished and the banner is still there
+    await waitFor(() => expect(goalsApi.getAll).toHaveBeenCalledTimes(2));
+    expect(screen.getByText("Action failed: Server down")).toBeTruthy();
   });
 
   it("deletes a goal through the menu and the centred confirm", async () => {
@@ -382,6 +400,22 @@ describe("GoalsSection — step lifecycle", () => {
     expect(start).toBeDisabled();
     fireEvent.press(start);
     expect(tasksApi.create).not.toHaveBeenCalled();
+  });
+
+  it("keeps the days sheet open, with the picked days and the error, when starting fails", async () => {
+    tasksApi.create.mockRejectedValueOnce(new Error("Server down"));
+    renderPanel();
+    await screen.findByText(HEALTH.name);
+
+    fireEvent.press(screen.getByRole("checkbox", { name: 'Start "Have 1 fruit a day"' }));
+    fireEvent.press(screen.getByRole("button", { name: "Weekends" }));
+    fireEvent.press(screen.getByRole("button", { name: "Start step" }));
+
+    expect(await screen.findAllByText("Action failed: Server down")).toHaveLength(2);
+    // The failed save's re-renders must not reset the pick to the whole week
+    expect(screen.getByRole("button", { name: "Sat" })).toBeSelected();
+    expect(screen.getByRole("button", { name: "Mon" })).not.toBeSelected();
+    expect(screen.getByRole("button", { name: "Start step" })).not.toBeDisabled();
   });
 
   it("unchecking a started step pauses it and removes its task", async () => {

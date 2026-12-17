@@ -139,7 +139,7 @@ describe("ProjectsSection rendering", () => {
     expect(screen.getByText("use vectorbt")).toBeTruthy();
     // Done task is checked
     expect(
-      screen.getByRole("checkbox", { name: 'Mark "Sketch the idea" not done' }),
+      screen.getByRole("checkbox", { name: 'Mark "Sketch the idea" as not done' }),
     ).toBeChecked();
     // A project with no tasks keeps its hint
     expect(
@@ -220,10 +220,13 @@ describe("adding a project through addRef.openAdd()", () => {
     fireEvent.changeText(screen.getByLabelText("Project name"), "Write a novel");
     fireEvent.press(screen.getByRole("button", { name: "Add" }));
 
-    expect(await screen.findByText("Action failed: Network down")).toBeTruthy();
-    expect(screen.getByLabelText("Project name")).toBeTruthy();
+    // On the panel behind the sheet, and inside the still-open sheet
+    expect(await screen.findAllByText("Action failed: Network down")).toHaveLength(2);
+    expect(screen.getByLabelText("Project name").props.value).toBe("Write a novel");
 
     fireEvent.press(screen.getByLabelText("Dismiss"));
+    expect(screen.getAllByText("Action failed: Network down")).toHaveLength(1);
+    fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByText("Action failed: Network down")).toBeNull();
   });
 });
@@ -271,6 +274,19 @@ describe("project ⋯ menu", () => {
       expect(projectsApi.update).toHaveBeenCalledWith("p1", { priority: 1 }),
     );
     await waitFor(() => expect(onTasksChanged).toHaveBeenCalled());
+  });
+
+  it("keeps the error banner after a failed move (the reload must not clear it)", async () => {
+    await renderSection();
+    projectsApi.update.mockRejectedValueOnce(new Error("Server down"));
+    const loads = projectsApi.getAll.mock.calls.length;
+
+    await openMenu("Automated Stock Market");
+    fireEvent.press(screen.getByRole("button", { name: "Move down" }));
+
+    expect(await screen.findByText("Action failed: Server down")).toBeTruthy();
+    await waitFor(() => expect(projectsApi.getAll.mock.calls.length).toBe(loads + 1));
+    expect(screen.getByText("Action failed: Server down")).toBeTruthy();
   });
 });
 
@@ -408,7 +424,7 @@ describe("project task rows", () => {
     const { onTasksChanged } = await renderSection();
 
     fireEvent.press(
-      screen.getByRole("checkbox", { name: 'Mark "Get EODHD data" done' }),
+      screen.getByRole("checkbox", { name: 'Mark "Get EODHD data" as done' }),
     );
 
     await waitFor(() => expect(projectsApi.update).toHaveBeenCalled());

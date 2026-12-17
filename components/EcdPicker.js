@@ -190,7 +190,7 @@ export default function EcdPicker({
                 accessibilityState={{ selected: on }}
                 style={[styles.dayBtn, on && styles.dayBtnOn]}
               >
-                <Text style={[styles.dayText, on && styles.dayTextOn]}>{day.slice(0, 2)}</Text>
+                <Text style={[styles.dayText, on && styles.dayTextOn]}>{day}</Text>
               </Pressable>
             );
           })}

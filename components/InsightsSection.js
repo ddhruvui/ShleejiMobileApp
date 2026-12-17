@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { StyleSheet, View, Text } from "react-native";
+import { StyleSheet, View, Text, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as insightsApi from "../api/insights";
 import {
@@ -303,8 +303,32 @@ export default function InsightsSection() {
   );
 }
 
+const SHORT_WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "Sun 1 Nov" from "YYYY-MM-DD", parsed component-wise (no timezone shift). */
+export function dotDayLabel(dueDate) {
+  const [y, m, d] = dueDate.split("-").map(Number);
+  const date = new Date(y, m - 1, d);
+  return `${SHORT_WEEKDAYS[date.getDay()]} ${d} ${SHORT_MONTHS[m - 1]}`;
+}
+
+/** What one recent day means — the web FE's dot tooltip wording. */
+export function dotStatus(r) {
+  if (r.completed) return "done";
+  if (r.madeUp) return "made up the next day";
+  if (r.vacation) return "on vacation — not counted";
+  return "missed";
+}
+
 /** One habit: big completion rate, its bar, streak and the recent-days dots. */
 function HabitCard({ habit: h }) {
+  // The dots are too small to tap one by one, so the row is one control that
+  // lists each day's date and status (the web FE shows them as hover titles).
+  const [daysOpen, setDaysOpen] = useState(false);
+  const daysSpoken = h.recentResults
+    .map((r) => `${dotDayLabel(r.dueDate)}: ${dotStatus(r)}`)
+    .join(", ");
   return (
     <Card style={styles.habitCard}>
       <View style={styles.habitTitleRow}>
@@ -348,7 +372,16 @@ function HabitCard({ habit: h }) {
           {h.pausedDays === 1 ? "" : "s"} excluded
         </Text>
       )}
-      <View style={styles.dotRow}>
+      <Pressable
+        onPress={() => setDaysOpen((o) => !o)}
+        disabled={!h.recentResults.length}
+        accessibilityRole="button"
+        accessibilityLabel={`Recent scheduled days, oldest to newest: ${daysSpoken}`}
+        accessibilityState={{ expanded: daysOpen }}
+        accessibilityHint={daysOpen ? "Hides the list of days" : "Lists each day and what happened"}
+        testID={`habit-days-${h.taskName}`}
+        style={styles.dotRow}
+      >
         {h.recentResults.map((r) => {
           // Three states, not two: a vacation day the user didn't act
           // on is neither a hit nor a miss. Drawing it as a miss would
@@ -368,7 +401,25 @@ function HabitCard({ habit: h }) {
             />
           );
         })}
-      </View>
+        {h.recentResults.length ? (
+          <Ionicons
+            name={daysOpen ? "chevron-up" : "chevron-down"}
+            size={14}
+            color={colors.textTertiary}
+            style={styles.dotChevron}
+          />
+        ) : null}
+      </Pressable>
+      {daysOpen ? (
+        <View style={styles.dayList}>
+          {h.recentResults.map((r) => (
+            <Text key={r.dueDate} style={styles.dayLine}>
+              <Text style={styles.dayDate}>{dotDayLabel(r.dueDate)}</Text>
+              {` — ${dotStatus(r)}`}
+            </Text>
+          ))}
+        </View>
+      ) : null}
     </Card>
   );
 }
@@ -487,9 +538,15 @@ const styles = StyleSheet.create({
   dotRow: {
     flexDirection: "row",
     flexWrap: "wrap",
+    alignItems: "center",
     gap: spacing.xs,
     marginTop: spacing.xs,
+    minHeight: 44,
   },
+  dotChevron: { marginLeft: spacing.xxs },
+  dayList: { marginTop: spacing.xxs, gap: 2 },
+  dayLine: { ...type.footnote, color: colors.textSecondary },
+  dayDate: { fontWeight: "600", color: colors.text },
   dot: {
     width: 12,
     height: 12,

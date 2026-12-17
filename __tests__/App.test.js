@@ -28,7 +28,7 @@ describe("App navigation", () => {
   it("opens on Dream with five named tabs, labelling only the active one", async () => {
     render(<App />);
     expect(await screen.findByText("Dream Board")).toBeTruthy();
-    await screen.findByText("No affirmations yet"); // let the Dream tab finish loading
+    await screen.findByText("No affirmations yet — add one!"); // let the Dream tab finish loading
     for (const name of ["Dream", "Todo", "Journal", "Calls", "Counter"]) {
       expect(tab(name)).toBeTruthy();
     }
@@ -41,9 +41,9 @@ describe("App navigation", () => {
 
   it("switches tabs, and re-tapping the active tab returns to Todo", async () => {
     render(<App />);
-    await screen.findByText("No affirmations yet"); // let the Dream tab finish loading
+    await screen.findByText("No affirmations yet — add one!"); // let the Dream tab finish loading
     fireEvent.press(tab("Calls"));
-    expect(await screen.findByText("No calls yet")).toBeTruthy();
+    expect(await screen.findByText("No calls yet — add one!")).toBeTruthy();
     expect(tab("Calls")).toBeSelected();
     fireEvent.press(tab("Calls"));
     expect(tab("Todo")).toBeSelected();
@@ -52,7 +52,7 @@ describe("App navigation", () => {
 
   it("opens the Journal tab on today's blank page", async () => {
     render(<App />);
-    await screen.findByText("No affirmations yet"); // let the Dream tab finish loading
+    await screen.findByText("No affirmations yet — add one!"); // let the Dream tab finish loading
     fireEvent.press(tab("Journal"));
     expect(await screen.findByRole("button", { name: "Habits line 1, empty" })).toBeTruthy();
     expect(tab("Journal")).toBeSelected();

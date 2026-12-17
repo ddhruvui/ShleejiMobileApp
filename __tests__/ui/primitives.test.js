@@ -77,6 +77,24 @@ describe("Chip and SegmentedControl", () => {
     expect(screen.getByRole("button", { name: "Goals" })).toBeSelected();
   });
 
+  it("draws a live dot and says what it means", () => {
+    render(
+      <Chip
+        testID="chip-onCall"
+        label="On-call"
+        dot={{ color: "red", label: "on call now" }}
+        onPress={() => {}}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "On-call, on call now" })).toBeTruthy();
+    expect(screen.getByTestId("chip-onCall-dot")).toBeTruthy();
+  });
+
+  it("has no dot unless asked", () => {
+    render(<Chip testID="chip-x" label="Goals" onPress={() => {}} />);
+    expect(screen.queryByTestId("chip-x-dot")).toBeNull();
+  });
+
   it("calls onChange with the tapped segment value", () => {
     const onChange = jest.fn();
     render(
@@ -159,6 +177,20 @@ describe("ActionSheet", () => {
 });
 
 describe("ConfirmModal", () => {
+  it("shows a failed confirm inside the dialog", () => {
+    render(
+      <ConfirmModal
+        visible
+        message='Delete call "Raj"?'
+        error="Server down"
+        onConfirm={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    expect(screen.getByText("Action failed: Server down")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Delete" })).not.toBeDisabled();
+  });
+
   it("keeps Delete disabled until a required reason is typed", () => {
     const onConfirm = jest.fn();
     render(

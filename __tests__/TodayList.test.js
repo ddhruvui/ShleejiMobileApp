@@ -21,7 +21,7 @@ describe("TodayList", () => {
   it("hands the ticked task to onToggleDone", () => {
     const onToggleDone = jest.fn();
     render(<TodayList tasks={TASKS} onToggleDone={onToggleDone} />);
-    fireEvent.press(screen.getByRole("checkbox", { name: 'Mark "Water plants" done' }));
+    fireEvent.press(screen.getByRole("checkbox", { name: 'Mark "Water plants" as done' }));
     expect(onToggleDone).toHaveBeenCalledWith(TASKS[1]);
   });
 

@@ -62,6 +62,12 @@ describe("TaskCard", () => {
     expect(screen.getByText("Infra first")).toBeTruthy();
   });
 
+  it("shows the name and notes in full, like the web app (no line clamp)", () => {
+    setup();
+    expect(screen.getByText("Review Q4 roadmap").props.numberOfLines).toBeUndefined();
+    expect(screen.getByText("Infra first").props.numberOfLines).toBeUndefined();
+  });
+
   it("renders bold and underlined notes without the markers", () => {
     setup({ notes: "**Infra** first, __then__ UI" });
     expect(screen.getByText("Infra first, then UI")).toBeTruthy();
@@ -79,7 +85,7 @@ describe("TaskCard", () => {
 
   it("toggles done from its own checkbox", () => {
     const { onToggleDone } = setup();
-    fireEvent.press(screen.getByRole("checkbox", { name: 'Mark "Review Q4 roadmap" done' }));
+    fireEvent.press(screen.getByRole("checkbox", { name: 'Mark "Review Q4 roadmap" as done' }));
     expect(onToggleDone).toHaveBeenCalledWith("t1");
   });
 

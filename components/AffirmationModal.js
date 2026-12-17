@@ -13,6 +13,9 @@ export default function AffirmationModal({
   onConfirm,
   onDelete,
   onCancel,
+  // Fires once the sheet has fully closed (iOS) — the list chains the
+  // delete confirmation off it
+  onDismiss,
   error,
 }) {
   const [name, setName] = useState("");
@@ -37,6 +40,7 @@ export default function AffirmationModal({
     <Sheet
       visible={visible}
       onClose={onCancel}
+      onDismiss={onDismiss}
       error={error}
       title={isEdit ? "Edit affirmation" : "Add affirmation"}
       subtitle={isEdit ? undefined : "A short line to read every day"}

@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useCallback, useImperativeHandle } from "react";
-import { StyleSheet, Text, Pressable, Alert, View } from "react-native";
+import React, { useState, useEffect, useCallback, useImperativeHandle, useRef } from "react";
+import { StyleSheet, Text, Pressable, Platform, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as affirmationsApi from "../api/affirmations";
 import AffirmationModal from "./AffirmationModal";
+import ConfirmModal from "./ConfirmModal";
 import { Banner, Button, EmptyState, SkeletonList } from "./ui";
 import { colors, radii, spacing, tints, type } from "../theme";
 
@@ -23,6 +24,13 @@ export default function AffirmationsList({ addRef, onCountChange }) {
 
   // null = closed, { mode: "add" } or { mode: "edit", affirmation }
   const [modalState, setModalState] = useState(null);
+  // The affirmation awaiting delete confirmation ({ ...affirmation, error? })
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  // Delete is chosen inside the edit sheet: the confirm opens only once that
+  // sheet has closed (iOS can't present a modal while another is dismissing —
+  // same hand-off as ActionSheet: onDismiss, with a timer fallback).
+  const pendingConfirm = useRef(null);
+  const confirmTimer = useRef(null);
 
   /* ── Load all affirmations ── */
   const loadAll = useCallback(async () => {
@@ -80,33 +88,43 @@ export default function AffirmationsList({ addRef, onCountChange }) {
     }
   };
 
+  const openPendingConfirm = () => {
+    if (confirmTimer.current) clearTimeout(confirmTimer.current);
+    confirmTimer.current = null;
+    const target = pendingConfirm.current;
+    pendingConfirm.current = null;
+    if (target) setDeleteTarget(target);
+  };
+
+  useEffect(() => () => clearTimeout(confirmTimer.current), []);
+
+  // The sheet's trash icon: close the sheet, then ask in the centred
+  // ConfirmModal like every other delete (web FE wording).
   const handleDelete = () => {
     const target = modalState?.affirmation;
     if (!target) return;
-    Alert.alert(
-      "Delete Affirmation",
-      `Are you sure you want to delete "${target.name}"?`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              await affirmationsApi.remove(target._id);
-              setAffirmations((prev) =>
-                prev.filter((a) => a._id !== target._id),
-              );
-              setModalState(null);
-              setActionError(null);
-            } catch (err) {
-              setActionError(err.message);
-              setModalState((s) => (s ? { ...s, error: err.message } : s));
-            }
-          },
-        },
-      ],
-    );
+    setModalState(null);
+    if (Platform.OS === "ios") {
+      pendingConfirm.current = target;
+      confirmTimer.current = setTimeout(openPendingConfirm, 600);
+    } else {
+      setDeleteTarget(target);
+    }
+  };
+
+  const confirmDelete = async () => {
+    const target = deleteTarget;
+    if (!target) return;
+    try {
+      await affirmationsApi.remove(target._id);
+      setAffirmations((prev) => prev.filter((a) => a._id !== target._id));
+      setDeleteTarget(null);
+      setActionError(null);
+    } catch (err) {
+      // Stays open for a retry, with the failure inside it
+      setActionError(err.message);
+      setDeleteTarget((t) => (t ? { ...t, error: err.message } : t));
+    }
   };
 
   /* ── Render ── */
@@ -136,8 +154,8 @@ export default function AffirmationsList({ addRef, onCountChange }) {
         <EmptyState
           compact
           icon="heart-outline"
-          title="No affirmations yet"
-          message="Add a short line to read every day."
+          title="No affirmations yet — add one!"
+          message='An affirmation is a short line you read daily (e.g. "Thank you blessing").'
           actionLabel="Add affirmation"
           onAction={openAdd}
           style={styles.empty}
@@ -185,6 +203,16 @@ export default function AffirmationsList({ addRef, onCountChange }) {
         onConfirm={modalState?.mode === "edit" ? handleEdit : handleAdd}
         onDelete={handleDelete}
         onCancel={() => setModalState(null)}
+        onDismiss={openPendingConfirm}
+      />
+
+      <ConfirmModal
+        visible={!!deleteTarget}
+        title="Delete affirmation?"
+        message={`Delete affirmation "${deleteTarget?.name}"?`}
+        error={deleteTarget?.error}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteTarget(null)}
       />
     </>
   );

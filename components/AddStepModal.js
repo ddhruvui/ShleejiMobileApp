@@ -13,6 +13,8 @@ export default function AddStepModal({
   busy,
   onConfirm,
   onCancel,
+  // A failed save, shown inside the sheet (it stays open with the draft)
+  error,
 }) {
   const [name, setName] = useState("");
   const inputRef = useRef(null);
@@ -34,6 +36,7 @@ export default function AddStepModal({
     <Sheet
       visible={visible}
       onClose={onCancel}
+      error={error}
       title="Add step"
       subtitle={goalName || undefined}
       footer={

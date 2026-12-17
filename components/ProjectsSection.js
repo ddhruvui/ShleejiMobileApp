@@ -165,6 +165,8 @@ export default function ProjectsSection({ onTasksChanged, addRef }) {
       setError(null);
     } catch (err) {
       setError(err.message);
+      // The dialog stays open; show the failure inside it too
+      setProjectModalState((s) => (s ? { ...s, error: err.message } : s));
     }
   };
 
@@ -180,6 +182,8 @@ export default function ProjectsSection({ onTasksChanged, addRef }) {
       onTasksChanged();
     } catch (err) {
       setError(err.message);
+      // The dialog stays open; show the failure inside it too
+      setDeleteProjectTarget((s) => (s ? { ...s, error: err.message } : s));
     }
   };
 
@@ -192,8 +196,9 @@ export default function ProjectsSection({ onTasksChanged, addRef }) {
       onTasksChanged();
       setError(null);
     } catch (err) {
-      setError(err.message);
+      // Reload first: a successful reload clears the error, so set it after.
       await loadProjects();
+      setError(err.message);
     }
   };
 
@@ -288,6 +293,8 @@ export default function ProjectsSection({ onTasksChanged, addRef }) {
       if (todoTouched) onTasksChanged();
     } catch (err) {
       setError(err.message);
+      // The dialog stays open; show the failure inside it too
+      setTaskModalState((s) => (s ? { ...s, error: err.message } : s));
     } finally {
       setBusy(false);
       savingTaskRef.current = false;
@@ -399,6 +406,8 @@ export default function ProjectsSection({ onTasksChanged, addRef }) {
       if (todoTouched) onTasksChanged();
     } catch (err) {
       setError(err.message);
+      // The dialog stays open; show the failure inside it too
+      setDeleteTaskTarget((s) => (s ? { ...s, error: err.message } : s));
     } finally {
       setBusy(false);
     }
@@ -491,6 +500,7 @@ export default function ProjectsSection({ onTasksChanged, addRef }) {
             ? projectModalState.project.name
             : undefined
         }
+        error={projectModalState?.error}
         onConfirm={handleSaveProject}
         onCancel={() => setProjectModalState(null)}
       />
@@ -511,6 +521,7 @@ export default function ProjectsSection({ onTasksChanged, addRef }) {
               }
             : undefined
         }
+        error={taskModalState?.error}
         onConfirm={handleSaveTask}
         onCancel={() => setTaskModalState(null)}
       />
@@ -518,6 +529,7 @@ export default function ProjectsSection({ onTasksChanged, addRef }) {
       <ConfirmModal
         visible={!!deleteProjectTarget}
         message={`Delete project "${deleteProjectTarget?.name}"? Tasks already added to the todo stay.`}
+        error={deleteProjectTarget?.error}
         onConfirm={handleDeleteProject}
         onCancel={() => setDeleteProjectTarget(null)}
       />
@@ -529,6 +541,7 @@ export default function ProjectsSection({ onTasksChanged, addRef }) {
             ? `Delete task "${deleteTaskTarget.project.tasks[deleteTaskTarget.taskIndex].name}" from "${deleteTaskTarget.project.name}"?${deleteTaskTarget.project.tasks[deleteTaskTarget.taskIndex].todoTaskId ? " Its todo entry is removed too." : ""}`
             : ""
         }
+        error={deleteTaskTarget?.error}
         onConfirm={confirmDeleteTask}
         onCancel={() => setDeleteTaskTarget(null)}
       />
@@ -706,7 +719,7 @@ function ProjectTaskRow({
       <View style={[styles.taskRow, pressed && styles.taskRowPressed]}>
         <Checkbox
           checked={!!task.done}
-          label={task.done ? `Mark "${task.name}" not done` : `Mark "${task.name}" done`}
+          label={task.done ? `Mark "${task.name}" as not done` : `Mark "${task.name}" as done`}
           onPress={onToggleDone}
           disabled={busy}
           style={styles.checkbox}
@@ -724,10 +737,7 @@ function ProjectTaskRow({
           accessibilityHint="Opens the task. Long press for more actions."
           style={styles.taskBody}
         >
-          <Text
-            style={[styles.taskName, task.done && styles.taskNameDone]}
-            numberOfLines={2}
-          >
+          <Text style={[styles.taskName, task.done && styles.taskNameDone]}>
             {title}
           </Text>
           {badge ? (
@@ -736,7 +746,7 @@ function ProjectTaskRow({
             </View>
           ) : null}
           {task.notes ? (
-            <FormattedText markup={task.notes} style={styles.taskNotes} numberOfLines={1} />
+            <FormattedText markup={task.notes} style={styles.taskNotes} />
           ) : null}
         </Pressable>
         <IconButton

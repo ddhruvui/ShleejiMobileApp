@@ -15,9 +15,19 @@ import {
   Platform,
 } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
+import { Ionicons } from "@expo/vector-icons";
 import * as journalApi from "../api/journal";
-import { Banner, Button, ErrorState, IconButton, LoadingState, ScreenHeader } from "../components/ui";
-import { parseMarkup, plainText, toggleMarker } from "../utils/journalMarkup";
+import {
+  Banner,
+  Button,
+  ErrorState,
+  IconButton,
+  LoadingState,
+  ScreenHeader,
+  useKeyboardOverlap,
+} from "../components/ui";
+import { isBlankMarkup, parseMarkup, plainText, toggleMarker } from "../utils/journalMarkup";
+import JournalCalendar from "../components/JournalCalendar";
 import FormattedText from "../components/FormattedText";
 import {
   JOURNAL_SECTIONS,
@@ -57,6 +67,10 @@ import {
  */
 
 const SAVE_DELAY_MS = 700;
+// A plain View on Android: see useKeyboardOverlap
+const KeyboardShell = Platform.OS === "ios" ? KeyboardAvoidingView : View;
+// Save status in the header subtitle (the web FE shows it in the page footer)
+const SAVE_LABELS = { idle: "", saving: "Saving…", saved: "Saved" };
 const TURN_MS = 260;
 const STYLE_BUTTONS = [
   { style: "b", label: "B", name: "Bold" },
@@ -95,35 +109,61 @@ export default function JournalScreen() {
   // taskIds of tray items whose sort request is in flight
   const [sorting, setSorting] = useState([]);
   const bottomClearance = useBottomClearance();
+  const keyboardOverlap = useKeyboardOverlap();
 
   const modelRef = useRef(null);
   const dateRef = useRef(dateKey);
   const selectionRef = useRef({ start: 0, end: 0 });
   const pendingRef = useRef(null);
   const timerRef = useRef(null);
+  // The save on its way to the server (null when none is), so the next one
+  // waits for it and PUTs always land in the order they were written.
+  const savingRef = useRef(null);
   const loadSeq = useRef(0);
   const turn = useRef(new Animated.Value(0)).current;
   const reduceMotion = useRef(false);
   const turning = useRef(false);
   const seenFocus = useRef(false);
+  // "idle" | "saving" | "saved" — shown in the header (web FE's page footer)
+  const [saveState, setSaveState] = useState("idle");
+  const [calendarOpen, setCalendarOpen] = useState(false);
 
   /* ── Saving (debounced; flushed on page change, background and unmount) ── */
 
+  // Resolves once every save sent so far has finished; never rejects (a
+  // failure lands in the banner).
   const flush = useCallback(() => {
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = null;
     const pending = pendingRef.current;
     pendingRef.current = null;
-    if (!pending) return Promise.resolve();
-    return journalApi.save(pending.date, pending.body).then(
-      () => setActionError(null),
-      (err) => setActionError(err.message),
-    );
+    if (!pending) return savingRef.current || Promise.resolve();
+    const send = () =>
+      journalApi.save(pending.date, pending.body).then(
+        () => {
+          setActionError(null);
+          if (!pendingRef.current && savingRef.current === job) setSaveState("saved");
+        },
+        (err) => {
+          setSaveState("idle");
+          setActionError(err.message);
+        },
+      );
+    // Send straight away when nothing is in flight; otherwise queue behind it
+    // (mirrors the web FE's saveChain).
+    const job = (savingRef.current ? savingRef.current.then(send) : send()).then(() => {
+      if (savingRef.current === job) savingRef.current = null;
+    });
+    savingRef.current = job;
+    return job;
   }, []);
 
   const scheduleSave = useCallback(
     (next) => {
+      // A save still waiting for another day goes out first, not overwritten.
+      if (pendingRef.current && pendingRef.current.date !== dateRef.current) flush();
       pendingRef.current = { date: dateRef.current, body: modelBody(next) };
+      setSaveState("saving");
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(flush, SAVE_DELAY_MS);
     },
@@ -179,10 +219,10 @@ export default function JournalScreen() {
     }
   }, []);
 
+  // The first page; later pages are fetched by goTo before the date changes.
   useEffect(() => {
-    dateRef.current = dateKey;
-    loadPage(dateKey);
-  }, [dateKey, loadPage]);
+    loadPage(dateRef.current);
+  }, [loadPage]);
 
   // Tabs stay mounted once visited: on every later focus, save what's pending
   // and re-read the page so tasks ticked on the Todo tab show up. (The first
@@ -236,35 +276,67 @@ export default function JournalScreen() {
 
   /* ── Turning pages ── */
 
+  // Fetch the target page first, then turn (mirrors the web FE): the old
+  // day's lines are never shown — or edited and saved — under the new date,
+  // and a failed fetch leaves you on the page you were on.
   const goTo = useCallback(
-    (key) => {
-      if (key === dateRef.current || turning.current) return;
-      flush();
+    async (key) => {
+      const from = dateRef.current;
+      if (key === from || turning.current) return;
+      turning.current = true;
       setFocus(null);
-      const forward = key > dateRef.current;
-      if (reduceMotion.current) {
-        setDateKey(key);
+      const seq = ++loadSeq.current;
+      let next;
+      try {
+        // Let this page's writing reach the server first, so turning straight
+        // back reads it rather than racing it.
+        await flush();
+        next = toModel(await journalApi.get(key));
+      } catch (err) {
+        if (seq === loadSeq.current) setActionError(err.message);
+        turning.current = false;
         return;
       }
-      turning.current = true;
-      // Forward: the page lifts off around its left edge, the next one is
-      // underneath. Back: the previous page swings in over the current one.
+      if (seq !== loadSeq.current) {
+        turning.current = false;
+        return;
+      }
+      // Anything typed while the page was being fetched belongs to the old date.
+      flush();
+      const hadPage = !!modelRef.current;
+      const show = () => {
+        dateRef.current = key;
+        modelRef.current = next;
+        setDateKey(key);
+        setModel(next);
+        setLoadError(null);
+        setLoading(false);
+        setSaveState("idle");
+        setFocus(null);
+      };
       const finish = () => {
         turning.current = false;
       };
-      if (forward) {
+      if (reduceMotion.current || !hadPage) {
+        show();
+        finish();
+        return;
+      }
+      // Forward: the page lifts off around its left edge, the next one is
+      // underneath. Back: the previous page swings in over the current one.
+      if (key > from) {
         Animated.timing(turn, {
           toValue: -1,
           duration: TURN_MS,
           easing: Easing.in(Easing.quad),
           useNativeDriver: true,
         }).start(() => {
-          setDateKey(key);
+          show();
           turn.setValue(0);
           finish();
         });
       } else {
-        setDateKey(key);
+        show();
         turn.setValue(-1);
         Animated.timing(turn, {
           toValue: 0,
@@ -327,6 +399,16 @@ export default function JournalScreen() {
     updateModel((m) => ({ ...m, [section]: m[section].filter((l) => l.id !== id) }));
     if (prev && prev.id !== id) focusLine(section, prev.id);
     else setFocus(null);
+  };
+
+  // The "×" on a written line (web FE parity): drops it in one tap; the last
+  // line of a section becomes a blank pointer, so a page can be cleared.
+  const deleteLine = (section, id) => {
+    updateModel((m) => {
+      const list = m[section].filter((l) => l.id !== id);
+      return { ...m, [section]: list.length ? list : [newLine()] };
+    });
+    blurIfFocused((f) => f.kind === "line" && f.id === id);
   };
 
   const focusedText = () => {
@@ -411,6 +493,15 @@ export default function JournalScreen() {
             )}
           </Pressable>
         )}
+        {!isBlankMarkup(line.text) ? (
+          <IconButton
+            icon="close"
+            size="sm"
+            label={`Delete ${sectionMeta.title.toLowerCase()} line ${index + 1}`}
+            onPress={() => deleteLine(section, line.id)}
+            style={styles.lineDelete}
+          />
+        ) : null}
       </View>
     );
   };
@@ -562,7 +653,7 @@ export default function JournalScreen() {
     <View style={styles.screen}>
       <ScreenHeader
         title="Journal"
-        subtitle={stamp ? `${stamp} · ${weekday}` : weekday}
+        subtitle={[stamp || weekday, SAVE_LABELS[saveState]].filter(Boolean).join(" · ")}
         right={
           <>
             <IconButton icon="chevron-back" label="Previous day" onPress={() => goTo(shiftDay(dateKey, -1))} />
@@ -615,9 +706,12 @@ export default function JournalScreen() {
         </Banner>
       ) : null}
 
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      {/* iOS: KeyboardAvoidingView. Android (edge-to-edge): the window isn't
+          resized for the keyboard, so pad by its overlap — otherwise Notes and
+          the lower lines are typed into behind the keyboard. */}
+      <KeyboardShell
+        style={[styles.flex, Platform.OS === "android" && { paddingBottom: keyboardOverlap }]}
+        {...(Platform.OS === "ios" ? { behavior: "padding" } : null)}
       >
         <ScrollView
           keyboardShouldPersistTaps="handled"
@@ -643,12 +737,23 @@ export default function JournalScreen() {
                 <Text style={styles.pageMeta}>
                   Day {dayOfYear(dateKey)} · Week {isoWeek(dateKey)}
                 </Text>
-                <View style={styles.pageDate}>
+                {/* The date is the "Pick a page" control (the web FE's calendar
+                    button) — the header has no room for a fourth action. */}
+                <View style={styles.pageDateCol}>
                   {stamp ? <Text style={styles.stamp}>{stamp}</Text> : null}
-                  <Text style={styles.weekday}>{weekday}</Text>
-                  <Text style={type.journalDate} accessibilityRole="header">
-                    {longDate}
-                  </Text>
+                  <Pressable
+                    onPress={() => setCalendarOpen(true)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Pick a page"
+                    accessibilityHint={`${weekday} ${longDate}. Opens the month to jump to another day`}
+                    style={({ pressed }) => [styles.pageDate, pressed && styles.pageDatePressed]}
+                  >
+                    <View style={styles.weekdayRow}>
+                      <Ionicons name="calendar-outline" size={16} color={colors.inkMuted} />
+                      <Text style={styles.weekday}>{weekday}</Text>
+                    </View>
+                    <Text style={type.journalDate}>{longDate}</Text>
+                  </Pressable>
                 </View>
               </View>
               <View style={styles.ruledTop} />
@@ -657,7 +762,18 @@ export default function JournalScreen() {
             </Animated.View>
           </View>
         </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardShell>
+
+      <JournalCalendar
+        visible={calendarOpen}
+        dateKey={dateKey}
+        todayKey={todayKey}
+        onClose={() => setCalendarOpen(false)}
+        onPick={(key) => {
+          setCalendarOpen(false);
+          goTo(key);
+        }}
+      />
     </View>
   );
 }
@@ -716,7 +832,10 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   pageMeta: { ...type.footnote, color: colors.inkSubtle },
-  pageDate: { alignItems: "flex-end" },
+  pageDateCol: { alignItems: "flex-end" },
+  pageDate: { alignItems: "flex-end", borderRadius: radii.sm, padding: spacing.xxs, margin: -spacing.xxs },
+  pageDatePressed: { backgroundColor: colors.paperEdge },
+  weekdayRow: { flexDirection: "row", alignItems: "center", gap: spacing.xs },
   weekday: { ...type.subhead, color: colors.inkMuted },
   stamp: {
     ...type.caption,
@@ -764,6 +883,9 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   placeholder: { color: colors.inkSubtle },
+  // Sized to the ruled line so rows don't grow; IconButton's sm hitSlop keeps
+  // the touch area at 44pt.
+  lineDelete: { width: JOURNAL_LINE, height: JOURNAL_LINE },
   addRow: {
     flexDirection: "row",
     alignItems: "center",

@@ -1,11 +1,15 @@
 import React from "react";
-import { Pressable, Text, StyleSheet } from "react-native";
+import { Pressable, Text, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { colors, radii, spacing } from "../../theme";
 
 /**
  * Selectable pill — used for view filters (Todo's panel row), mode pickers
  * and day pickers. Selected chips fill with the brand colour.
+ *
+ * `dot` ({ color, label }) adds a small live indicator after the label (the
+ * web FE's sidebar dot: on call now, on vacation now); its label is appended
+ * to the chip's accessible name, since the dot itself is only colour.
  */
 export default function Chip({
   label,
@@ -16,16 +20,18 @@ export default function Chip({
   size = "md",
   testID,
   accessibilityLabel,
+  dot,
   style,
 }) {
   const fg = selected ? colors.onPrimary : colors.textSecondary;
+  const name = accessibilityLabel || label;
   return (
     <Pressable
       testID={testID}
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel || label}
+      accessibilityLabel={dot?.label ? `${name}, ${dot.label}` : name}
       accessibilityState={{ selected, disabled }}
       style={({ pressed }) => [
         styles.chip,
@@ -39,6 +45,15 @@ export default function Chip({
       <Text style={[styles.text, size === "sm" && styles.textSm, { color: fg }]}>
         {label}
       </Text>
+      {dot ? (
+        <View
+          testID={testID ? `${testID}-dot` : undefined}
+          style={[
+            styles.dot,
+            { backgroundColor: dot.color, borderColor: selected ? colors.onPrimary : colors.surface },
+          ]}
+        />
+      ) : null}
     </Pressable>
   );
 }
@@ -75,5 +90,11 @@ const styles = StyleSheet.create({
   },
   textSm: {
     fontSize: 13,
+  },
+  dot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    borderWidth: 1.5,
   },
 });

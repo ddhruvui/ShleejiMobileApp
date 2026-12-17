@@ -100,8 +100,9 @@ export default function CallsScreen() {
       setDeleteTarget(null);
       setActionError(null);
     } catch (err) {
+      // Stay open for a retry (web FE parity), with the failure inside it
       setActionError(err.message);
-      setDeleteTarget(null);
+      setDeleteTarget((t) => (t ? { ...t, error: err.message } : t));
     }
   };
 
@@ -115,7 +116,7 @@ export default function CallsScreen() {
       <Checkbox
         checked={call.done}
         tone="success"
-        label={call.done ? `Mark ${call.name} not called` : `Mark ${call.name} called`}
+        label={call.done ? `Mark ${call.name} as not called` : `Mark ${call.name} as called`}
         onPress={() => handleToggleCalled(call)}
       />
       <Pressable
@@ -157,8 +158,8 @@ export default function CallsScreen() {
       return (
         <EmptyState
           icon="call-outline"
-          title="No calls yet"
-          message="Add someone to ring biweekly or monthly."
+          title="No calls yet — add one!"
+          message="A call is someone you must ring biweekly (twice a month) or monthly."
           actionLabel="Add a call"
           onAction={openAdd}
           style={{ paddingBottom: bottomClearance }}
@@ -168,6 +169,11 @@ export default function CallsScreen() {
 
     return (
       <ScrollView
+        // Sheets opened from rows in here (edit task, every panel's forms,
+        // affirmations) sit under this ScrollView in the responder tree: with
+        // the default "never" the first tap on a sheet's Save only dismissed
+        // the keyboard and the press was lost.
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={[styles.listContent, { paddingBottom: bottomClearance }]}
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -201,7 +207,7 @@ export default function CallsScreen() {
                 }
               />
               {sectionCalls.length === 0 ? (
-                <Text style={styles.sectionEmpty}>No one yet</Text>
+                <Text style={styles.sectionEmpty}>{`No ${frequency} calls.`}</Text>
               ) : (
                 <>
                   <ProgressBar
@@ -273,6 +279,7 @@ export default function CallsScreen() {
       <ConfirmModal
         visible={deleteTarget !== null}
         message={`Delete call "${deleteTarget?.name}"?`}
+        error={deleteTarget?.error}
         onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}
       />

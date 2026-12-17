@@ -79,6 +79,11 @@ export default function DreamScreen() {
       />
 
       <ScrollView
+        // Sheets opened from rows in here (edit task, every panel's forms,
+        // affirmations) sit under this ScrollView in the responder tree: with
+        // the default "never" the first tap on a sheet's Save only dismissed
+        // the keyboard and the press was lost.
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={[styles.content, { paddingBottom: bottomClearance }]}
         showsVerticalScrollIndicator={false}
         refreshControl={

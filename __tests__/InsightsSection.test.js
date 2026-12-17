@@ -106,6 +106,21 @@ describe("InsightsSection", () => {
     await waitFor(() => expect(insightsApi.generate).toHaveBeenCalledTimes(1));
   });
 
+  it("says each habit dot's day and status, and lists them on tap", async () => {
+    render(<InsightsSection />);
+    const row = await screen.findByRole("button", {
+      name: "Recent scheduled days, oldest to newest: Sun 1 Nov: done, Mon 2 Nov: on vacation — not counted, Tue 3 Nov: missed",
+    });
+    expect(screen.queryByText("Sun 1 Nov")).toBeNull();
+    fireEvent.press(row);
+    expect(row).toHaveProp("accessibilityState", expect.objectContaining({ expanded: true }));
+    expect(screen.getByText("Sun 1 Nov")).toBeTruthy();
+    expect(screen.getByText(/— on vacation — not counted/)).toBeTruthy();
+    expect(screen.getByText(/— missed/)).toBeTruthy();
+    fireEvent.press(row);
+    expect(screen.queryByText("Sun 1 Nov")).toBeNull();
+  });
+
   it("shows the habit count and the window the rates cover", async () => {
     render(<InsightsSection />);
     expect(await screen.findByText("Last 28 days")).toBeTruthy();

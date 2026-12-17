@@ -31,6 +31,8 @@ export default function ProjectTaskModal({
   busy = false, // true while the parent's save is in flight — blocks a dup submit
   onConfirm,
   onCancel,
+  // A failed save, shown inside the sheet (it stays open with the draft)
+  error,
 }) {
   const [name, setName] = useState("");
   const [notes, setNotes] = useState("");
@@ -94,6 +96,7 @@ export default function ProjectTaskModal({
     <Sheet
       visible={visible}
       onClose={onCancel}
+      error={error}
       title={task ? "Edit task" : "Add task"}
       subtitle={projectName ? `in ${projectName}` : undefined}
       footer={

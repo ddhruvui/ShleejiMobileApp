@@ -6,6 +6,8 @@ export default function HeaderModal({
   headerName,
   onConfirm,
   onCancel,
+  // A failed save, shown inside the sheet (it stays open with the draft)
+  error,
 }) {
   const [name, setName] = useState(headerName || "");
   const inputRef = useRef(null);
@@ -29,7 +31,8 @@ export default function HeaderModal({
     <Sheet
       visible={visible}
       onClose={onCancel}
-      title={editing ? "Rename header" : "Add header"}
+      error={error}
+      title={editing ? "Edit header" : "Add header"}
       subtitle={editing ? undefined : "A group for related tasks"}
       footer={
         <SheetActions>

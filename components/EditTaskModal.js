@@ -58,6 +58,8 @@ export default function EditTaskModal({
   origin,
   onConfirm,
   onCancel,
+  // A failed save, shown inside the sheet (it stays open with the draft)
+  error,
 }) {
   const initial = detectInitialState(ecd);
   const [nameDraft, setNameDraft] = useState(taskName || "");
@@ -153,6 +155,7 @@ export default function EditTaskModal({
     <Sheet
       visible={visible}
       onClose={onCancel}
+      error={error}
       title="Edit task"
       subtitle={meta}
       footer={

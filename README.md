@@ -4,10 +4,10 @@ Expo / React Native mobile app for TaskAtHand, with five tabs:
 
 | Tab       | What it does                                                                 |
 | --------- | ---------------------------------------------------------------------------- |
-| **Dream** | The vision board first — inspiration images from the photo library (masonry grid; tap one to view it full screen, swipe left/right to move between photos, reorder or remove it) — followed by your **daily affirmations**, short lines to read every day (add, edit, delete; synced with the web app via the backend). The header "+" asks whether to add photos or an affirmation, and each section has its own "+". The screen stays awake while this tab is open, including with a photo expanded |
+| **Dream** | The vision board first — inspiration images from the photo library (masonry grid; tap one to view it full screen, swipe left/right to move between photos, reorder or remove it) — followed by your **daily affirmations**, short lines to read every day (add, edit, delete — the edit sheet's trash icon asks in a confirm dialog; synced with the web app via the backend). The header "+" asks whether to add photos or an affirmation, and each section has its own "+". The screen stays awake while this tab is open, including with a photo expanded |
 | **Todo**  | Full TaskAtHand client — headers, tasks, ECDs, filters, and Insights. Opens on **Today**, headed by the quote "If you want to be a lawn mower, be the best lawn mower" and — after the history has been wiped with the backend's `POST /restart` — a **Restarted from <date>** line (date in bold) with a day count and a new line of encouragement each day |
-| **Journal** | One page per day, written by hand: **Habits**, **Short tasks** and **Long tasks** as "–" pointers, plus free-form **Notes**. Every page starts blank (nothing carries over). Tap a line to edit it; Return adds the next pointer, backspace on an empty one removes it. Select text and use the **B / U / S** toolbar for bold, underline and strikethrough. Arrows, **Today** or a swipe turn the page with a page-flip. Saves automatically (synced with the web app via the backend). **Tasks you tick done** (here or on the web) are written into that day's page: repeating and "One Step At A Time" tasks go straight into Habits; anything else waits in a tray at the top ("Done today — short or long?") where you file it as **Short** or **Long**, or leave it out (**×**). The page refreshes whenever you open the tab |
-| **Calls** | People to ring — Biweekly and Monthly sections; check off who you've called (the backend cron unchecks biweekly people on the 15th and everyone on the last day of the month); add, edit, delete (synced with the web app via the backend) |
+| **Journal** | One page per day, written by hand: **Habits**, **Short tasks** and **Long tasks** as "–" pointers, plus free-form **Notes**. Every page starts blank (nothing carries over). Tap a line to edit it; Return adds the next pointer, backspace on an empty one removes it, and the **×** beside a written line deletes it in one tap. Select text and use the **B / U / S** toolbar for bold, underline and strikethrough. Arrows, **Today** or a swipe turn the page with a page-flip; tapping the date on the page (**Pick a page**, the calendar glyph beside the weekday) opens a month with a dot under every day you wrote on, to jump to any page. The next page is loaded before the page turns, so the old day's lines never show under the new date. Saves automatically, one save at a time in the order written, with **Saving… / Saved** in the header subtitle (beside Today / Yesterday or the weekday) (synced with the web app via the backend). **Tasks you tick done** (here or on the web) are written into that day's page: repeating and "One Step At A Time" tasks go straight into Habits; anything else waits in a tray at the top ("Done today — short or long?") where you file it as **Short** or **Long**, or leave it out (**×**). The page refreshes whenever you open the tab |
+| **Calls** | People to ring — Biweekly and Monthly sections; check off who you've called (the backend cron unchecks biweekly people on the 15th and everyone on the last day of the month); add, edit, delete — the form says what each cycle means (Biweekly "Twice a month.", Monthly "Once a month.") (synced with the web app via the backend) |
 | **Counter** | Mada counter — taps accumulate; every 108 clicks converts to 1 mada        |
 
 Tapping a tab switches to it; re-tapping the already-active tab returns to
@@ -60,8 +60,11 @@ kit), so every tab looks and behaves the same way:
   A Todo load failure only blocks Today and Tasks — the view chips, banners
   and every other panel keep working. Failed actions show a dismissible
   "Action failed: …" banner; a form sheet whose save fails stays open with
-  your draft and shows the error inside it, so you can retry. Delete
-  confirmations add "This can't be undone."
+  your draft and shows the error inside it, so you can retry — every form,
+  Todo, Goals, Projects, Events and Life Events included. Delete
+  confirmations do the same (the dialog stays open with the error inside), and
+  add "This can't be undone." A failed reorder keeps its banner after the list
+  reloads.
 - **Journal paper** — the Journal page uses its own ink-on-paper tokens
   (`paper*`, `ink*` colours, `type.journal*`, `JOURNAL_LINE` 32pt ruling,
   `JOURNAL_MARGIN`) so lines sit on ruled lines with a red margin.
@@ -90,7 +93,8 @@ configured in `api/client.js`).
   legitimate deferral by the AI coach. A task row is one line — the due badge
   left of the name (recurring tasks show only "Repeats", or "Today" when due,
   never the days), then the streak — with a second line only for notes, shown
-  with their bold / underline. **Notes can be styled** in the add/edit sheets
+  with their bold / underline. Names and notes are shown **in full** (wrapping,
+  never cut off), on project task and goal step rows too, as on the web. **Notes can be styled** in the add/edit sheets
   (and a project task's sheet): select text and tap **B** or **U** to wrap it
   in `**bold**` / `__underline__` markers, or tap again on wrapped text to
   remove them; a **Preview** under the field shows the result. It's the same
@@ -241,9 +245,13 @@ configured in `api/client.js`).
   changing their schedule, so the backend excuses those days instead. **An
   active vacation shows a banner above every Todo view** (except the Vacation view itself, which has its own fuller one) (booking time off and
   forgetting is the failure mode this feature actually has), and **daily
-  reminders are silenced** for booked days
+  reminders are silenced** for booked days — straight away for a trip booked,
+  moved or cancelled in the Vacation view, and pull-to-refresh on the Todo tab
+  picks up vacations and on-call shifts changed on the web
 - **On-call** — your on-call shifts (date, start–end, primary or secondary),
-  **kept separate: they never change a task**. One agenda of the upcoming
+  **kept separate: they never change a task**. While a shift is running the
+  **On-call chip carries a red live dot** (the Vacation chip a blue one while
+  you're on vacation), like the web app's sidebar. One agenda of the upcoming
   shifts (tap to edit, "⋯" for Edit/Copy/Delete, **primary with a solid red edge,
   secondary a dashed one**, shifts that end on a later day marked "+1", "+3" …) with the **off-call gaps spelled out
   between them** — "Not on call from Mon 11/16 10 PM to Tue 11/24 9 AM ·
@@ -285,8 +293,11 @@ configured in `api/client.js`).
   - Habit cards: completion %, current/best streak, the **all-time** number of
     times the habit has been done, and a dot row of recent scheduled days
     (habits = tasks scheduled by day of week). The dots have three states — hit,
-    miss, and a hollow **paused** pip for a vacation day, which is neither. A
-    card also names how many vacation days were excluded
+    miss, and a hollow **paused** pip for a vacation day, which is neither.
+    **Tap the dot row** to list each day with what happened ("Sun 1 Nov — done",
+    "made up the next day", "on vacation — not counted", "missed"); screen
+    readers hear the same list on the row. A card also names how many vacation
+    days were excluded
   - Task stats: one-time completions, how many landed on or before their
     planned date (finishing early or on the day counts as on time), the average
     slip past the planned date when some ran late, and the most-rescheduled
@@ -310,8 +321,10 @@ configured in `api/client.js`).
 
 - Notification content is fixed at scheduling time, so the schedule is
   refreshed (next 3 days) every time task data loads or changes — each app
-  open updates the content. If the app isn't opened for 3+ days, reminders
-  pause until the next open.
+  open updates the content, and so does any change to the booked vacations
+  (the Vacation view reports its list back to the Todo tab; pull-to-refresh
+  re-reads it). If the app isn't opened for 3+ days, reminders pause until
+  the next open.
 - A task counts as pending for a day when its ECD makes it due that day and it
   isn't done; overdue one-time tasks are counted separately.
 - `syncDailyReminders(headers, vacations)` skips any day inside a booked
@@ -340,10 +353,12 @@ Shleeji/
 ├── components/
 │   ├── ui/                    # UI kit: Sheet, ActionSheet, Button, IconButton, Checkbox, Chip,
 │   │                          #   SegmentedControl, Badge, Card, ScreenHeader, TextField, Banner,
-│   │                          #   Skeleton, Empty/Loading/Error states, ProgressBar, Avatar
+│   │                          #   Skeleton, Empty/Loading/Error states, ProgressBar, Avatar,
+│   │                          #   useKeyboardOverlap (Android keyboard padding, see Notes)
 │   ├── TabBar.js              # Floating tab bar (active tab labelled)
 │   ├── NotesField.js          # Task notes field: B / U toolbar (toggleMarker) + formatted preview
 │   ├── FormattedText.js       # **bold** / __underline__ / ~~strike~~ markup as nested <Text> (notes, journal)
+│   ├── JournalCalendar.js     # Journal "Pick a page" month sheet; dots mark written days (GET /journal range)
 │   ├── TaskCard.js  AddTaskModal.js  EditTaskModal.js
 │   ├── TodayList.js           # Today view: checkbox + name rows of tasks due today/overdue
 │   ├── AddButton.js           # Shared icon-only "+" (sits beside the screen title)
@@ -454,6 +469,21 @@ npm run publish -- "message" # OTA update to preview branch
 - Counter and Dream data persist locally in AsyncStorage (not synced to the
   backend); Affirmations and Calls are stored in the backend and sync with
   the web app.
+- **Keyboard on Android (edge-to-edge)**: the window isn't resized for the
+  keyboard, and RN's `KeyboardAvoidingView` misbehaves there (after the
+  keyboard hid it kept the navigation bar's height as padding, so a sheet
+  floated ~26dp above the bottom with the tab bar showing under it). Sheets
+  and the Journal therefore use `KeyboardAvoidingView` on iOS only and, on
+  Android, pad by `useKeyboardOverlap()` (measured from the keyboard's top
+  edge) inside a plain View. The screens' scroll views use
+  `keyboardShouldPersistTaps="handled"`: sheets opened from rows sit under them
+  in the responder tree, and without it the first tap on a sheet's Save only
+  closed the keyboard.
+- Testing on the Android emulator: point `api/client.js` at the local backend
+  (`10.0.2.2:3002`), and set `hw.keyboard=no` in the AVD's `config.ini` so the
+  on-screen keyboard appears (with `yes` the Mac keyboard counts as a physical
+  one and Gboard hides). Typing through `adb shell input` can also flip Gboard
+  into its physical-keyboard toolbar until it restarts.
 - The Dream tab (board and affirmations) prevents the phone from auto-locking while it is the active
   tab (`expo-keep-awake`); normal auto-lock resumes as soon as you switch to
   another tab or leave the app.

@@ -50,7 +50,14 @@ describe("VacationSection", () => {
   it("books a vacation through addRef.openAdd() and reports the new status", async () => {
     const addRef = React.createRef();
     const onStatusChanged = jest.fn();
-    render(<VacationSection addRef={addRef} onStatusChanged={onStatusChanged} />);
+    const onVacationsChanged = jest.fn();
+    render(
+      <VacationSection
+        addRef={addRef}
+        onStatusChanged={onStatusChanged}
+        onVacationsChanged={onVacationsChanged}
+      />,
+    );
 
     await waitFor(() => expect(onStatusChanged).toHaveBeenCalledWith(IDLE_STATUS));
     expect(vacationsApi.getAll).toHaveBeenCalledTimes(1);
@@ -71,6 +78,8 @@ describe("VacationSection", () => {
 
     const booked = { ...IDLE_STATUS };
     vacationsApi.getStatus.mockResolvedValue(booked);
+    const trip = { _id: "v9", startDate: "2026-12-20", endDate: "2026-12-27", note: "Kerala trip" };
+    vacationsApi.getAll.mockResolvedValue([trip]);
     fireEvent.press(screen.getByRole("button", { name: "Book" }));
 
     await waitFor(() =>
@@ -83,6 +92,8 @@ describe("VacationSection", () => {
     // Mutate, then refetch: the list and status reload and the parent hears.
     await waitFor(() => expect(onStatusChanged).toHaveBeenCalledTimes(2));
     expect(vacationsApi.getAll).toHaveBeenCalledTimes(2);
+    // …and the new list, which TodoScreen uses to silence reminders on booked days
+    expect(onVacationsChanged).toHaveBeenLastCalledWith([trip]);
     await waitFor(() => expect(screen.queryByText("Book vacation")).toBeNull());
   });
 
@@ -137,6 +148,23 @@ describe("VacationSection", () => {
     fireEvent.press(screen.getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(vacationsApi.remove).toHaveBeenCalledWith("v-next"));
     expect(await screen.findByText("No vacations yet — add one!")).toBeTruthy();
+  });
+
+  it("keeps the delete confirm open, with the error inside it, when the delete fails", async () => {
+    vacationsApi.getAll.mockResolvedValue([UPCOMING]);
+    vacationsApi.remove.mockRejectedValueOnce(new Error("Server down"));
+    render(<VacationSection addRef={React.createRef()} />);
+    fireEvent.press(
+      await screen.findByLabelText("More actions for vacation 10 Jan 2027 → 10 Jan 2027"),
+    );
+    fireEvent.press(screen.getByRole("button", { name: "Delete vacation" }));
+    fireEvent.press(await screen.findByRole("button", { name: "Delete" }));
+    expect(await screen.findAllByText("Action failed: Server down")).toHaveLength(2);
+    expect(
+      screen.getByText(
+        "Delete the vacation from 10 Jan 2027 to 10 Jan 2027? Those days will count as ordinary days again.",
+      ),
+    ).toBeTruthy();
   });
 
   it("moves a task out of the vacation with vacationMove", async () => {

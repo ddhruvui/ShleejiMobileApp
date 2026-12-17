@@ -48,6 +48,8 @@ export default function AddTaskModal({
   initial,
   onConfirm,
   onCancel,
+  // A failed save, shown inside the sheet (it stays open with the draft)
+  error,
 }) {
   const [name, setName] = useState("");
   const [notes, setNotes] = useState("");
@@ -97,6 +99,7 @@ export default function AddTaskModal({
     <Sheet
       visible={visible}
       onClose={onCancel}
+      error={error}
       title="Add task"
       subtitle={headerName ? `in ${headerName}` : undefined}
       footer={

@@ -7,7 +7,7 @@ import { Sheet, SheetActions, Button, TextField } from "./ui";
  * goal can't be renamed after creation — but the `goal` prop is kept so the
  * form still reads correctly if it is ever given an existing goal.
  */
-export default function GoalModal({ visible, goal, onConfirm, onCancel }) {
+export default function GoalModal({ visible, goal, onConfirm, onCancel, error }) {
   const [name, setName] = useState("");
   const [stepsText, setStepsText] = useState("");
   const inputRef = useRef(null);
@@ -43,6 +43,7 @@ export default function GoalModal({ visible, goal, onConfirm, onCancel }) {
     <Sheet
       visible={visible}
       onClose={onCancel}
+      error={error}
       title={goal ? "Edit goal" : "Add goal"}
       subtitle={goal ? undefined : "A long-term aim, built one small step at a time"}
       footer={

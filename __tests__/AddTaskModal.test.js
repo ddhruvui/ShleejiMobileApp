@@ -66,6 +66,15 @@ describe("AddTaskModal", () => {
     expect(onConfirm).toHaveBeenCalledWith({ name: "Draft OKRs", notes: "", ecd: null });
   });
 
+  it("shows weekday buttons as three-letter names, like the web app", () => {
+    render(<AddTaskModal visible headerName="Work" onConfirm={() => {}} onCancel={() => {}} />);
+    fireEvent.press(screen.getByRole("tab", { name: "Weekly" }));
+    for (const day of ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]) {
+      expect(screen.getByText(day)).toBeTruthy();
+    }
+    expect(screen.queryByText("Mo")).toBeNull();
+  });
+
   it("uses the Tomorrow shortcut for a one-time date", () => {
     const onConfirm = jest.fn();
     render(<AddTaskModal visible headerName="Work" onConfirm={onConfirm} onCancel={() => {}} />);
