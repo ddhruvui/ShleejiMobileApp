@@ -38,6 +38,10 @@ import {
   isoWeek,
   pageStamp,
   pageBody,
+  splitIndent,
+  joinIndent,
+  lineMarkers,
+  shiftIndent,
 } from "../utils/journal";
 import {
   colors,
@@ -54,7 +58,9 @@ import {
 /**
  * Journal tab — one handwritten-style page per local day (mirrors the web
  * FE's Journal view). Habits, Short tasks and Long tasks are lists of "–"
- * pointers; Notes is free text. Every page starts blank; nothing carries
+ * pointers — a line can be moved in under the one above and is then
+ * numbered "1." (or lettered "a." one level deeper), with the toolbar's
+ * move in / move out buttons; Notes is free text. Every page starts blank; nothing carries
  * over. Lines are stored with **bold** / __underline__ / ~~strike~~ markers:
  * a line shows formatted until tapped, then the raw markup is edited in a
  * TextInput and the B / U / S toolbar toggles markers around the selection.
@@ -78,9 +84,25 @@ const STYLE_BUTTONS = [
   { style: "s", label: "S", name: "Strikethrough" },
 ];
 
+// The toolbar's nesting buttons, shown while a line (not Notes) is edited.
+const INDENT_BUTTONS = [
+  { delta: -1, icon: "return-up-back", name: "Move line out" },
+  { delta: 1, icon: "return-down-forward", name: "Move line in" },
+];
+// How much further in each nesting level past the first starts
+const NEST_STEP = 26;
+
 let lineSeq = 0;
-const newLine = (text = "") => ({ id: `l${++lineSeq}`, text });
-const toLines = (list) => (list && list.length ? list.map((t) => newLine(t)) : [newLine()]);
+// `level` is the line's nesting (0 "–", 1 "1.", 2 "a."), stored as leading
+// tabs on the server (see utils/journal splitIndent / joinIndent).
+const newLine = (text = "", level = 0) => ({ id: `l${++lineSeq}`, text, level });
+const toLines = (list) =>
+  list && list.length
+    ? list.map((stored) => {
+        const { level, text } = splitIndent(stored);
+        return newLine(text, level);
+      })
+    : [newLine()];
 const toModel = (page) => ({
   habits: toLines(page?.habits),
   shortTasks: toLines(page?.shortTasks),
@@ -90,9 +112,9 @@ const toModel = (page) => ({
 });
 const modelBody = (m) =>
   pageBody({
-    habits: m.habits.map((l) => l.text),
-    shortTasks: m.shortTasks.map((l) => l.text),
-    longTasks: m.longTasks.map((l) => l.text),
+    habits: m.habits.map((l) => joinIndent(l.level, l.text)),
+    shortTasks: m.shortTasks.map((l) => joinIndent(l.level, l.text)),
+    longTasks: m.longTasks.map((l) => joinIndent(l.level, l.text)),
     notes: m.notes,
   });
 
@@ -374,7 +396,9 @@ export default function JournalScreen() {
   };
 
   const addLineAfter = (section, id) => {
-    const line = newLine();
+    // A new line sits at the same level as the one it follows.
+    const after = id ? modelRef.current[section].find((l) => l.id === id) : null;
+    const line = newLine("", after ? after.level : 0);
     updateModel((m) => {
       const list = [...m[section]];
       const idx = id ? list.findIndex((l) => l.id === id) : list.length - 1;
@@ -390,6 +414,21 @@ export default function JournalScreen() {
     if (last && !last.text.trim()) focusLine(section, last.id);
     else addLineAfter(section, last?.id);
   };
+
+  // Move a line one level in (1) or out (-1); see shiftIndent for the limits.
+  const indentLine = (section, id, delta) =>
+    updateModel((m) => {
+      const list = m[section];
+      const idx = list.findIndex((l) => l.id === id);
+      if (idx < 0) return m;
+      const level = shiftIndent(
+        list.map((l) => l.level),
+        idx,
+        delta,
+      );
+      if (level === list[idx].level) return m;
+      return { ...m, [section]: list.map((l) => (l.id === id ? { ...l, level } : l)) };
+    });
 
   const removeLine = (section, id) => {
     const list = modelRef.current[section];
@@ -442,14 +481,24 @@ export default function JournalScreen() {
     year: "numeric",
   });
 
-  const renderLine = (section, sectionMeta, line, index) => {
+  const renderLine = (section, sectionMeta, line, index, marker) => {
     const isFocused = focus?.kind === "line" && focus.section === section && focus.id === line.id;
     const placeholder = index === 0 ? sectionMeta.placeholder : "";
+    const point = line.level > 0 ? `, point ${marker}` : "";
     return (
-      <View key={line.id} style={styles.lineRow}>
+      <View key={line.id} style={styles.lineRow} testID={`journal-line-${section}-${index}`}>
         <Text style={styles.dash} accessible={false} importantForAccessibility="no">
-          –
+          {line.level === 0 ? "–" : ""}
         </Text>
+        {line.level > 0 ? (
+          <Text
+            style={[styles.marker, { marginLeft: (line.level - 1) * NEST_STEP }]}
+            accessible={false}
+            importantForAccessibility="no"
+          >
+            {marker}
+          </Text>
+        ) : null}
         {isFocused ? (
           <TextInput
             autoFocus
@@ -464,15 +513,18 @@ export default function JournalScreen() {
             blurOnSubmit={false}
             returnKeyType="next"
             onKeyPress={(e) => {
-              if (e.nativeEvent.key === "Backspace" && line.text === "") removeLine(section, line.id);
+              if (e.nativeEvent.key !== "Backspace" || line.text !== "") return;
+              // An empty nested line moves out first, then goes.
+              if (line.level > 0) indentLine(section, line.id, -1);
+              else removeLine(section, line.id);
             }}
             onBlur={() =>
               blurIfFocused((f) => f.kind === "line" && f.id === line.id)
             }
             placeholder={placeholder}
             placeholderTextColor={colors.inkSubtle}
-            accessibilityLabel={`${sectionMeta.title} line ${index + 1}`}
-            style={[type.journalLine, styles.input]}
+            accessibilityLabel={`${sectionMeta.title} line ${index + 1}${point}`}
+            style={[type.journalLine, styles.input, line.level > 0 && styles.nestedText]}
           />
         ) : (
           <Pressable
@@ -480,11 +532,11 @@ export default function JournalScreen() {
             accessibilityRole="button"
             accessibilityLabel={
               line.text.trim()
-                ? `${sectionMeta.title}: ${parseMarkup(line.text).map((r) => r.text).join("")}`
-                : `${sectionMeta.title} line ${index + 1}, empty`
+                ? `${sectionMeta.title}${point}: ${parseMarkup(line.text).map((r) => r.text).join("")}`
+                : `${sectionMeta.title} line ${index + 1}${point}, empty`
             }
             accessibilityHint="Edit this line"
-            style={styles.lineBody}
+            style={[styles.lineBody, line.level > 0 && styles.nestedText]}
           >
             {line.text ? (
               <FormattedText markup={line.text} style={type.journalLine} />
@@ -559,7 +611,9 @@ export default function JournalScreen() {
     );
   };
 
-  const renderSection = (s) => (
+  const renderSection = (s) => {
+    const markers = lineMarkers(model[s.key].map((l) => l.level));
+    return (
     <View key={s.key} style={styles.section}>
       <View style={styles.sectionTitleRow}>
         <View style={styles.marginCol} />
@@ -567,7 +621,7 @@ export default function JournalScreen() {
           {s.title}
         </Text>
       </View>
-      {model[s.key].map((line, i) => renderLine(s.key, s, line, i))}
+      {model[s.key].map((line, i) => renderLine(s.key, s, line, i, markers[i]))}
       <Pressable
         onPress={() => addFromRow(s.key)}
         accessibilityRole="button"
@@ -578,7 +632,8 @@ export default function JournalScreen() {
         <Text style={[type.journalLine, styles.addText]}>+ {s.addLabel}</Text>
       </Pressable>
     </View>
-  );
+    );
+  };
 
   const renderNotes = () => {
     const isFocused = focus?.kind === "notes";
@@ -690,7 +745,22 @@ export default function JournalScreen() {
                 </Text>
               </Pressable>
             ))}
-            <Text style={styles.toolHint}>Select text, then pick a style</Text>
+            {focus.kind === "line"
+              ? INDENT_BUTTONS.map((b) => (
+                  <Pressable
+                    key={b.delta}
+                    onPress={() => indentLine(focus.section, focus.id, b.delta)}
+                    accessibilityRole="button"
+                    accessibilityLabel={b.name}
+                    style={({ pressed }) => [styles.toolBtn, pressed && styles.toolBtnPressed]}
+                  >
+                    <Ionicons name={b.icon} size={20} color={colors.text} />
+                  </Pressable>
+                ))
+              : null}
+            <Text style={styles.toolHint}>
+              {focus.kind === "line" ? "Style it, or nest it under the line above" : "Select text, then pick a style"}
+            </Text>
           </View>
         ) : null}
       </ScreenHeader>
@@ -874,6 +944,14 @@ const styles = StyleSheet.create({
     color: colors.inkMuted,
   },
   lineBody: { flex: 1, minHeight: JOURNAL_LINE, paddingLeft: spacing.sm, justifyContent: "center" },
+  // A nested line's "1." / "a." sits inside the page, past the empty margin
+  marker: {
+    ...type.journalLine,
+    minWidth: 30,
+    paddingLeft: spacing.sm,
+    color: colors.inkMuted,
+  },
+  nestedText: { paddingLeft: spacing.xxs },
   input: {
     flex: 1,
     minHeight: JOURNAL_LINE,

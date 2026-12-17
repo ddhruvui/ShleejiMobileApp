@@ -83,3 +83,55 @@ export function isPageEmpty(page) {
   const b = pageBody(page);
   return !b.habits.length && !b.shortTasks.length && !b.longTasks.length && !b.notes;
 }
+
+/* ── Nesting ─────────────────────────────────────────────────────────── */
+
+/**
+ * Deepest nesting a pointer line can have. A line's level is stored as that
+ * many leading tab characters ("\tWeb" is level 1); the backend keeps them.
+ * Level 0 shows "–", level 1 is numbered "1.", "2." and level 2 lettered
+ * "a.", "b." — numbering restarts under each parent, like a book's outline.
+ */
+export const MAX_INDENT = 2;
+
+/** A stored line split into its nesting level and its text. */
+export function splitIndent(line) {
+  const tabs = /^\t*/.exec(line)[0].length;
+  return { level: Math.min(tabs, MAX_INDENT), text: line.slice(tabs) };
+}
+
+/** A line's text stored at a nesting level. */
+export function joinIndent(level, text) {
+  return "\t".repeat(Math.max(0, Math.min(level, MAX_INDENT))) + text;
+}
+
+/** 1 → "a", 26 → "z", 27 → "aa". */
+function letters(n) {
+  let s = "";
+  while (n > 0) {
+    n -= 1;
+    s = String.fromCharCode(97 + (n % 26)) + s;
+    n = Math.floor(n / 26);
+  }
+  return s;
+}
+
+/** The pointer each line shows, from the levels of a section's lines in order. */
+export function lineMarkers(levels) {
+  return levels.map((level, i) => {
+    if (level <= 0) return "–";
+    let n = 1;
+    for (let j = i - 1; j >= 0 && levels[j] >= level; j--) if (levels[j] === level) n++;
+    return level === 1 ? `${n}.` : `${letters(n)}.`;
+  });
+}
+
+/**
+ * The level line `i` gets when moved one step in (`delta` 1) or out (-1): never
+ * below 0, past MAX_INDENT, or more than one deeper than the line above it
+ * (so the first line of a section always stays a "–").
+ */
+export function shiftIndent(levels, i, delta) {
+  const ceiling = i === 0 ? 0 : Math.min(MAX_INDENT, levels[i - 1] + 1);
+  return Math.max(0, Math.min(levels[i] + delta, ceiling));
+}

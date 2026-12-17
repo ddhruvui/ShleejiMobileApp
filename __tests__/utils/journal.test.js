@@ -9,6 +9,11 @@ import {
   pageStamp,
   pageBody,
   isPageEmpty,
+  MAX_INDENT,
+  splitIndent,
+  joinIndent,
+  lineMarkers,
+  shiftIndent,
 } from "../../utils/journal";
 
 const blank = { habits: [], shortTasks: [], longTasks: [], notes: "" };
@@ -70,5 +75,51 @@ describe("page body", () => {
     expect(isPageEmpty({ ...blank, habits: [""] })).toBe(true);
     expect(isPageEmpty({ ...blank, notes: "x" })).toBe(false);
     expect(isPageEmpty({ ...blank, longTasks: ["Tax"] })).toBe(false);
+  });
+});
+
+describe("nesting", () => {
+  it("splitIndent reads leading tabs as the level, capped at MAX_INDENT", () => {
+    expect(MAX_INDENT).toBe(2);
+    expect(splitIndent("Walk")).toEqual({ level: 0, text: "Walk" });
+    expect(splitIndent("\tWeb")).toEqual({ level: 1, text: "Web" });
+    expect(splitIndent("\t\t**Dates**")).toEqual({ level: 2, text: "**Dates**" });
+    expect(splitIndent("\t\t\t\tDeep")).toEqual({ level: 2, text: "Deep" });
+  });
+
+  it("joinIndent writes the level back as tabs", () => {
+    expect(joinIndent(0, "Walk")).toBe("Walk");
+    expect(joinIndent(2, "Dates")).toBe("\t\tDates");
+    expect(joinIndent(5, "Deep")).toBe("\t\tDeep");
+    expect(joinIndent(-1, "x")).toBe("x");
+  });
+
+  it("lineMarkers: – at the top, 1. 2. under it, a. b. one deeper, restarting per parent", () => {
+    expect(lineMarkers([0, 1, 2, 2, 1, 0, 1, 2])).toEqual(["–", "1.", "a.", "b.", "2.", "–", "1.", "a."]);
+  });
+
+  it("lineMarkers letters past z run on as aa, ab", () => {
+    const levels = [0, 1, ...Array(28).fill(2)];
+    const m = lineMarkers(levels);
+    expect(m[2 + 25]).toBe("z.");
+    expect(m[2 + 26]).toBe("aa.");
+    expect(m[2 + 27]).toBe("ab.");
+  });
+
+  it("shiftIndent stays within 0..MAX_INDENT and one below the line above", () => {
+    expect(shiftIndent([0], 0, 1)).toBe(0);
+    expect(shiftIndent([0, 0], 1, 1)).toBe(1);
+    expect(shiftIndent([0, 1], 1, 1)).toBe(1);
+    expect(shiftIndent([0, 1, 1], 2, 1)).toBe(2);
+    expect(shiftIndent([0, 1, 2, 2], 3, 1)).toBe(2);
+    expect(shiftIndent([0, 1], 1, -1)).toBe(0);
+    expect(shiftIndent([0, 0], 1, -1)).toBe(0);
+  });
+
+  it("pageBody drops a nested line with no text", () => {
+    expect(pageBody({ ...blank, shortTasks: ["Project", "\t", "\t\tDates"] }).shortTasks).toEqual([
+      "Project",
+      "\t\tDates",
+    ]);
   });
 });
