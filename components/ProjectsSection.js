@@ -26,6 +26,7 @@ import {
 } from "./ui";
 import { todayDateKey } from "../utils/ecd";
 import { colors, radii, spacing, type } from "../theme";
+import CollapseToggle, { previewNames } from "./CollapseToggle";
 
 /**
  * Whether two tasks sit in the same movable group. The server sorts a
@@ -567,6 +568,8 @@ function ProjectCard({
   children,
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  // Collapsed hides the tasks (the progress stays) — every project starts open
+  const [open, setOpen] = useState(true);
   const total = project.tasks.length;
   const doneCount = project.tasks.filter((t) => t.done).length;
   const progress = total > 0 ? `${doneCount}/${total} done` : null;
@@ -608,14 +611,17 @@ function ProjectCard({
             overflow:hidden on the Card itself, which would clip its shadow. */}
         <View style={styles.cardClip}>
           <View style={styles.header}>
-            <View style={styles.headerText}>
-              <Text
-                style={styles.projectName}
-                numberOfLines={2}
-                accessibilityRole="header"
-              >
-                {project.name}
-              </Text>
+            <CollapseToggle
+              title={project.name}
+              open={open}
+              onToggle={() => setOpen((o) => !o)}
+              onLongPress={() => setMenuOpen(true)}
+              preview={previewNames(
+                project.tasks.filter((t) => !t.done).map((t) => t.name),
+              )}
+              style={styles.headerText}
+              testID={`toggle-project-${project._id}`}
+            >
               {progress ? (
                 <View style={styles.metaRow}>
                   <Text style={styles.metaText}>{progress}</Text>
@@ -627,7 +633,7 @@ function ProjectCard({
                   />
                 </View>
               ) : null}
-            </View>
+            </CollapseToggle>
             <IconButton
               icon="add"
               variant="tonal"
@@ -640,7 +646,7 @@ function ProjectCard({
               onPress={() => setMenuOpen(true)}
             />
           </View>
-          {children}
+          {open ? children : null}
         </View>
       </Card>
 
@@ -786,9 +792,6 @@ const styles = StyleSheet.create({
   headerText: {
     flex: 1,
     paddingVertical: spacing.sm + 2,
-  },
-  projectName: {
-    ...type.headline,
   },
   metaRow: {
     flexDirection: "row",

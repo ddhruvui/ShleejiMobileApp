@@ -623,3 +623,55 @@ describe("TodoScreen — drag to reorder", () => {
     expect(await screen.findByText("Action failed: Server down")).toBeTruthy();
   });
 });
+
+describe("TodoScreen — collapsible sections", () => {
+  it("starts every header open", async () => {
+    await renderTodo();
+    expect(screen.getByLabelText("Collapse Work").props.accessibilityState).toEqual({ expanded: true });
+    expect(screen.getByLabelText("Collapse One Step At A Time")).toBeTruthy();
+    expect(screen.getByText("Review roadmap")).toBeTruthy();
+    expect(screen.getByText("Walk 20 min")).toBeTruthy();
+  });
+
+  it("collapses a header to a preview of its open tasks, and expands it again", async () => {
+    await renderTodo();
+    fireEvent.press(screen.getByLabelText("Collapse Work"));
+
+    const toggle = screen.getByLabelText("Expand Work");
+    expect(toggle.props.accessibilityState).toEqual({ expanded: false });
+    expect(screen.queryByLabelText("Reorder Review roadmap")).toBeNull();
+    expect(screen.queryByText("Book flights")).toBeNull();
+    // Open tasks only, in order, on one line under the name
+    expect(screen.getByText("Review roadmap · Fix flaky CI")).toBeTruthy();
+    // The header keeps its count, "+" and "⋯"; other headers stay open
+    expect(screen.getByLabelText("Add task to Work")).toBeTruthy();
+    expect(screen.getByText("Walk 20 min")).toBeTruthy();
+
+    fireEvent.press(toggle);
+    expect(screen.getByLabelText("Reorder Review roadmap")).toBeTruthy();
+    expect(screen.queryByText("Review roadmap · Fix flaky CI")).toBeNull();
+  });
+
+  it("opens the header's menu on a long press, like an Events card", async () => {
+    await renderTodo();
+    fireEvent(screen.getByLabelText("Collapse Work"), "longPress");
+    expect(await screen.findByRole("button", { name: "Edit header" })).toBeTruthy();
+  });
+
+  it("collapses and expands a By Date group, starting open", async () => {
+    await renderTodo();
+    fireEvent.press(screen.getByRole("tab", { name: "By date" }));
+    await screen.findByText("Review roadmap");
+    const toggles = screen.getAllByLabelText(/^Collapse /);
+    expect(toggles.length).toBeGreaterThan(1);
+    const label = toggles[0].props.accessibilityLabel.replace(/^Collapse /, "");
+
+    fireEvent.press(toggles[0]);
+    expect(screen.getByLabelText(`Expand ${label}`)).toBeTruthy();
+    expect(screen.queryByText("Review roadmap")).toBeNull();
+    expect(screen.getByText(/^Review roadmap/)).toBeTruthy(); // the preview line
+
+    fireEvent.press(screen.getByLabelText(`Expand ${label}`));
+    expect(screen.getByLabelText(`Collapse ${label}`)).toBeTruthy();
+  });
+});

@@ -91,7 +91,10 @@ configured in `api/client.js`).
   notes and an optional ECD (one-time date, or recurring by day of week /
   month / year); toggle done, edit, reorder (drag the task's grip — one save
   per drop, never across the done/undone line; By date has no grips),
-  delete. Deleting an **undone**
+  delete. **Headers fold like Events cards**: tap a header's name (›) to
+  collapse it to a one-line preview of its open tasks, tap again to expand
+  (long press opens its "⋯" menu). By date groups, goals and projects fold
+  the same way, and everything starts open. Deleting an **undone**
   task asks for a reason (required) which is archived and fed to the AI coach
   as an abandonment signal; deleting a done task doesn't ask. **Postponing** a
   dated task (editing it to a later date) offers an optional reason field — a
@@ -380,6 +383,7 @@ Shleeji/
 │   ├── JournalCalendar.js     # Journal "Pick a page" month sheet; dots mark written days (GET /journal range)
 │   ├── TaskCard.js  AddTaskModal.js  EditTaskModal.js
 │   ├── ReorderableList.js     # A header's task list that reorders by the grip (PanResponder + Animated; mirrors web ReorderableList)
+│   ├── CollapseToggle.js      # Collapsible section title (Tasks, By date, Goals, Projects) + useCollapsedSections; mirrors web SectionToggle
 │   ├── TodayList.js           # Today view: checkbox + name rows of tasks due today/overdue
 │   ├── AddButton.js           # Shared icon-only "+" (sits beside the screen title)
 │   ├── HeaderModal.js  ConfirmModal.js  EcdPicker.js

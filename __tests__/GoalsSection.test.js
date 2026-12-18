@@ -483,3 +483,32 @@ describe("GoalsSection — layout", () => {
     expect(within(card).queryByText("Read more")).toBeNull();
   });
 });
+
+describe("GoalsSection — collapse", () => {
+  it("starts open and collapses a goal to a preview of its steps", async () => {
+    renderPanel();
+    const toggle = await screen.findByLabelText(`Collapse ${HEALTH.name}`);
+    expect(screen.getByText("Wake up at 6")).toBeTruthy();
+
+    fireEvent.press(toggle);
+    expect(screen.getByLabelText(`Expand ${HEALTH.name}`).props.accessibilityState).toEqual({
+      expanded: false,
+    });
+    expect(screen.queryByText("Wake up at 6")).toBeNull();
+    // Started step first, like the rows
+    expect(
+      screen.getByText("Wake up at 6 · Have 1 fruit a day · Walk 10k steps"),
+    ).toBeTruthy();
+    // The progress stays visible
+    expect(screen.getByText("1 of 3 under progress")).toBeTruthy();
+
+    fireEvent.press(screen.getByLabelText(`Expand ${HEALTH.name}`));
+    expect(screen.getByText("Wake up at 6")).toBeTruthy();
+  });
+
+  it("opens the goal's menu on a long press", async () => {
+    renderPanel();
+    fireEvent(await screen.findByLabelText(`Collapse ${HEALTH.name}`), "longPress");
+    expect(await screen.findByRole("button", { name: "Delete goal" })).toBeTruthy();
+  });
+});
