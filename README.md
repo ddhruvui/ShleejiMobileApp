@@ -82,8 +82,17 @@ app, and neither is the layout of tabs: the mobile app shows the dream board
 and the affirmations together on one **Dream** tab, while the web app keeps
 Affirmations as a view of its own.
 
-Talks to the deployed TaskAtHandBE API (`https://task-at-hand-be.vercel.app`,
-configured in `api/client.js`).
+Talks to the TaskAtHandBE API. **Which backend is decided by the bundle, never
+by editing a file** (`api/config.js`):
+
+| How the app is running | Backend | Data |
+| --- | --- | --- |
+| Expo dev server (`npm start`, `npm run android\|ios\|web`) | local test backend, `http://localhost:3012` (`http://10.0.2.2:3012` on the Android emulator) | `-Test` collections |
+| Published (`npm run publish[:prod]`, `npm run build:*`, `expo export`) | `https://task-at-hand-be.vercel.app` | production |
+
+The switch is React Native's `__DEV__` flag, so a published bundle cannot point
+at a local backend and the dev server cannot point at production — there is
+nothing to change before a commit or a publish.
 
 ## Todo tab features
 
@@ -403,7 +412,8 @@ Shleeji/
 │   ├── StepDaysModal.js                                         # habit weekday picker
 │   └── ProjectsSection.js  ProjectModal.js  ProjectTaskModal.js # Projects view
 ├── api/
-│   ├── client.js              # fetch wrapper (base URL lives here)
+│   ├── config.js              # which backend: dev server → local test, published → production
+│   ├── client.js              # fetch wrapper
 │   ├── headers.js  tasks.js
 │   ├── affirmations.js        # /affirmations CRUD (daily affirmations)
 │   ├── calls.js               # /calls CRUD (biweekly/monthly call list)
@@ -440,6 +450,20 @@ npm start          # Expo dev server (Expo Go)
 npm run android    # or ios
 ```
 
+The dev server only talks to the **local test backend on port 3012**, so start
+that first (from TaskAtHandBE; `USE_TEST_DB=true` puts it on the `-Test`
+collections):
+
+```bash
+PORT=3012 USE_TEST_DB=true node src/server.js
+```
+
+Without it every backed tab shows its load error — the dev server never falls
+back to production. On a physical phone `localhost` is the phone itself: put the
+Mac's LAN address in `.env.local` (git-ignored) as
+`EXPO_PUBLIC_API_URL=http://<mac-ip>:3012` and restart `npm start`. That
+variable is read by the dev server only; published bundles ignore it.
+
 ## Testing
 
 ```bash
@@ -462,6 +486,9 @@ npm run build:android        # preview build
 npm run build:android:prod   # production build
 npm run publish -- "message" # OTA update to preview branch
 ```
+
+Builds and OTA updates always use the production backend and data
+(`api/config.js`) — nothing to switch before publishing.
 
 ## Notes
 
@@ -504,8 +531,8 @@ npm run publish -- "message" # OTA update to preview branch
   `keyboardShouldPersistTaps="handled"`: sheets opened from rows sit under them
   in the responder tree, and without it the first tap on a sheet's Save only
   closed the keyboard.
-- Testing on the Android emulator: point `api/client.js` at the local backend
-  (`10.0.2.2:3002`), and set `hw.keyboard=no` in the AVD's `config.ini` so the
+- Testing on the Android emulator: the dev server already reaches the local
+  test backend at `10.0.2.2:3012`; set `hw.keyboard=no` in the AVD's `config.ini` so the
   on-screen keyboard appears (with `yes` the Mac keyboard counts as a physical
   one and Gboard hides). Typing through `adb shell input` can also flip Gboard
   into its physical-keyboard toolbar until it restarts.
