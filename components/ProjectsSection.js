@@ -494,6 +494,12 @@ export default function ProjectsSection({ onTasksChanged, addRef, onDragStateCha
                 busy={busy}
                 onToggleDone={() => handleToggleTaskDone(project, taskIdx)}
                 onEdit={() => setTaskModalState({ project, taskIndex: taskIdx })}
+                onCopy={() =>
+                  setTaskModalState({
+                    project,
+                    initial: { name: task.name, notes: task.notes, date: task.date },
+                  })
+                }
                 onDelete={() =>
                   setDeleteTaskTarget({ project, taskIndex: taskIdx })
                 }
@@ -553,6 +559,7 @@ export default function ProjectsSection({ onTasksChanged, addRef, onDragStateCha
               }
             : undefined
         }
+        initial={taskModalState?.initial}
         error={taskModalState?.error}
         onConfirm={handleSaveTask}
         onCancel={() => setTaskModalState(null)}
@@ -690,7 +697,8 @@ function ProjectCard({
 
 /**
  * A project task in the todo's TaskCard shape: checkbox (done), name, date
- * badge, notes preview and "⋯" for Edit / Move up / Move down / Delete.
+ * badge, notes preview, a grip to reorder it and "⋯" for Edit / Copy task /
+ * Delete.
  * Tapping the row edits; a long press opens the menu. Everything except the
  * menu button is off while `busy`, as the inline buttons were.
  */
@@ -700,6 +708,7 @@ function ProjectTaskRow({
   busy,
   onToggleDone,
   onEdit,
+  onCopy,
   onDelete,
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -716,6 +725,15 @@ function ProjectTaskRow({
       icon: "pencil",
       disabled: busy,
       onPress: onEdit,
+    },
+    // Opens Add task prefilled with this task's name, notes and date — a new,
+    // undone task once added (a dated one gets its own todo task)
+    {
+      key: "copy",
+      label: "Copy task",
+      icon: "copy-outline",
+      disabled: busy,
+      onPress: onCopy,
     },
     {
       key: "delete",

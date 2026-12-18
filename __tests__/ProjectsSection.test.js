@@ -480,3 +480,40 @@ describe("ProjectsSection — collapse", () => {
     expect(screen.getByText("Pick a broker")).toBeTruthy();
   });
 });
+
+describe("project task copy", () => {
+  it("opens Add task prefilled from the copied task and adds a new task", async () => {
+    await renderSection();
+    await openMenu("Build the backtester");
+    fireEvent.press(screen.getByRole("button", { name: "Copy task" }));
+
+    // The add sheet opens (after the menu closes) with the task's values
+    const nameField = await screen.findByLabelText("Task name");
+    expect(nameField.props.value).toBe("Build the backtester");
+    expect(screen.getByLabelText("Notes").props.value).toBe("use vectorbt");
+    expect(screen.getByRole("button", { name: "Add task" })).toBeTruthy();
+
+    fireEvent.changeText(nameField, "Build the paper trader");
+    fireEvent.press(screen.getByRole("button", { name: "Add task" }));
+
+    await waitFor(() => expect(projectsApi.update).toHaveBeenCalled());
+    expect(tasksApi.create).toHaveBeenCalledWith({
+      name: "Build the paper trader",
+      headerId: "h1",
+      notes: "use vectorbt",
+      ecd: { type: "date", value: FUTURE_LATER },
+    });
+    expect(projectsApi.update).toHaveBeenCalledWith("p1", {
+      tasks: [
+        ...stockProject().tasks,
+        {
+          name: "Build the paper trader",
+          notes: "use vectorbt",
+          date: FUTURE_LATER,
+          done: false,
+          todoTaskId: "todo-new",
+        },
+      ],
+    });
+  });
+});
