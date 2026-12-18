@@ -506,9 +506,11 @@ describe("GoalsSection — collapse", () => {
     expect(screen.getByText("Wake up at 6")).toBeTruthy();
   });
 
-  it("opens the goal's menu on a long press", async () => {
+  it("keeps the goal's name as plain heading text — only the chevron toggles", async () => {
     renderPanel();
-    fireEvent(await screen.findByLabelText(`Collapse ${HEALTH.name}`), "longPress");
-    expect(await screen.findByRole("button", { name: "Delete goal" })).toBeTruthy();
+    const name = await screen.findByRole("header", { name: HEALTH.name });
+    fireEvent.press(name);
+    expect(screen.getByLabelText(`Collapse ${HEALTH.name}`)).toBeTruthy();
+    expect(screen.getByText("Wake up at 6")).toBeTruthy();
   });
 });

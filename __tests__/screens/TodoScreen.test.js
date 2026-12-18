@@ -244,13 +244,13 @@ describe("TodoScreen", () => {
     await waitFor(() => expect(screen.queryByText('Delete task "Fix flaky CI"?')).toBeNull());
   });
 
-  it("reorders and deletes headers from their ⋯ menu", async () => {
+  it("keeps Move up / Move down out of the header's ⋯ menu (the grip moves headers)", async () => {
     await renderTodo();
     fireEvent.press(screen.getByLabelText("More actions for Work"));
-    expect(screen.getByRole("button", { name: "Move up" })).toBeDisabled();
-    fireEvent.press(screen.getByRole("button", { name: "Move down" }));
-    await waitFor(() => expect(headersApi.update).toHaveBeenCalledWith("w", { priority: 1 }));
-    await waitFor(() => expect(headersApi.getAll).toHaveBeenCalledTimes(2)); // reloads order
+    expect(await screen.findByRole("button", { name: "Edit header" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Delete header" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Move up" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Move down" })).toBeNull();
   });
 
   it("edits a header through 'Edit header', like the web app", async () => {
@@ -622,6 +622,55 @@ describe("TodoScreen — drag to reorder", () => {
     });
     expect(await screen.findByText("Action failed: Server down")).toBeTruthy();
   });
+
+  it("puts a grip on every header, labelled for screen readers", async () => {
+    await renderTodo();
+    expect(screen.getByLabelText("Reorder header Work")).toBeTruthy();
+    expect(screen.getByLabelText("Reorder header One Step At A Time")).toBeTruthy();
+    expect(screen.getByLabelText("Reorder header Work").props.accessibilityActions.map((a) => a.name)).toEqual([
+      "moveDown",
+    ]);
+  });
+
+  it("drags a header below the next one and saves the move once", async () => {
+    await renderTodo();
+    // The two header cards, 200pt and 100pt tall
+    fireEvent(screen.getByTestId("reorder-row-w"), "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 200 } },
+    });
+    fireEvent(screen.getByTestId("reorder-row-o"), "layout", {
+      nativeEvent: { layout: { x: 0, y: 200, width: 320, height: 100 } },
+    });
+    headersApi.getAll.mockResolvedValue([HEADERS[1], HEADERS[0]]);
+
+    const grip = screen.getByTestId("header-grip-w");
+    fireEvent(grip, "responderGrant", touch(100, 100, 1));
+    expect(mainScroll().props.scrollEnabled).toBe(false);
+    fireEvent(grip, "responderMove", touch(160, 100, 2));
+    fireEvent(grip, "responderRelease", touch(160, 160, 3));
+
+    await waitFor(() => expect(headersApi.update).toHaveBeenCalledWith("w", { priority: 1 }));
+    expect(headersApi.update).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(headersApi.getAll).toHaveBeenCalledTimes(2)); // reloads order
+    expect(mainScroll().props.scrollEnabled).toBe(true);
+  });
+
+  it("moves a header from the screen reader's Move down action", async () => {
+    await renderTodo();
+    fireEvent(screen.getByLabelText("Reorder header Work"), "accessibilityAction", {
+      nativeEvent: { actionName: "moveDown" },
+    });
+    await waitFor(() => expect(headersApi.update).toHaveBeenCalledWith("w", { priority: 1 }));
+  });
+
+  it("keeps the failure banner after a header move that can't be saved", async () => {
+    await renderTodo();
+    headersApi.update.mockRejectedValueOnce(new Error("Server down"));
+    fireEvent(screen.getByLabelText("Reorder header Work"), "accessibilityAction", {
+      nativeEvent: { actionName: "moveDown" },
+    });
+    expect(await screen.findByText("Action failed: Server down")).toBeTruthy();
+  });
 });
 
 describe("TodoScreen — collapsible sections", () => {
@@ -652,10 +701,13 @@ describe("TodoScreen — collapsible sections", () => {
     expect(screen.queryByText("Review roadmap · Fix flaky CI")).toBeNull();
   });
 
-  it("opens the header's menu on a long press, like an Events card", async () => {
+  it("toggles only from the chevron — the header's name is plain text", async () => {
     await renderTodo();
-    fireEvent(screen.getByLabelText("Collapse Work"), "longPress");
-    expect(await screen.findByRole("button", { name: "Edit header" })).toBeTruthy();
+    const name = screen.getByRole("header", { name: "Work" });
+    expect(name.props.onPress).toBeUndefined();
+    fireEvent.press(name);
+    expect(screen.getByLabelText("Collapse Work")).toBeTruthy();
+    expect(screen.getByText("Review roadmap")).toBeTruthy();
   });
 
   it("collapses and expands a By Date group, starting open", async () => {

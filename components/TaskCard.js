@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { View, Text, Pressable, StyleSheet } from "react-native";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
+import DragGrip from "./DragGrip";
 import EditTaskModal from "./EditTaskModal";
 import ConfirmModal from "./ConfirmModal";
 import MakeUpTickModal from "./MakeUpTickModal";
@@ -9,7 +9,7 @@ import { ActionSheet, Badge, Checkbox, IconButton } from "./ui";
 import { daysLabel, makeUpDayLabel, makeUpDayPhrase } from "../utils/goalSync";
 import { LEGACY_ORIGIN_NOTE } from "../utils/projectSync";
 import { addDaysToDateKey, isTaskDueToday, todayDateKey } from "../utils/ecd";
-import { colors, radii, spacing, type, HIT_TARGET } from "../theme";
+import { colors, radii, spacing, type } from "../theme";
 
 function getOrdinal(n) {
   const v = n % 100;
@@ -185,18 +185,7 @@ export default function TaskCard({
         {/* Drag handle — a sibling like the checkbox and "⋯", so screen
             readers reach it on its own (with Move up / Move down actions) */}
         {reorder ? (
-          <View
-            {...reorder.gripProps}
-            testID={`grip-${task._id}`}
-            hitSlop={{ left: spacing.sm }}
-            style={styles.grip}
-          >
-            <MaterialCommunityIcons
-              name="drag-vertical"
-              size={22}
-              color={reorder.lifted ? colors.primary : colors.textTertiary}
-            />
-          </View>
+          <DragGrip handle={reorder} testID={`grip-${task._id}`} style={styles.grip} />
         ) : null}
         <Checkbox
           checked={task.done}
@@ -379,10 +368,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   grip: {
-    width: 28,
-    height: HIT_TARGET,
-    alignItems: "center",
-    justifyContent: "center",
     marginRight: -spacing.xs,
   },
   checkbox: {

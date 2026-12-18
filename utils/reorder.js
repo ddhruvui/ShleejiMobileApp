@@ -45,6 +45,16 @@ export function travel(rows, from, to) {
 }
 
 /**
+ * How far the rows passed by a drag slide: the dragged row's height plus the
+ * gap between rows (0 here — each row's wrapper holds its card's margin; the
+ * web FE's header cards are spaced).
+ */
+export function rowPitch(rows, from) {
+  const gap = rows.length > 1 ? rows[1].top - (rows[0].top + rows[0].height) : 0;
+  return rows[from].height + Math.max(0, gap);
+}
+
+/**
  * How far (px) row `i` slides to make room while row `from` sits at `to`:
  * the rows it passed shift one dragged-row height the other way.
  */
