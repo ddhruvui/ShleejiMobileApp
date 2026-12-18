@@ -12,8 +12,9 @@ import { shadows } from "../theme";
  * move once (`onMove(item, to)`). Screen readers: the grip carries "Move up" /
  * "Move down" actions, offered only where the move is allowed.
  *
- * Undone and done rows never cross (`utils/reorder.js`). The screen refetches
- * after a move (no optimistic updates), so rows are held where they were
+ * A row never leaves its group — `groupOf(item)`, e.g. `task.done` for a
+ * header's tasks (`utils/reorder.js`); no `groupOf` means no barrier. The
+ * screen refetches after a move (no optimistic updates), so rows are held where they were
  * dropped until the list re-renders in its new order; the offsets are then
  * zeroed before paint. `onDragStateChange(true|false)` lets the screen stop its
  * ScrollView from scrolling while a row is dragged.
@@ -24,10 +25,12 @@ import { shadows } from "../theme";
  * readers ("Reorder <label>" by default). Used for a header's tasks and for
  * the headers themselves.
  */
+const noGroup = () => 0;
+
 export default function ReorderableList({
   items,
   getId,
-  isDone,
+  groupOf = noGroup,
   getLabel,
   gripLabel,
   onMove,
@@ -35,8 +38,8 @@ export default function ReorderableList({
   children,
 }) {
   const ids = items.map(getId);
-  const done = items.map(isDone);
-  const orderKey = ids.join("|") + "/" + done.join("");
+  const groups = items.map(groupOf);
+  const orderKey = ids.join("|") + "/" + groups.map(String).join("|");
 
   const boxes = useRef({}); // id → { top, height }, from onLayout
   const offsets = useRef(new Map()); // id → Animated.Value (translateY)
@@ -48,7 +51,7 @@ export default function ReorderableList({
   // Handlers outlive renders (a PanResponder keeps its gesture state), so they
   // read the current list through this ref.
   const latest = useRef(null);
-  latest.current = { ids, done, items, orderKey, onMove, onDragStateChange, getLabel };
+  latest.current = { ids, groups, items, orderKey, onMove, onDragStateChange, getLabel };
 
   const offsetFor = (id) => {
     if (!offsets.current.has(id)) offsets.current.set(id, new Animated.Value(0));
@@ -102,15 +105,15 @@ export default function ReorderableList({
   const drag = (dy) => {
     const s = session.current;
     if (!s) return;
-    const { ids: list, done: doneList } = latest.current;
+    const { ids: list, groups: groupList } = latest.current;
     const { rows, from } = s;
-    const [lo, hi] = moveBounds(doneList, from);
+    const [lo, hi] = moveBounds(groupList, from);
     const min = rows[lo].top - rows[from].top;
     const max = rows[hi].top + rows[hi].height - (rows[from].top + rows[from].height);
     const clamped = Math.max(min, Math.min(max, dy));
     offsetFor(list[from]).setValue(clamped);
 
-    const to = dropIndex(rows, doneList, from, clamped);
+    const to = dropIndex(rows, groupList, from, clamped);
     if (to === s.to) return;
     s.to = to;
     list.forEach((id, i) => {
@@ -162,12 +165,12 @@ export default function ReorderableList({
     return responders.current[index];
   };
 
-  /** Screen-reader move by one place, within the row's done group. */
+  /** Screen-reader move by one place, within the row's group. */
   const stepMove = (index, step) => {
     if (saving.current || session.current) return;
-    const { done: doneList, ids: list, getLabel: labelOf, items: rows } = latest.current;
+    const { groups: groupList, ids: list, getLabel: labelOf, items: rows } = latest.current;
     const to = index + step;
-    if (clampMove(doneList, index, to) !== to) return;
+    if (clampMove(groupList, index, to) !== to) return;
     AccessibilityInfo.announceForAccessibility?.(
       `${labelOf(rows[index])} moved to position ${to + 1} of ${list.length}.`,
     );
@@ -176,7 +179,7 @@ export default function ReorderableList({
 
   const handleFor = (index) => {
     const label = getLabel(items[index]);
-    const [lo, hi] = moveBounds(done, index);
+    const [lo, hi] = moveBounds(groups, index);
     const actions = [
       ...(index > lo ? [{ name: "moveUp", label: "Move up" }] : []),
       ...(index < hi ? [{ name: "moveDown", label: "Move down" }] : []),

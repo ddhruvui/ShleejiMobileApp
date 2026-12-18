@@ -274,37 +274,38 @@ describe("GoalsSection — menus", () => {
     await waitFor(() => expect(screen.queryByText("Read more")).toBeNull());
   });
 
-  it("never offers a move across the started/pending barrier", async () => {
+  it("moves steps by their grip — no Move up/down in a step's ⋯ menu", async () => {
     renderPanel();
     await screen.findByText(HEALTH.name);
 
-    // First pending step sits right below a started one: Move up is disabled
     fireEvent.press(screen.getByLabelText("More actions for Have 1 fruit a day"));
-    const moveUp = screen.getByRole("button", { name: "Move up" });
-    expect(moveUp).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Move down" })).toBeEnabled();
+    expect(await screen.findByRole("button", { name: "Delete step" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Move up" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Move down" })).toBeNull();
     // Pending steps have no schedule to change yet
     expect(screen.queryByRole("button", { name: "Set days" })).toBeNull();
-    fireEvent.press(moveUp);
-    expect(goalsApi.update).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
-    await waitFor(() =>
-      expect(screen.queryByRole("button", { name: "Move up" })).toBeNull(),
-    );
+  });
 
-    // The started step can't drop into the backlog either
-    fireEvent.press(screen.getByLabelText("More actions for Wake up at 6"));
-    expect(screen.getByRole("button", { name: "Move up" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Move down" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Set days" })).toBeEnabled();
+  it("never offers a grip move across the started/pending barrier", async () => {
+    renderPanel();
+    await screen.findByText(HEALTH.name);
+    const actions = (name) =>
+      screen.getByLabelText(`Reorder step ${name}`).props.accessibilityActions.map((a) => a.name);
+
+    // The one started step is alone in its group; the first pending step
+    // can only go down
+    expect(actions("Wake up at 6")).toEqual([]);
+    expect(actions("Have 1 fruit a day")).toEqual(["moveDown"]);
+    expect(actions("Walk 10k steps")).toEqual(["moveUp"]);
   });
 
   it("moves a step within its own group, persisting the sorted list", async () => {
     renderPanel();
     await screen.findByText(HEALTH.name);
 
-    fireEvent.press(screen.getByLabelText("More actions for Have 1 fruit a day"));
-    fireEvent.press(screen.getByRole("button", { name: "Move down" }));
+    fireEvent(screen.getByLabelText("Reorder step Have 1 fruit a day"), "accessibilityAction", {
+      nativeEvent: { actionName: "moveDown" },
+    });
 
     await waitFor(() =>
       expect(goalsApi.update).toHaveBeenCalledWith("g1", {

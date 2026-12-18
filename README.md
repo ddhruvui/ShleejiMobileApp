@@ -7,7 +7,7 @@ Expo / React Native mobile app for TaskAtHand, with five tabs:
 | **Dream** | The vision board first — inspiration images from the photo library (masonry grid; tap one to view it full screen, swipe left/right to move between photos, reorder or remove it) — followed by your **daily affirmations**, short lines to read every day (add, edit, delete — the edit sheet's trash icon asks in a confirm dialog; synced with the web app via the backend). The header "+" asks whether to add photos or an affirmation, and each section has its own "+". The screen stays awake while this tab is open, including with a photo expanded |
 | **Todo**  | Full TaskAtHand client — headers, tasks, ECDs, filters, and Insights. Opens on **Today**, headed by the quote "If you want to be a lawn mower, be the best lawn mower" and — after the history has been wiped with the backend's `POST /restart` — a **Restarted from <date>** line (date in bold) with a day count and a new line of encouragement each day |
 | **Journal** | One page per day, written by hand: **Habits**, **Short tasks** and **Long tasks** as "–" pointers, plus free-form **Notes**. Every page starts blank (nothing carries over). Tap a line to edit it; Return adds the next pointer (at the same level), backspace on an empty one removes it (an empty nested one moves out first), and the **×** beside a written line deletes it in one tap. **Lines nest like a book's outline**: while editing a line, the toolbar's move-in / move-out arrows put it under the line above, numbered "1.", "2.", and one more level lettered "a.", "b." (numbering restarts under each parent; the same outline as the web app's Tab / Shift+Tab). Select text and use the **B / U / S** toolbar for bold, underline and strikethrough. Arrows, **Today** or a swipe turn the page with a page-flip; tapping the date on the page (**Pick a page**, the calendar glyph beside the weekday) opens a month with a dot under every day you wrote on, to jump to any page. The next page is loaded before the page turns, so the old day's lines never show under the new date. Saves automatically, one save at a time in the order written, with **Saving… / Saved** in the header subtitle (beside Today / Yesterday or the weekday) (synced with the web app via the backend). **Tasks you tick done** (here or on the web) are written into that day's page: repeating and "One Step At A Time" tasks go straight into Habits; anything else waits in a tray at the top ("Done today — short or long?") where you file it as **Short** or **Long**, or leave it out (**×**). The page refreshes whenever you open the tab |
-| **Calls** | People to ring — Biweekly and Monthly sections; check off who you've called (the backend cron unchecks biweekly people on the 15th and everyone on the last day of the month); add, edit, delete — the form says what each cycle means (Biweekly "Twice a month.", Monthly "Once a month.") (synced with the web app via the backend) |
+| **Calls** | People to ring — Biweekly and Monthly sections; check off who you've called and drag a person's grip to reorder them within their section (the backend cron unchecks biweekly people on the 15th and everyone on the last day of the month); add, edit, delete — the form says what each cycle means (Biweekly "Twice a month.", Monthly "Once a month.") (synced with the web app via the backend) |
 | **Counter** | Mada counter — taps accumulate; every 108 clicks converts to 1 mada        |
 
 Tapping a tab switches to it; re-tapping the already-active tab returns to
@@ -47,7 +47,9 @@ kit), so every tab looks and behaves the same way:
   and use its **"⋯" button (or a long press)** for everything else: move up /
   down, rename, set days, delete. Disabled moves stay visible but greyed out,
   so the started/pending and dated/undated barriers are still explained in
-  place. **Todo tasks move by their grip instead** (⋮⋮, `drag-vertical`, left
+  place. **Everything that can be reordered moves by its grip instead** —
+  tasks, headers, Today rows, By date rows, goal steps, project tasks, event
+  tasks, life events and calls (⋮⋮, `drag-vertical`, left
   of the checkbox): press it and drag; the other tasks slide out of the way,
   the list stops scrolling while you drag, and the drop saves once. A drag
   stops at the done/undone line. Screen readers get **Move up** / **Move
@@ -99,7 +101,8 @@ nothing to change before a commit or a publish.
 - **Headers & Tasks** — create, rename, reorder (drag the grip), delete headers; add tasks with
   notes and an optional ECD (one-time date, or recurring by day of week /
   month / year); toggle done, edit, reorder (drag the task's grip — one save
-  per drop, never across the done/undone line; By date has no grips),
+  per drop, never across the done/undone line; in By date a task moves only
+  among its own header's tasks),
   delete. **Headers move like tasks**: drag a header by the grip left of its
   name (one save per drop; screen readers get Move up / Move down on the
   grip). **Headers fold like Events cards**: the chevron at the far right of
@@ -137,9 +140,9 @@ nothing to change before a commit or a publish.
 - **Today** (the view the Todo tab opens on; mirrors the web app's landing
   page) — one flat list of the open tasks that need doing today or earlier:
   undone tasks dated today or in the past, plus recurring tasks due today.
-  No headers, dates, menus, edit, delete, move or sorting — each row is just a
-  checkbox and the task name, in the todo's own order (header order, then
-  task order). Ticking one marks it done (same project / life-event sync as
+  No headers, dates, menus, edit, delete or sorting — each row is just a
+  grip, a checkbox and the task name, in the todo's own order (header order,
+  then task order); the grip moves a task among its own header's tasks. Ticking one marks it done (same project / life-event sync as
   the task list) and drops it from the list Inside Tasks, a **Lists / By date** toggle
   switches between the header lists and **By date** (open tasks grouped by
   calendar date under *Today*, *Overdue* and *Upcoming* labels, recurring
@@ -151,7 +154,8 @@ nothing to change before a commit or a publish.
   event name, a task count and a one-line preview when collapsed, and the
   expand/collapse chevron at its far right; its "⋯"
   menu has Add to todo, Edit and Delete, and an expanded card shows its
-  numbered tasks and a full-width "Add to todo" button.
+  numbered tasks (each with a grip to reorder the event's list) and a
+  full-width "Add to todo" button.
   The first event starts open, and an event you add or edit opens.
   "Add to todo" opens Today / Tomorrow / Saturday date shortcuts and a
   date picker plus a checklist of the event's tasks (all selected by default,
@@ -161,8 +165,8 @@ nothing to change before a commit or a publish.
   closes the Events panel. Each task row also has a per-task quick add.
   Templates are never consumed, so an event can be scheduled again and again
 - **Life Events** — annually recurring dates (e.g. "Wife's birthday" on
-  7 Mar), listed in priority order, moved with Move up/down in each row's "⋯"
-  menu (a server-side contiguous priority, like headers and projects). Each
+  7 Mar), listed in priority order, moved by dragging each row's grip (a
+  server-side contiguous priority, like headers and projects). Each
   row shows a done checkbox, the name, the annual date as a repeat badge
   ("7 Mar") and an "in todo" badge while this year's task is linked; tapping
   a row edits it. Every year on the event's day, the
@@ -211,11 +215,11 @@ nothing to change before a commit or a publish.
   streak and a **Missed yesterday** tag while that day is open. A progress line and bar under the goal name (e.g. "1 of 4 under
   progress") track how many steps are running. Goals are ordered with Move
   up/down in the goal's "⋯" menu (a server-side contiguous priority, like
-  headers and projects), and each step's "⋯" menu has its own Move up/down
-  and Delete — deleting an under-progress step
+  headers and projects), each step has a grip to reorder it and its "⋯" menu
+  has Delete — deleting an under-progress step
   removes its task too, so the todo never keeps an orphan habit.
   Under-progress steps always sort above the pending backlog (starting a
-  step lifts it into the top group) and the move arrows never cross that
+  step lifts it into the top group) and a grip move never crosses that
   boundary, mirroring the todo's undone-above-done barrier. The
   two views stay in sync both ways: deleting the daily task from the todo —
   or the whole "One Step At A Time" header — pauses the matching step(s)
@@ -228,7 +232,7 @@ nothing to change before a commit or a publish.
   into ordered tasks/steps ("get data from EODHD", "get data from Nasdaq",
   "deploy to cpu"). Projects are ordered with Move up/down in the project's
   "⋯" menu (header-style priority) and each project's tasks are added, edited,
-  reordered, completed and deleted with the same interactions as the todo —
+  reordered (by their grip), completed and deleted with the same interactions as the todo —
   done tasks always drop to the bottom, **dated tasks always sit above the
   undated ones** (a step with a date is already committed to the todo, so it
   outranks the backlog), and moves never cross either barrier. Each task can carry free-text **notes** (shown under
@@ -394,10 +398,10 @@ Shleeji/
 │   ├── FormattedText.js       # **bold** / __underline__ / ~~strike~~ markup as nested <Text> (notes, journal)
 │   ├── JournalCalendar.js     # Journal "Pick a page" month sheet; dots mark written days (GET /journal range)
 │   ├── TaskCard.js  AddTaskModal.js  EditTaskModal.js
-│   ├── ReorderableList.js     # A header's task list that reorders by the grip (PanResponder + Animated; mirrors web ReorderableList)
+│   ├── ReorderableList.js     # Any list that reorders by row grips, rows kept within their group (PanResponder + Animated; mirrors web ReorderableList)
 │   ├── CollapseToggle.js      # Expand/collapse chevron at the far right of a section (Tasks, By date, Goals, Projects, Events) + useCollapsedSections; mirrors web SectionToggle
-│   ├── DragGrip.js            # The drag-vertical grip of a reorderable row (task cards, Tasks headers)
-│   ├── TodayList.js           # Today view: checkbox + name rows of tasks due today/overdue
+│   ├── DragGrip.js            # The drag-vertical grip every reorderable row starts with
+│   ├── TodayList.js           # Today view: grip + checkbox + name rows of tasks due today/overdue
 │   ├── AddButton.js           # Shared icon-only "+" (sits beside the screen title)
 │   ├── HeaderModal.js  ConfirmModal.js  EcdPicker.js
 │   ├── DreamBoard.js          # Vision board grid + swipeable full-screen photo viewer (AsyncStorage)

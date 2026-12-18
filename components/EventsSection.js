@@ -11,6 +11,8 @@ import * as tasksApi from "../api/tasks";
 import EventModal from "./EventModal";
 import ScheduleEventModal from "./ScheduleEventModal";
 import CollapseToggle from "./CollapseToggle";
+import ReorderableList from "./ReorderableList";
+import DragGrip from "./DragGrip";
 import ConfirmModal from "./ConfirmModal";
 import {
   ActionSheet,
@@ -23,9 +25,23 @@ import {
   LoadingState,
 } from "./ui";
 import { formatDateKey } from "../utils/ecd";
-import { colors, spacing, type, HIT_TARGET } from "../theme";
+import { colors, radii, spacing, type, HIT_TARGET } from "../theme";
 
-export default function EventsSection({ onTasksAdded, onViewTodo, addRef }) {
+/**
+ * Event tasks are plain strings and may repeat, so each row gets a stable key
+ * from its name and how many times that name came before it (mirrors the web
+ * FE's `keyedTasks`).
+ */
+function keyedTasks(tasks) {
+  const seen = new Map();
+  return tasks.map((name, index) => {
+    const n = seen.get(name) ?? 0;
+    seen.set(name, n + 1);
+    return { name, index, key: `${name}#${n}` };
+  });
+}
+
+export default function EventsSection({ onTasksAdded, onViewTodo, addRef, onDragStateChange }) {
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -102,6 +118,22 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef }) {
       setError(err.message);
       // The dialog stays open; show the failure inside it too
       setEventModalState((s) => (s ? { ...s, error: err.message } : s));
+    }
+  };
+
+  // A task of the event dropped (grip drag or a screen reader's Move up/down)
+  // at index `to`: the event's task list is replaced once. No barrier.
+  const handleDropTask = async (event, from, to) => {
+    const tasks = [...event.tasks];
+    const [moved] = tasks.splice(from, 1);
+    tasks.splice(to, 0, moved);
+    try {
+      await eventsApi.update(event._id, { tasks });
+      await loadEvents();
+      setError(null);
+    } catch (err) {
+      await loadEvents();
+      setError(err.message);
     }
   };
 
@@ -248,11 +280,28 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef }) {
 
             {isOpen && (
               <View style={styles.body}>
-                {event.tasks.map((task, i) => (
+                {/* The event's tasks reorder by their grip (no barrier) */}
+                <ReorderableList
+                  items={keyedTasks(event.tasks)}
+                  getId={(row) => row.key}
+                  getLabel={(row) => row.name}
+                  onDragStateChange={onDragStateChange}
+                  onMove={(row, to) => handleDropTask(event, row.index, to)}
+                >
+                {({ name: task, key }, i, reorder) => (
                   <View
-                    key={i}
-                    style={[styles.taskRow, i > 0 && styles.taskDivider]}
+                    key={key}
+                    style={[
+                      styles.taskRow,
+                      i > 0 && styles.taskDivider,
+                      reorder.lifted && styles.taskRowLifted,
+                    ]}
                   >
+                    <DragGrip
+                      handle={reorder}
+                      testID={`event-task-grip-${key}`}
+                      style={styles.grip}
+                    />
                     <Text style={styles.taskNum}>{i + 1}</Text>
                     <Text style={styles.taskName}>{task}</Text>
                     <IconButton
@@ -264,7 +313,8 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef }) {
                       }
                     />
                   </View>
-                ))}
+                )}
+                </ReorderableList>
                 <Button
                   title="Add to todo"
                   variant="tonal"
@@ -374,7 +424,7 @@ const styles = StyleSheet.create({
   body: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.divider,
-    paddingLeft: spacing.lg,
+    paddingLeft: spacing.xs, // the grips take the left inset
     paddingRight: spacing.xs,
     paddingBottom: spacing.lg,
   },
@@ -383,6 +433,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.md,
     minHeight: HIT_TARGET + spacing.xs,
+  },
+  // The task being dragged, outlined in the brand colour
+  taskRowLifted: {
+    borderRadius: radii.md,
+    borderTopColor: "transparent",
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+    backgroundColor: colors.surface,
+  },
+  grip: {
+    marginRight: -spacing.sm,
   },
   taskDivider: {
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -403,6 +464,7 @@ const styles = StyleSheet.create({
   schedule: {
     marginTop: spacing.sm,
     marginRight: spacing.md,
+    marginLeft: spacing.md, // under the task names, past the grips
   },
   hint: {
     ...type.footnote,

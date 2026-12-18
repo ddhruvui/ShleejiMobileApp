@@ -98,7 +98,7 @@ async function renderSection(props = {}) {
 
 async function openMenu(label) {
   fireEvent.press(screen.getByLabelText(`More actions for ${label}`));
-  await screen.findByRole("button", { name: "Move up" });
+  await screen.findByRole("button", { name: "Cancel" });
 }
 
 function closeMenu() {
@@ -291,39 +291,30 @@ describe("project ⋯ menu", () => {
 });
 
 describe("project task rows", () => {
-  it("never offers a move across the dated/undated or done barrier", async () => {
+  it("moves tasks by their grip — no Move up/down in a task's ⋯ menu", async () => {
     await renderSection();
-
-    // Dated undone, first: down stays inside the dated group
     await openMenu("Get EODHD data");
-    expect(screen.getByRole("button", { name: "Move up" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Move down" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Edit task" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Move up" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Move down" })).toBeNull();
     closeMenu();
-
-    // Last dated undone: the next task is undated
-    await openMenu("Build the backtester");
-    expect(screen.getByRole("button", { name: "Move up" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Move down" })).toBeDisabled();
-    closeMenu();
-
-    // Only undated undone: above is dated, below is done
-    await openMenu("Pick a broker");
-    expect(screen.getByRole("button", { name: "Move up" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Move down" })).toBeDisabled();
-    closeMenu();
-
-    // Done, last: above is undone
-    await openMenu("Sketch the idea");
-    expect(screen.getByRole("button", { name: "Move up" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Move down" })).toBeDisabled();
-
-    // A disabled move does nothing at all
-    fireEvent.press(screen.getByRole("button", { name: "Move up" }));
-    await new Promise((r) => setTimeout(r, 700));
-    expect(projectsApi.update).not.toHaveBeenCalled();
   });
 
-  it("swaps within a group and mirrors the order into the todo", async () => {
+  it("never offers a grip move across the dated/undated or done barrier", async () => {
+    await renderSection();
+    const actions = (name) =>
+      screen.getByLabelText(`Reorder task ${name}`).props.accessibilityActions.map((a) => a.name);
+
+    // Dated undone: they move only between themselves
+    expect(actions("Get EODHD data")).toEqual(["moveDown"]);
+    expect(actions("Build the backtester")).toEqual(["moveUp"]);
+    // The only undated undone task: dated above, done below
+    expect(actions("Pick a broker")).toEqual([]);
+    // The only done task
+    expect(actions("Sketch the idea")).toEqual([]);
+  });
+
+  it("moves within a group and mirrors the order into the todo", async () => {
     const { onTasksChanged } = await renderSection();
     headersApi.getAll.mockResolvedValue([
       { _id: "h1", name: "Automated Stock Market", projectId: "p1" },
@@ -333,8 +324,9 @@ describe("project task rows", () => {
       { _id: "t2", priority: 1 },
     ]);
 
-    await openMenu("Get EODHD data");
-    fireEvent.press(screen.getByRole("button", { name: "Move down" }));
+    fireEvent(screen.getByLabelText("Reorder task Get EODHD data"), "accessibilityAction", {
+      nativeEvent: { actionName: "moveDown" },
+    });
 
     await waitFor(() =>
       expect(tasksApi.update).toHaveBeenCalledWith("t1", { priority: 1 }),

@@ -19,7 +19,10 @@ import {
   IconButton,
   LoadingState,
 } from "./ui";
-import { colors, spacing, type } from "../theme";
+import { colors, radii, spacing, type } from "../theme";
+import ReorderableList from "./ReorderableList";
+import DragGrip from "./DragGrip";
+import { targetPriority } from "../utils/reorder";
 
 /**
  * "7/3" → "7 Mar" — the badge's repeat icon carries the recurring marker
@@ -46,7 +49,7 @@ function formatLifeEventDate(date) {
   return `${day} ${SHORT_MONTHS[month - 1]}`;
 }
 
-export default function LifeEventsSection({ onTasksChanged, addRef }) {
+export default function LifeEventsSection({ onTasksChanged, addRef, onDragStateChange }) {
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -131,11 +134,11 @@ export default function LifeEventsSection({ onTasksChanged, addRef }) {
     }
   };
 
-  const handleMove = async (event, delta) => {
+  // A life event dropped (grip drag or a screen reader's Move up/down) at
+  // `priority`: one save — the server shifts the others — then reload.
+  const handleMove = async (event, priority) => {
     try {
-      await lifeEventsApi.update(event._id, {
-        priority: event.priority + delta,
-      });
+      await lifeEventsApi.update(event._id, { priority });
       await loadEvents();
       setError(null);
     } catch (err) {
@@ -167,7 +170,7 @@ export default function LifeEventsSection({ onTasksChanged, addRef }) {
   }
 
   // Rows stay in the server's priority order (the user's own order, changed
-  // with Move up/down) — deliberately not regrouped by upcoming month.
+  // by dragging a row's grip) — deliberately not regrouped by upcoming month.
   const menuIndex = events.findIndex((e) => e._id === menuId);
   const menuEvent = menuIndex >= 0 ? events[menuIndex] : null;
   const menuActions = menuEvent
@@ -177,20 +180,6 @@ export default function LifeEventsSection({ onTasksChanged, addRef }) {
           label: "Edit life event",
           icon: "pencil",
           onPress: () => setModalState({ mode: "edit", lifeEvent: menuEvent }),
-        },
-        {
-          key: "up",
-          label: "Move up",
-          icon: "arrow-up",
-          disabled: menuIndex === 0,
-          onPress: () => handleMove(menuEvent, -1),
-        },
-        {
-          key: "down",
-          label: "Move down",
-          icon: "arrow-down",
-          disabled: menuIndex === events.length - 1,
-          onPress: () => handleMove(menuEvent, 1),
         },
         {
           key: "delete",
@@ -212,13 +201,34 @@ export default function LifeEventsSection({ onTasksChanged, addRef }) {
 
       {events.length > 0 && (
         <Card padded={false} style={styles.list}>
-          {events.map((event, idx) => {
+          <ReorderableList
+            items={events}
+            getId={(event) => event._id}
+            getLabel={(event) => event.name}
+            gripLabel={(event) => `Reorder life event ${event.name}`}
+            onDragStateChange={onDragStateChange}
+            onMove={(event, to) =>
+              handleMove(
+                event,
+                targetPriority(
+                  events.map((e) => e.priority),
+                  to,
+                ),
+              )
+            }
+          >
+          {(event, idx, reorder) => {
             const when = formatLifeEventDate(event.date);
             return (
               <View
                 key={event._id}
-                style={[styles.row, idx > 0 && styles.rowDivider]}
+                style={[
+                  styles.row,
+                  idx > 0 && styles.rowDivider,
+                  reorder.lifted && styles.rowLifted,
+                ]}
               >
+                <DragGrip handle={reorder} style={styles.grip} />
                 {/* Same square checkbox as the todo's TaskCard */}
                 <Checkbox
                   checked={!!event.done}
@@ -269,7 +279,8 @@ export default function LifeEventsSection({ onTasksChanged, addRef }) {
                 />
               </View>
             );
-          })}
+          }}
+          </ReorderableList>
         </Card>
       )}
 
@@ -331,6 +342,17 @@ const styles = StyleSheet.create({
   rowDivider: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.divider,
+  },
+  // The life event being dragged, outlined in the brand colour
+  rowLifted: {
+    borderRadius: radii.md,
+    borderTopColor: "transparent",
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+    backgroundColor: colors.surface,
+  },
+  grip: {
+    marginRight: -spacing.xs,
   },
   checkbox: {
     marginLeft: spacing.xs,

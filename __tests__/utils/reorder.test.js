@@ -35,6 +35,26 @@ describe("moveBounds", () => {
   });
 });
 
+describe("moveBounds with other group keys", () => {
+  it("keeps a row inside its run of equal keys (Today: tasks by header)", () => {
+    const headers = ["work", "work", "home", "home", "home", "car"];
+    expect(moveBounds(headers, 0)).toEqual([0, 1]);
+    expect(moveBounds(headers, 3)).toEqual([2, 4]);
+    expect(moveBounds(headers, 5)).toEqual([5, 5]);
+  });
+
+  it("has no barrier when every row shares a key (headers, events)", () => {
+    expect(moveBounds([0, 0, 0, 0], 2)).toEqual([0, 3]);
+  });
+
+  it("handles three groups (project tasks: dated, undated, done)", () => {
+    const keys = ["dated", "dated", "undated", "done", "done"];
+    expect(moveBounds(keys, 2)).toEqual([2, 2]);
+    expect(clampMove(keys, 0, 4)).toBe(1);
+    expect(clampMove(keys, 4, 0)).toBe(3);
+  });
+});
+
 describe("clampMove", () => {
   it("stops an undone task above the first done one", () => {
     expect(clampMove(DONE, 0, 4)).toBe(2);

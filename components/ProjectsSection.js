@@ -27,14 +27,18 @@ import {
 import { todayDateKey } from "../utils/ecd";
 import { colors, radii, spacing, type } from "../theme";
 import CollapseToggle, { previewNames } from "./CollapseToggle";
+import ReorderableList from "./ReorderableList";
+import DragGrip from "./DragGrip";
 
 /**
- * Whether two tasks sit in the same movable group. The server sorts a
- * project's tasks into dated-undone, undated-undone and done, so a swap
- * across those lines would be reverted on the next write.
+ * The group a project task moves within (mirrors the web FE's `moveGroup`).
+ * The server sorts a project's tasks into dated-undone, undated-undone and
+ * done, so a drag across those lines would be reverted on the next write —
+ * the grip keeps each task inside its group.
  */
-function sameMoveGroup(a, b) {
-  return a.done === b.done && (a.done || !!a.date === !!b.date);
+function moveGroup(task) {
+  if (task.done) return "done";
+  return task.date ? "dated" : "undated";
 }
 
 /** `M/D` (e.g. 8/14); adds `/YY` when not the current year. */
@@ -63,7 +67,7 @@ function dateBadge(task, today = todayDateKey()) {
   return null;
 }
 
-export default function ProjectsSection({ onTasksChanged, addRef }) {
+export default function ProjectsSection({ onTasksChanged, addRef, onDragStateChange }) {
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -344,26 +348,34 @@ export default function ProjectsSection({ onTasksChanged, addRef }) {
     }
   };
 
-  const handleMoveTask = async (project, taskIndex, delta) => {
-    const target = taskIndex + delta;
+  /**
+   * A task dropped (grip drag or a screen reader's Move up/down) at index
+   * `to`: the task list is replaced once. When the moved task is linked to a
+   * todo task, the todo keeps the same relative order among linked tasks —
+   * the todo task takes the priority of the linked neighbour it passed (the
+   * backend shifts the rest), only when the todo had them the other way.
+   */
+  const handleDropTask = async (project, from, to) => {
     const tasks = [...project.tasks];
-    [tasks[taskIndex], tasks[target]] = [tasks[target], tasks[taskIndex]];
+    const [moved] = tasks.splice(from, 1);
+    tasks.splice(to, 0, moved);
     try {
       await replaceTasks(project, tasks);
-      // Mirror the swap into the todo when both tasks live there: the moved
-      // task takes the other's todo priority (the backend shifts the rest)
-      const moved = project.tasks[taskIndex];
-      const other = project.tasks[target];
-      if (moved.todoTaskId && other.todoTaskId) {
-        const header = await findProjectHeader(project);
-        if (header) {
+      if (moved.todoTaskId) {
+        const movedUp = to < from;
+        // The nearest linked task on the side the moved task passed
+        const neighbour = movedUp
+          ? tasks.slice(to + 1).find((t) => t.todoTaskId)
+          : [...tasks.slice(0, to)].reverse().find((t) => t.todoTaskId);
+        const header = neighbour ? await findProjectHeader(project) : null;
+        if (header && neighbour) {
           const todoTasks = await tasksApi.getAll(header._id);
           const movedTodo = todoTasks.find((t) => t._id === moved.todoTaskId);
-          const otherTodo = todoTasks.find((t) => t._id === other.todoTaskId);
+          const otherTodo = todoTasks.find((t) => t._id === neighbour.todoTaskId);
           const orderMismatch =
             movedTodo &&
             otherTodo &&
-            (delta === -1
+            (movedUp
               ? movedTodo.priority > otherTodo.priority
               : movedTodo.priority < otherTodo.priority);
           if (orderMismatch) {
@@ -444,32 +456,34 @@ export default function ProjectsSection({ onTasksChanged, addRef }) {
           onMoveDown={() => handleMoveProject(project, 1)}
           onDelete={() => setDeleteProjectTarget(project)}
         >
-          {project.tasks.map((task, taskIdx) => {
-            const prev = project.tasks[taskIdx - 1];
-            const next = project.tasks[taskIdx + 1];
-            // Moves never cross the done/undone barrier (same as the todo)
-            // nor the dated/undated one the server enforces among undone
-            // tasks, so the panel can't offer a swap the server undoes.
-            const canMoveUp = taskIdx > 0 && sameMoveGroup(prev, task);
-            const canMoveDown =
-              taskIdx < project.tasks.length - 1 && sameMoveGroup(next, task);
-            return (
+          {/* Tasks reorder by their grip, never across the done/undone
+              barrier (same as the todo) nor the dated/undated one the
+              server enforces among undone tasks */}
+          <ReorderableList
+            items={project.tasks}
+            getId={(task) => task.name}
+            groupOf={moveGroup}
+            getLabel={(task) => task.name}
+            gripLabel={(task) => `Reorder task ${task.name}`}
+            onDragStateChange={onDragStateChange}
+            onMove={(task, to) =>
+              handleDropTask(project, project.tasks.indexOf(task), to)
+            }
+          >
+          {(task, taskIdx, reorder) => (
               <ProjectTaskRow
-                key={`${task.name}-${taskIdx}`}
+                key={task.name}
                 task={task}
+                reorder={reorder}
                 busy={busy}
-                canMoveUp={canMoveUp}
-                canMoveDown={canMoveDown}
                 onToggleDone={() => handleToggleTaskDone(project, taskIdx)}
                 onEdit={() => setTaskModalState({ project, taskIndex: taskIdx })}
-                onMoveUp={() => handleMoveTask(project, taskIdx, -1)}
-                onMoveDown={() => handleMoveTask(project, taskIdx, 1)}
                 onDelete={() =>
                   setDeleteTaskTarget({ project, taskIndex: taskIdx })
                 }
               />
-            );
-          })}
+          )}
+          </ReorderableList>
           {project.tasks.length === 0 && (
             <Text style={styles.noTasksText}>
               No tasks yet — add the steps that get this project done.
@@ -676,13 +690,10 @@ function ProjectCard({
  */
 function ProjectTaskRow({
   task,
+  reorder,
   busy,
-  canMoveUp,
-  canMoveDown,
   onToggleDone,
   onEdit,
-  onMoveUp,
-  onMoveDown,
   onDelete,
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -701,20 +712,6 @@ function ProjectTaskRow({
       onPress: onEdit,
     },
     {
-      key: "up",
-      label: "Move up",
-      icon: "arrow-up",
-      disabled: busy || !canMoveUp,
-      onPress: onMoveUp,
-    },
-    {
-      key: "down",
-      label: "Move down",
-      icon: "arrow-down",
-      disabled: busy || !canMoveDown,
-      onPress: onMoveDown,
-    },
-    {
       key: "delete",
       label: "Delete task",
       icon: "trash-outline",
@@ -729,7 +726,16 @@ function ProjectTaskRow({
       {/* Checkbox, body and "⋯" are siblings so each is its own
           screen-reader stop; the whole row highlights while the body is
           pressed. */}
-      <View style={[styles.taskRow, pressed && styles.taskRowPressed]}>
+      <View
+        style={[
+          styles.taskRow,
+          reorder && styles.taskRowSortable,
+          pressed && styles.taskRowPressed,
+          reorder?.lifted && styles.taskRowLifted,
+        ]}
+      >
+        {/* The grip moves the task within its group (dated, undated, done) */}
+        {reorder ? <DragGrip handle={reorder} style={styles.grip} /> : null}
         <Checkbox
           checked={!!task.done}
           label={task.done ? `Mark "${task.name}" as not done` : `Mark "${task.name}" as done`}
@@ -834,6 +840,20 @@ const styles = StyleSheet.create({
   },
   taskRowPressed: {
     backgroundColor: colors.surfaceMuted,
+  },
+  // The grip takes the checkbox's left inset
+  taskRowSortable: {
+    paddingLeft: 0,
+  },
+  // The task being dragged, outlined in the brand colour
+  taskRowLifted: {
+    borderRadius: radii.md,
+    borderTopColor: "transparent",
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+  },
+  grip: {
+    marginRight: -spacing.xs,
   },
   checkbox: {
     marginLeft: spacing.xs,

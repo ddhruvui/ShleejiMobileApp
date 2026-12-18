@@ -121,3 +121,36 @@ describe("TodayList", () => {
     });
   });
 });
+
+describe("TodayList — reorder", () => {
+  const SAME_HEADER = [
+    { _id: "a", headerId: "w", name: "Pay rent", done: false, priority: 0, notes: "", ecd: null },
+    { _id: "b", headerId: "w", name: "Call bank", done: false, priority: 2, notes: "", ecd: null },
+    { _id: "c", headerId: "h", name: "Water plants", done: false, priority: 0, notes: "", ecd: null },
+  ];
+
+  it("shows a grip per row only when the screen can save moves", () => {
+    const { rerender } = render(<TodayList tasks={SAME_HEADER} onToggleDone={jest.fn()} />);
+    expect(screen.queryByLabelText("Reorder Pay rent")).toBeNull();
+    rerender(<TodayList tasks={SAME_HEADER} onToggleDone={jest.fn()} onMove={jest.fn()} />);
+    expect(screen.getByLabelText("Reorder Pay rent")).toBeTruthy();
+  });
+
+  it("moves a task only among its own header's tasks", () => {
+    render(<TodayList tasks={SAME_HEADER} onToggleDone={jest.fn()} onMove={jest.fn()} />);
+    const actions = (name) =>
+      screen.getByLabelText(`Reorder ${name}`).props.accessibilityActions.map((a) => a.name);
+    expect(actions("Pay rent")).toEqual(["moveDown"]);
+    expect(actions("Call bank")).toEqual(["moveUp"]);
+    expect(actions("Water plants")).toEqual([]); // the only Home task
+  });
+
+  it("saves a move as the priority of the task it lands on", () => {
+    const onMove = jest.fn(() => Promise.resolve());
+    render(<TodayList tasks={SAME_HEADER} onToggleDone={jest.fn()} onMove={onMove} />);
+    fireEvent(screen.getByLabelText("Reorder Pay rent"), "accessibilityAction", {
+      nativeEvent: { actionName: "moveDown" },
+    });
+    expect(onMove).toHaveBeenCalledWith(SAME_HEADER[0], 2);
+  });
+});
