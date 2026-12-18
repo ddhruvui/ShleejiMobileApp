@@ -233,7 +233,9 @@ nothing to change before a commit or a publish.
   into ordered tasks/steps ("get data from EODHD", "get data from Nasdaq",
   "deploy to cpu"). Projects are ordered by dragging the grip in the
   project's title row (header-style priority) and each project's tasks are added, edited,
-  reordered (by their grip), completed and deleted with the same interactions as the todo —
+  reordered (by their grip), completed, copied and deleted with the same interactions as the todo
+  (**Copy task** in a task's "⋯" menu opens Add task prefilled with its name,
+  notes and date, to tweak and add as a new task) —
   done tasks always drop to the bottom, **dated tasks always sit above the
   undated ones** (a step with a date is already committed to the todo, so it
   outranks the backlog), and moves never cross either barrier. Each task can carry free-text **notes** (shown under

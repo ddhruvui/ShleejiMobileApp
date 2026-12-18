@@ -28,6 +28,9 @@ export default function ProjectTaskModal({
   visible,
   projectName,
   task, // { name, notes, date } when editing; undefined when adding
+  // Adding only: start from these values — "Copy task" prefills the copied
+  // task's name, notes and date, ready to tweak and add as a new task
+  initial,
   busy = false, // true while the parent's save is in flight — blocks a dup submit
   onConfirm,
   onCancel,
@@ -43,10 +46,11 @@ export default function ProjectTaskModal({
 
   useEffect(() => {
     if (visible) {
-      setName(task ? task.name : "");
-      setNotes(task && task.notes ? task.notes : "");
-      setMode(task && task.date ? "date" : "none");
-      setDateVal(task && task.date ? task.date : todayInputVal());
+      const start = task ?? initial;
+      setName(start ? start.name : "");
+      setNotes(start && start.notes ? start.notes : "");
+      setMode(start && start.date ? "date" : "none");
+      setDateVal(start && start.date ? start.date : todayInputVal());
       setShowDatePicker(false);
       setTimeout(() => nameRef.current?.focus(), 250);
     }
