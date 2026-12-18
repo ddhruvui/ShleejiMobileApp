@@ -12,9 +12,9 @@ jest.mock("../../api/calls", () => ({
 }));
 
 const CALLS = [
-  { _id: "c1", name: "Grandma", frequency: "biweekly", done: true },
-  { _id: "c2", name: "Alex (college)", frequency: "monthly", done: false },
-  { _id: "c3", name: "Uncle Raj", frequency: "monthly", done: false },
+  { _id: "c1", name: "Grandma", frequency: "biweekly", done: true, priority: 0 },
+  { _id: "c2", name: "Alex (college)", frequency: "monthly", done: false, priority: 1 },
+  { _id: "c3", name: "Uncle Raj", frequency: "monthly", done: false, priority: 2 },
 ];
 
 beforeEach(() => {
@@ -151,5 +151,25 @@ describe("CallsScreen", () => {
     expect(await screen.findByText("Network request failed")).toBeTruthy();
     fireEvent.press(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("Grandma")).toBeTruthy();
+  });
+});
+
+describe("CallsScreen — reorder", () => {
+  it("puts a grip on every person, moving only within their section", async () => {
+    render(<CallsScreen />);
+    const actions = async (name) =>
+      (await screen.findByLabelText(`Reorder ${name}`)).props.accessibilityActions.map((a) => a.name);
+    expect(await actions("Grandma")).toEqual([]); // alone in Biweekly
+    expect(await actions("Alex (college)")).toEqual(["moveDown"]);
+    expect(await actions("Uncle Raj")).toEqual(["moveUp"]);
+  });
+
+  it("saves a move as the priority of the person it lands on, then reloads", async () => {
+    render(<CallsScreen />);
+    fireEvent(await screen.findByLabelText("Reorder Uncle Raj"), "accessibilityAction", {
+      nativeEvent: { actionName: "moveUp" },
+    });
+    await waitFor(() => expect(callsApi.update).toHaveBeenCalledWith("c3", { priority: 1 }));
+    await waitFor(() => expect(callsApi.getAll).toHaveBeenCalledTimes(2));
   });
 });

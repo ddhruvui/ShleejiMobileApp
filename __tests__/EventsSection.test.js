@@ -261,3 +261,27 @@ describe("EventsSection", () => {
     expect(screen.getByRole("button", { name: "Delete" })).toBeTruthy();
   });
 });
+
+describe("EventsSection — reorder tasks", () => {
+  it("moves an event's task by its grip and saves the new task list once", async () => {
+    eventsApi.update.mockResolvedValue({});
+    renderSection();
+    const grip = await screen.findByLabelText("Reorder Procure onion");
+    expect(grip.props.accessibilityActions.map((a) => a.name)).toEqual(["moveDown"]);
+
+    fireEvent(grip, "accessibilityAction", { nativeEvent: { actionName: "moveDown" } });
+    await waitFor(() =>
+      expect(eventsApi.update).toHaveBeenCalledWith("e1", {
+        tasks: ["Procure bun", "Procure onion", "Grill patties"],
+      }),
+    );
+    expect(eventsApi.update).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(eventsApi.getAll).toHaveBeenCalledTimes(2)); // reload
+  });
+
+  it("puts the expand/collapse chevron after the ⋯ button", async () => {
+    renderSection();
+    expect(await screen.findByLabelText("Collapse Burger Night")).toBeTruthy();
+    expect(screen.getByLabelText("Expand Movie Night")).toBeTruthy();
+  });
+});

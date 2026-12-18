@@ -806,6 +806,8 @@ export default function TodoScreen() {
               await handleToggleDone(task.headerId)(task._id);
               if (alsoMakeUp) await handleMakeUp(task._id);
             }}
+            onMove={(task, priority) => handleMoveTask(task.headerId)(task._id, priority)}
+            onDragStateChange={setDragging}
           />
         )}
 
@@ -816,19 +818,32 @@ export default function TodoScreen() {
             onTasksAdded={loadAll}
             onViewTodo={() => setPanel(null)}
             addRef={eventsAddRef}
+            onDragStateChange={setDragging}
           />
         )}
 
         {panel === "lifeEvents" && (
-          <LifeEventsSection onTasksChanged={loadAll} addRef={lifeEventsAddRef} />
+          <LifeEventsSection
+            onTasksChanged={loadAll}
+            addRef={lifeEventsAddRef}
+            onDragStateChange={setDragging}
+          />
         )}
 
         {panel === "goals" && (
-          <GoalsSection onTasksChanged={loadAll} addRef={goalsAddRef} />
+          <GoalsSection
+            onTasksChanged={loadAll}
+            addRef={goalsAddRef}
+            onDragStateChange={setDragging}
+          />
         )}
 
         {panel === "projects" && (
-          <ProjectsSection onTasksChanged={loadAll} addRef={projectsAddRef} />
+          <ProjectsSection
+            onTasksChanged={loadAll}
+            addRef={projectsAddRef}
+            onDragStateChange={setDragging}
+          />
         )}
 
         {panel === "vacation" && (
@@ -870,7 +885,6 @@ export default function TodoScreen() {
           <ReorderableList
             items={headers}
             getId={(header) => header._id}
-            isDone={() => false}
             getLabel={(header) => header.name}
             gripLabel={(header) => `Reorder header ${header.name}`}
             onDragStateChange={setDragging}
@@ -933,7 +947,7 @@ export default function TodoScreen() {
                   <ReorderableList
                     items={visibleTasks}
                     getId={(task) => task._id}
-                    isDone={(task) => task.done}
+                    groupOf={(task) => task.done}
                     getLabel={(task) => task.name}
                     onDragStateChange={setDragging}
                     onMove={(task, to) =>
@@ -1028,11 +1042,33 @@ export default function TodoScreen() {
                       testID={`toggle-date-${group.key}`}
                     />
                   </View>
-                  {dateSections.isOpen(group.key) &&
-                    group.tasks.map((task) =>
-                    renderTaskCard(task, {
-                      headerName: headerNameById.get(task.headerId),
-                    }),
+                  {/* A task moves only among its own header's tasks here
+                      (each header's tasks sit together, header order first),
+                      saved as that header's task order */}
+                  {dateSections.isOpen(group.key) && (
+                    <ReorderableList
+                      items={group.tasks}
+                      getId={(task) => task._id}
+                      groupOf={(task) => task.headerId}
+                      getLabel={(task) => task.name}
+                      onDragStateChange={setDragging}
+                      onMove={(task, to) =>
+                        handleMoveTask(task.headerId)(
+                          task._id,
+                          targetPriority(
+                            group.tasks.map((t) => t.priority),
+                            to,
+                          ),
+                        )
+                      }
+                    >
+                      {(task, _i, reorder) =>
+                        renderTaskCard(task, {
+                          reorder,
+                          headerName: headerNameById.get(task.headerId),
+                        })
+                      }
+                    </ReorderableList>
                   )}
                 </Card>
               ))}

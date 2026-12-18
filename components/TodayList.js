@@ -5,13 +5,21 @@ import { colors, radii, spacing, type } from "../theme";
 import { TODAY_QUOTE } from "../utils/restart";
 import { makeUpDayPhrase } from "../utils/goalSync";
 import MakeUpTickModal from "./MakeUpTickModal";
+import ReorderableList from "./ReorderableList";
+import DragGrip from "./DragGrip";
+import { targetPriority } from "../utils/reorder";
 
 /**
  * Today (mirrors web FE `TodayList`): one flat list of the open tasks due
- * today or overdue — no headers, dates, edit, delete, move or repeat info.
- * A row is a checkbox and the task name; ticking it marks the task done, and
- * the refetch drops it from the list. Rows deliberately have no tap/long-press
- * body: there is nothing to edit here.
+ * today or overdue — no headers, dates, edit, delete or repeat info.
+ * A row is a grip, a checkbox and the task name; ticking it marks the task
+ * done, and the refetch drops it from the list. Rows deliberately have no
+ * tap/long-press body: there is nothing to edit here.
+ *
+ * With `onMove`, a row's grip reorders it among **its own header's** tasks
+ * (Today lists each header's tasks together): `onMove(task, priority)` saves
+ * it as that header's task order. `onDragStateChange` stops the screen's
+ * ScrollView while a row is dragged.
  *
  * Above the list: the standing quote, every day, and — once the history has
  * been wiped with POST /restart — "Restarted from **<date>** · Day N" with
@@ -22,6 +30,8 @@ export default function TodayList({
   onToggleDone,
   streakFor,
   restart = null,
+  onMove,
+  onDragStateChange,
 }) {
   const [asking, setAsking] = useState(null);
 
@@ -90,7 +100,23 @@ export default function TodayList({
     <>
       {intro}
       <Card padded={false} style={styles.card} testID="today-list">
-        {tasks.map((task, idx) => {
+        <ReorderableList
+          items={tasks}
+          getId={(task) => task._id}
+          groupOf={(task) => task.headerId}
+          getLabel={(task) => task.name}
+          onDragStateChange={onDragStateChange}
+          onMove={(task, to) =>
+            onMove?.(
+              task,
+              targetPriority(
+                tasks.map((t) => t.priority),
+                to,
+              ),
+            )
+          }
+        >
+        {(task, idx, reorder) => {
           const streak = streakFor?.(task);
           const missed = streak?.makeUp
             ? makeUpDayPhrase(streak.makeUp.dueDate)
@@ -98,8 +124,16 @@ export default function TodayList({
           return (
             <View
               key={task._id}
-              style={[styles.row, idx === 0 && styles.firstRow]}
+              style={[
+                styles.row,
+                onMove && styles.rowSortable,
+                idx === 0 && styles.firstRow,
+                reorder.lifted && styles.rowLifted,
+              ]}
             >
+              {onMove ? (
+                <DragGrip handle={reorder} testID={`today-grip-${task._id}`} />
+              ) : null}
               <Checkbox
                 checked={false}
                 label={`Mark "${task.name}" as done`}
@@ -127,7 +161,8 @@ export default function TodayList({
               ) : null}
             </View>
           );
-        })}
+        }}
+        </ReorderableList>
       </Card>
       {makeUpDialog}
     </>
@@ -186,6 +221,17 @@ const styles = StyleSheet.create({
   },
   firstRow: {
     borderTopWidth: 0,
+  },
+  // The grip takes the checkbox's left inset
+  rowSortable: {
+    paddingLeft: 0,
+  },
+  // The row being dragged, outlined in the brand colour
+  rowLifted: {
+    borderRadius: radii.md,
+    borderTopColor: "transparent",
+    borderWidth: 1.5,
+    borderColor: colors.primary,
   },
   checkbox: {
     marginLeft: spacing.xs,

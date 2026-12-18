@@ -2,9 +2,9 @@
  * API service for Calls collection (people to ring biweekly or monthly).
  *
  * Endpoints:
- *   GET    /calls          – get all calls sorted by createdAt ASC
- *   POST   /calls          – create new call { name, frequency }
- *   PUT    /calls/:id      – update call { name?, frequency?, done? }
+ *   GET    /calls          – get all calls sorted by priority ASC
+ *   POST   /calls          – create new call { name, frequency } (appended at the end)
+ *   PUT    /calls/:id      – update call { name?, frequency?, done?, priority? }
  *   DELETE /calls/:id      – delete call
  *
  * The backend's nightly cron resets `done` for biweekly calls on the 15th
@@ -13,7 +13,7 @@
 
 import { apiFetch } from "./client";
 
-/** GET /calls — returns all calls sorted by createdAt ASC */
+/** GET /calls — returns all calls sorted by priority ASC */
 export const getAll = () => apiFetch("/calls");
 
 /** POST /calls — creates a new call ({ name, frequency }) */
@@ -23,7 +23,8 @@ export const create = (body) =>
     body: JSON.stringify(body),
   });
 
-/** PUT /calls/:id — updates name/frequency/done (done→true stamps doneAt) */
+/** PUT /calls/:id — updates name/frequency/done/priority (done→true stamps doneAt;
+ *  a priority change shifts the calls in between) */
 export const update = (id, body) =>
   apiFetch(`/calls/${id}`, {
     method: "PUT",

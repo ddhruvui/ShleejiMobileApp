@@ -25,6 +25,8 @@ import {
 } from "./ui";
 import { colors, radii, spacing, type } from "../theme";
 import CollapseToggle, { previewNames } from "./CollapseToggle";
+import ReorderableList from "./ReorderableList";
+import DragGrip from "./DragGrip";
 import {
   ONE_STEP_HEADER,
   daysLabel,
@@ -48,7 +50,7 @@ function sortSteps(steps) {
   ];
 }
 
-export default function GoalsSection({ onTasksChanged, addRef }) {
+export default function GoalsSection({ onTasksChanged, addRef, onDragStateChange }) {
   const [goals, setGoals] = useState([]);
   /** Current/best streak of a started step, keyed by lower-cased step name. */
   const [streaks, setStreaks] = useState(null);
@@ -155,24 +157,21 @@ export default function GoalsSection({ onTasksChanged, addRef }) {
     }
   };
 
-  /** Reorder steps inside a goal — the step list is replaced wholesale.
-   * Indices address the sorted (started-first) list the section renders, and
-   * moves never cross the started/pending barrier. */
-  const handleMoveStep = async (goal, stepIndex, delta) => {
+  /** A step dropped (grip drag or a screen reader's Move up/down) at index
+   * `to` of the sorted (started-first) list the card renders: the step list
+   * is replaced wholesale, once. The grip never crosses the started/pending
+   * barrier (`groupOf` below). */
+  const handleDropStep = async (goal, from, to) => {
     const steps = sortSteps(goal.steps);
-    const target = stepIndex + delta;
-    if (target < 0 || target >= steps.length) return;
-    const crossesBarrier =
-      (steps[stepIndex].status !== "pending") !==
-      (steps[target].status !== "pending");
-    if (crossesBarrier) return;
-    [steps[stepIndex], steps[target]] = [steps[target], steps[stepIndex]];
-    setBusyStep(`${goal._id}:${stepIndex}`);
+    const [moved] = steps.splice(from, 1);
+    steps.splice(to, 0, moved);
+    setBusyStep(`${goal._id}:${to}`);
     try {
       await goalsApi.update(goal._id, { steps });
       await loadGoals();
       setError(null);
     } catch (err) {
+      await loadGoals();
       setError(err.message);
     } finally {
       setBusyStep(null);
@@ -399,26 +398,31 @@ export default function GoalsSection({ onTasksChanged, addRef }) {
             onMoveGoal={(delta) => handleMoveGoal(goal, delta)}
             onDeleteGoal={() => setDeleteTarget(goal)}
           >
-            {steps.map((step, i) => {
+            {/* Steps reorder by their grip and never leave their group —
+                under-progress above the pending backlog, mirroring the
+                todo's done/undone barrier */}
+            <ReorderableList
+              items={steps}
+              getId={(step) => step.name}
+              groupOf={(step) => step.status !== "pending"}
+              getLabel={(step) => step.name}
+              gripLabel={(step) => `Reorder step ${step.name}`}
+              onDragStateChange={onDragStateChange}
+              onMove={(step, to) => handleDropStep(goal, steps.indexOf(step), to)}
+            >
+            {(step, i, reorder) => {
               const started = step.status !== "pending";
               const isLast = i === steps.length - 1;
               return (
                 <StepRow
-                  key={`${step.name}-${i}`}
+                  key={step.name}
                   step={step}
+                  reorder={reorder}
                   started={started}
                   isLast={isLast}
                   days={stepDays(step)}
                   streak={streakFor(streaks, step.name)}
                   busy={busyStep === `${goal._id}:${i}`}
-                  // Moves stay inside the step's own group — mirrors the
-                  // todo's done/undone barrier
-                  canMoveUp={
-                    i > 0 && (steps[i - 1].status !== "pending") === started
-                  }
-                  canMoveDown={
-                    !isLast && (steps[i + 1].status !== "pending") === started
-                  }
                   onToggle={() =>
                     started
                       ? handlePauseStep(goal, i)
@@ -427,12 +431,11 @@ export default function GoalsSection({ onTasksChanged, addRef }) {
                   onSetDays={() =>
                     setDaysTarget({ goal, index: i, mode: "edit" })
                   }
-                  onMoveUp={() => handleMoveStep(goal, i, -1)}
-                  onMoveDown={() => handleMoveStep(goal, i, 1)}
                   onDelete={() => setDeleteStepTarget({ goal, index: i })}
                 />
               );
-            })}
+            }}
+            </ReorderableList>
           </GoalCard>
         );
       })}
@@ -650,17 +653,14 @@ function GoalCard({
  */
 function StepRow({
   step,
+  reorder,
   started,
   isLast,
   days,
   streak,
   busy,
-  canMoveUp,
-  canMoveDown,
   onToggle,
   onSetDays,
-  onMoveUp,
-  onMoveDown,
   onDelete,
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -685,20 +685,6 @@ function StepRow({
         ]
       : []),
     {
-      key: "up",
-      label: "Move up",
-      icon: "arrow-up",
-      disabled: busy || !canMoveUp,
-      onPress: onMoveUp,
-    },
-    {
-      key: "down",
-      label: "Move down",
-      icon: "arrow-down",
-      disabled: busy || !canMoveDown,
-      onPress: onMoveDown,
-    },
-    {
       key: "delete",
       label: "Delete step",
       icon: "trash-outline",
@@ -716,10 +702,14 @@ function StepRow({
       <View
         style={[
           styles.stepRow,
+          reorder && styles.stepRowSortable,
           isLast && styles.stepRowLast,
           pressed && styles.stepRowPressed,
+          reorder?.lifted && styles.stepRowLifted,
         ]}
       >
+        {/* The grip moves the step within its group (started or backlog) */}
+        {reorder ? <DragGrip handle={reorder} style={styles.grip} /> : null}
         {/* Checkbox drives the step lifecycle: checked = under progress.
             Deliberately no done styling — a started step is active, not
             finished. */}
@@ -854,6 +844,20 @@ const styles = StyleSheet.create({
   stepRowLast: {
     borderBottomLeftRadius: radii.lg,
     borderBottomRightRadius: radii.lg,
+  },
+  // The grip takes the checkbox's left inset
+  stepRowSortable: {
+    paddingLeft: 0,
+  },
+  // The step being dragged, outlined in the brand colour
+  stepRowLifted: {
+    borderRadius: radii.md,
+    borderTopColor: "transparent",
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+  },
+  grip: {
+    marginRight: -spacing.xs,
   },
   stepRowPressed: {
     backgroundColor: colors.surfaceMuted,

@@ -155,8 +155,8 @@ describe("LifeEventsSection", () => {
         name: "More actions for Mom's birthday",
       }),
     );
-    // Move up is unavailable for the first row
-    expect(screen.getByRole("button", { name: "Move up" })).toBeDisabled();
+    // Moving is the grip's job, not the menu's
+    expect(screen.queryByRole("button", { name: "Move up" })).toBeNull();
     fireEvent.press(screen.getByRole("button", { name: "Edit life event" }));
 
     // The edit sheet opens only after the menu has closed
@@ -180,14 +180,12 @@ describe("LifeEventsSection", () => {
     expect(onTasksChanged).toHaveBeenCalledTimes(1);
   });
 
-  it("moves a life event down from the ⋯ menu", async () => {
+  it("moves a life event down from its grip (screen reader's Move down)", async () => {
     renderSection();
-    fireEvent.press(
-      await screen.findByRole("button", {
-        name: "More actions for Mom's birthday",
-      }),
-    );
-    fireEvent.press(screen.getByRole("button", { name: "Move down" }));
+    const grip = await screen.findByLabelText("Reorder life event Mom's birthday");
+    // The first row can only go down
+    expect(grip.props.accessibilityActions.map((a) => a.name)).toEqual(["moveDown"]);
+    fireEvent(grip, "accessibilityAction", { nativeEvent: { actionName: "moveDown" } });
     await waitFor(() =>
       expect(lifeEventsApi.update).toHaveBeenCalledWith("l1", { priority: 1 }),
     );
@@ -196,13 +194,9 @@ describe("LifeEventsSection", () => {
   it("keeps the error banner after a failed move (the reload must not clear it)", async () => {
     lifeEventsApi.update.mockRejectedValueOnce(new Error("Server down"));
     renderSection();
-    fireEvent.press(
-      await screen.findByRole("button", {
-        name: "More actions for Mom's birthday",
-      }),
-    );
+    const grip = await screen.findByLabelText("Reorder life event Mom's birthday");
     const loads = lifeEventsApi.getAll.mock.calls.length;
-    fireEvent.press(screen.getByRole("button", { name: "Move down" }));
+    fireEvent(grip, "accessibilityAction", { nativeEvent: { actionName: "moveDown" } });
     expect(await screen.findByText("Action failed: Server down")).toBeTruthy();
     await waitFor(() => expect(lifeEventsApi.getAll.mock.calls.length).toBe(loads + 1));
     expect(screen.getByText("Action failed: Server down")).toBeTruthy();

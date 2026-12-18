@@ -18,7 +18,10 @@ import {
   SectionHeader,
   SkeletonList,
 } from "../components/ui";
-import { colors, spacing, type, useBottomClearance } from "../theme";
+import { colors, radii, spacing, type, useBottomClearance } from "../theme";
+import ReorderableList from "../components/ReorderableList";
+import DragGrip from "../components/DragGrip";
+import { targetPriority } from "../utils/reorder";
 
 const SECTIONS = [
   { frequency: "biweekly", title: "Biweekly" },
@@ -37,6 +40,8 @@ export default function CallsScreen() {
   const [modalState, setModalState] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [menuTarget, setMenuTarget] = useState(null);
+  // A person is being dragged by their grip: the list stops scrolling meanwhile
+  const [dragging, setDragging] = useState(false);
 
   /* ── Load all calls ── */
   const loadAll = useCallback(async () => {
@@ -91,6 +96,20 @@ export default function CallsScreen() {
     }
   };
 
+  // A person dropped (grip drag or a screen reader's Move up/down) at
+  // `priority` within their section: one save — the server shifts the
+  // others — then reload.
+  const handleMoveCall = async (call, priority) => {
+    try {
+      await callsApi.update(call._id, { priority });
+      await loadAll();
+      setActionError(null);
+    } catch (err) {
+      await loadAll();
+      setActionError(err.message);
+    }
+  };
+
   const handleDelete = async () => {
     const target = deleteTarget;
     if (!target) return;
@@ -110,9 +129,14 @@ export default function CallsScreen() {
 
   /* ── Render ── */
 
-  const renderCallRow = (call, idx) => (
-    // Checkbox, name and "⋯" are siblings so each is its own screen-reader stop.
-    <View key={call._id} style={[styles.row, idx > 0 && styles.rowDivider]}>
+  const renderCallRow = (call, idx, reorder) => (
+    // Grip, checkbox, name and "⋯" are siblings so each is its own
+    // screen-reader stop.
+    <View
+      key={call._id}
+      style={[styles.row, idx > 0 && styles.rowDivider, reorder.lifted && styles.rowLifted]}
+    >
+      <DragGrip handle={reorder} style={styles.grip} />
       <Checkbox
         checked={call.done}
         tone="success"
@@ -174,6 +198,7 @@ export default function CallsScreen() {
         // the default "never" the first tap on a sheet's Save only dismissed
         // the keyboard and the press was lost.
         keyboardShouldPersistTaps="handled"
+        scrollEnabled={!dragging}
         contentContainerStyle={[styles.listContent, { paddingBottom: bottomClearance }]}
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -217,7 +242,25 @@ export default function CallsScreen() {
                     style={styles.progress}
                   />
                   <Card padded={false} style={styles.sectionCard}>
-                    {sectionCalls.map(renderCallRow)}
+                    {/* People reorder within their section by their grip */}
+                    <ReorderableList
+                      items={sectionCalls}
+                      getId={(call) => call._id}
+                      getLabel={(call) => call.name}
+                      gripLabel={(call) => `Reorder ${call.name}`}
+                      onDragStateChange={setDragging}
+                      onMove={(call, to) =>
+                        handleMoveCall(
+                          call,
+                          targetPriority(
+                            sectionCalls.map((c) => c.priority),
+                            to,
+                          ),
+                        )
+                      }
+                    >
+                      {renderCallRow}
+                    </ReorderableList>
                   </Card>
                 </>
               )}
@@ -327,6 +370,16 @@ const styles = StyleSheet.create({
     paddingRight: spacing.xs,
     paddingLeft: spacing.xs,
     backgroundColor: colors.surface,
+  },
+  // The person being dragged, outlined in the brand colour
+  rowLifted: {
+    borderRadius: radii.md,
+    borderTopColor: "transparent",
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+  },
+  grip: {
+    marginRight: -spacing.xs,
   },
   rowDivider: {
     borderTopWidth: StyleSheet.hairlineWidth,

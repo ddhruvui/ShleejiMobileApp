@@ -552,11 +552,33 @@ describe("TodoScreen — drag to reorder", () => {
     expect(screen.queryByRole("button", { name: "Move down" })).toBeNull();
   });
 
-  it("shows no grips in By Date, where headers are mixed", async () => {
+  it("moves a task only among its own header's tasks in a By Date group", async () => {
+    tasksApi.getAll.mockImplementation((id) =>
+      Promise.resolve(
+        id === "w"
+          ? [
+              { ...TASKS.w[0], priority: 0 },
+              { ...TASKS.w[1], priority: 1, ecd: { type: "date", value: today } },
+              TASKS.w[2],
+            ]
+          : TASKS[id],
+      ),
+    );
     await renderTodo();
     fireEvent.press(screen.getByRole("tab", { name: "By date" }));
     await screen.findByText("Review roadmap");
-    expect(screen.queryByTestId("grip-t1")).toBeNull();
+
+    const actions = (name) =>
+      screen.getByLabelText(`Reorder ${name}`).props.accessibilityActions.map((a) => a.name);
+    // Today's group: Work's two tasks, then the One Step habit
+    expect(actions("Review roadmap")).toEqual(["moveDown"]);
+    expect(actions("Fix flaky CI")).toEqual(["moveUp"]);
+    expect(actions("Walk 20 min")).toEqual([]);
+
+    fireEvent(screen.getByLabelText("Reorder Review roadmap"), "accessibilityAction", {
+      nativeEvent: { actionName: "moveDown" },
+    });
+    await waitFor(() => expect(tasksApi.update).toHaveBeenCalledWith("t1", { priority: 1 }));
   });
 
   it("drags a task up and saves the move once, at the new priority", async () => {
