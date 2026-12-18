@@ -1,12 +1,10 @@
 /**
  * Base HTTP client for the TaskAtHand API.
- * Base URL: https://task-at-hand-be.vercel.app
- * For local use - http://10.0.2.2:3002
+ * The base URL is chosen by the bundle (dev server -> local test backend,
+ * published bundle -> production); see ./config.js. Never hardcode it here.
  */
 
-import { Platform } from "react-native";
-
-const BASE_URL = "https://task-at-hand-be.vercel.app";
+import { BASE_URL } from "./config";
 
 export async function apiFetch(path, options = {}) {
   const res = await fetch(`${BASE_URL}${path}`, {
