@@ -232,17 +232,18 @@ describe("adding a project through addRef.openAdd()", () => {
 });
 
 describe("project ⋯ menu", () => {
-  it("disables Move up on the first project and Move down on the last", async () => {
+  it("moves projects by their grip — no Move up/down in the project's ⋯ menu", async () => {
     await renderSection();
+    const actions = (name) =>
+      screen.getByLabelText(`Reorder project ${name}`).props.accessibilityActions.map((a) => a.name);
+    expect(actions("Automated Stock Market")).toEqual(["moveDown"]);
+    expect(actions("Learn Piano")).toEqual(["moveUp"]);
 
     await openMenu("Automated Stock Market");
-    expect(screen.getByRole("button", { name: "Move up" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Move down" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Rename project" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Move up" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Move down" })).toBeNull();
     closeMenu();
-
-    await openMenu("Learn Piano");
-    expect(screen.getByRole("button", { name: "Move up" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Move down" })).toBeDisabled();
   });
 
   it("deletes a project after the sheet closes and the dialog confirms", async () => {
@@ -267,8 +268,9 @@ describe("project ⋯ menu", () => {
   it("moves a project with a priority write, then reloads the todo", async () => {
     const { onTasksChanged } = await renderSection();
 
-    await openMenu("Automated Stock Market");
-    fireEvent.press(screen.getByRole("button", { name: "Move down" }));
+    fireEvent(screen.getByLabelText("Reorder project Automated Stock Market"), "accessibilityAction", {
+      nativeEvent: { actionName: "moveDown" },
+    });
 
     await waitFor(() =>
       expect(projectsApi.update).toHaveBeenCalledWith("p1", { priority: 1 }),
@@ -281,8 +283,9 @@ describe("project ⋯ menu", () => {
     projectsApi.update.mockRejectedValueOnce(new Error("Server down"));
     const loads = projectsApi.getAll.mock.calls.length;
 
-    await openMenu("Automated Stock Market");
-    fireEvent.press(screen.getByRole("button", { name: "Move down" }));
+    fireEvent(screen.getByLabelText("Reorder project Automated Stock Market"), "accessibilityAction", {
+      nativeEvent: { actionName: "moveDown" },
+    });
 
     expect(await screen.findByText("Action failed: Server down")).toBeTruthy();
     await waitFor(() => expect(projectsApi.getAll.mock.calls.length).toBe(loads + 1));

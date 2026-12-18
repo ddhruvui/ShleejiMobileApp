@@ -6,9 +6,9 @@
  * event with the selected tasks under it — the template is never consumed.
  *
  * Endpoints:
- *   GET    /events           – get all events sorted by name ASC
+ *   GET    /events           – get all events sorted by priority ASC
  *   POST   /events           – create new event { name, tasks }
- *   PUT    /events/:id       – update event name and/or task list
+ *   PUT    /events/:id       – update event name, task list and/or priority
  *   DELETE /events/:id       – delete event template
  */
 

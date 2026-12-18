@@ -27,6 +27,7 @@ import { colors, radii, spacing, type } from "../theme";
 import CollapseToggle, { previewNames } from "./CollapseToggle";
 import ReorderableList from "./ReorderableList";
 import DragGrip from "./DragGrip";
+import { targetPriority } from "../utils/reorder";
 import {
   ONE_STEP_HEADER,
   daysLabel,
@@ -145,9 +146,11 @@ export default function GoalsSection({ onTasksChanged, addRef, onDragStateChange
   };
 
   /** Reorder goals; the server shifts the others to keep 0..n-1 contiguous. */
-  const handleMoveGoal = async (goal, delta) => {
+  // A goal card dropped (grip drag or a screen reader's Move up/down) at
+  // `priority`: one save — the server shifts the others — then reload.
+  const handleMoveGoal = async (goal, priority) => {
     try {
-      await goalsApi.update(goal._id, { priority: goal.priority + delta });
+      await goalsApi.update(goal._id, { priority });
       await loadGoals();
       setError(null);
     } catch (err) {
@@ -384,7 +387,25 @@ export default function GoalsSection({ onTasksChanged, addRef, onDragStateChange
         </Banner>
       )}
 
-      {goals.map((goal, idx) => {
+      {/* Goal cards reorder by the grip in their title row, like the todo's
+          headers */}
+      <ReorderableList
+        items={goals}
+        getId={(goal) => goal._id}
+        getLabel={(goal) => goal.name}
+        gripLabel={(goal) => `Reorder goal ${goal.name}`}
+        onDragStateChange={onDragStateChange}
+        onMove={(goal, to) =>
+          handleMoveGoal(
+            goal,
+            targetPriority(
+              goals.map((g) => g.priority),
+              to,
+            ),
+          )
+        }
+      >
+      {(goal, _idx, goalReorder) => {
         // Under-progress steps render above the pending backlog; all step
         // handlers index into this sorted list
         const steps = sortSteps(goal.steps);
@@ -392,10 +413,8 @@ export default function GoalsSection({ onTasksChanged, addRef, onDragStateChange
           <GoalCard
             key={goal._id}
             goal={goal}
-            isFirst={idx === 0}
-            isLast={idx === goals.length - 1}
+            reorder={goalReorder}
             onAddStep={() => setAddStepGoal(goal)}
-            onMoveGoal={(delta) => handleMoveGoal(goal, delta)}
             onDeleteGoal={() => setDeleteTarget(goal)}
           >
             {/* Steps reorder by their grip and never leave their group —
@@ -438,7 +457,8 @@ export default function GoalsSection({ onTasksChanged, addRef, onDragStateChange
             </ReorderableList>
           </GoalCard>
         );
-      })}
+      }}
+      </ReorderableList>
 
       {goals.length === 0 && (
         <EmptyState
@@ -531,10 +551,8 @@ export default function GoalsSection({ onTasksChanged, addRef, onDragStateChange
  */
 function GoalCard({
   goal,
-  isFirst,
-  isLast,
+  reorder,
   onAddStep,
-  onMoveGoal,
   onDeleteGoal,
   children,
 }) {
@@ -549,23 +567,9 @@ function GoalCard({
   const progressLabel = `${underProgressCount} of ${total} under progress`;
   const percent = total > 0 ? Math.round((underProgressCount / total) * 100) : 0;
 
-  // Goal order is manual, like todo headers and projects — the server
-  // shifts neighbours to stay contiguous.
+  // Goal order is manual, like todo headers and projects — changed by the
+  // grip in the title row; the server shifts neighbours to stay contiguous.
   const menuActions = [
-    {
-      key: "up",
-      label: "Move up",
-      icon: "arrow-up",
-      disabled: isFirst,
-      onPress: () => onMoveGoal(-1),
-    },
-    {
-      key: "down",
-      label: "Move down",
-      icon: "arrow-down",
-      disabled: isLast,
-      onPress: () => onMoveGoal(1),
-    },
     {
       key: "delete",
       label: "Delete goal",
@@ -578,7 +582,8 @@ function GoalCard({
   return (
     <>
       <Card padded={false} style={styles.card} testID={`goal-${goal._id}`}>
-        <View style={styles.goalHeader}>
+        <View style={[styles.goalHeader, reorder && styles.goalHeaderSortable]}>
+          {reorder ? <DragGrip handle={reorder} testID={`goal-grip-${goal._id}`} /> : null}
           <View style={styles.goalText}>
             <Text style={styles.goalName} numberOfLines={2} accessibilityRole="header">
               {goal.name}
@@ -794,6 +799,10 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.sm,
     paddingLeft: spacing.lg,
     paddingRight: spacing.sm,
+  },
+  // The grip takes the title row's left inset
+  goalHeaderSortable: {
+    paddingLeft: spacing.xs,
   },
   goalText: {
     flex: 1,
