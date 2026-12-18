@@ -1,0 +1,228 @@
+import React, { useLayoutEffect, useRef, useState } from "react";
+import { AccessibilityInfo, Animated, PanResponder, StyleSheet, View } from "react-native";
+import { clampMove, dropIndex, moveBounds, rowShift, travel } from "../utils/reorder";
+import { shadows } from "../theme";
+
+/**
+ * A header's task list whose rows reorder by dragging their grip — mirrors the
+ * web FE's `ReorderableList` / `useDragReorder`.
+ *
+ * Touch: press the grip and drag; the other rows slide out of the way once the
+ * dragged row's leading edge reaches their midpoints, and letting go saves the
+ * move once (`onMove(item, to)`). Screen readers: the grip carries "Move up" /
+ * "Move down" actions, offered only where the move is allowed.
+ *
+ * Undone and done rows never cross (`utils/reorder.js`). The screen refetches
+ * after a move (no optimistic updates), so rows are held where they were
+ * dropped until the list re-renders in its new order; the offsets are then
+ * zeroed before paint. `onDragStateChange(true|false)` lets the screen stop its
+ * ScrollView from scrolling while a row is dragged.
+ *
+ * `children(item, index, handle)` renders one row: spread `handle.gripProps`
+ * on the grip and pass `handle.lifted` to style the row being dragged.
+ */
+export default function ReorderableList({
+  items,
+  getId,
+  isDone,
+  getLabel,
+  onMove,
+  onDragStateChange,
+  children,
+}) {
+  const ids = items.map(getId);
+  const done = items.map(isDone);
+  const orderKey = ids.join("|") + "/" + done.join("");
+
+  const boxes = useRef({}); // id → { top, height }, from onLayout
+  const offsets = useRef(new Map()); // id → Animated.Value (translateY)
+  const responders = useRef([]); // index → PanResponder, created once
+  const session = useRef(null);
+  const saving = useRef(false);
+  const [activeId, setActiveId] = useState(null);
+
+  // Handlers outlive renders (a PanResponder keeps its gesture state), so they
+  // read the current list through this ref.
+  const latest = useRef(null);
+  latest.current = { ids, done, items, orderKey, onMove, onDragStateChange, getLabel };
+
+  const offsetFor = (id) => {
+    if (!offsets.current.has(id)) offsets.current.set(id, new Animated.Value(0));
+    return offsets.current.get(id);
+  };
+
+  const resetOffsets = (animated) => {
+    for (const value of offsets.current.values()) {
+      value.stopAnimation();
+      if (animated) {
+        Animated.spring(value, {
+          toValue: 0,
+          speed: 24,
+          bounciness: 0,
+          useNativeDriver: true,
+        }).start();
+      } else {
+        value.setValue(0);
+      }
+    }
+  };
+
+  // New order (or new rows) rendered: drop the held offsets before paint.
+  useLayoutEffect(() => {
+    if (!session.current) resetOffsets(false);
+  }, [orderKey]);
+
+  const commitMove = async (from, to) => {
+    const { items: list, onMove: save, orderKey: keyBefore } = latest.current;
+    saving.current = true;
+    try {
+      await save(list[from], to);
+    } finally {
+      saving.current = false;
+      // A move that left the order as it was (a failed save) glides back;
+      // the layout effect above handles the usual re-render.
+      if (latest.current.orderKey === keyBefore) resetOffsets(true);
+    }
+  };
+
+  const begin = (index) => {
+    if (session.current) return; // one drag at a time
+    const { ids: list } = latest.current;
+    const rows = list.map((id) => boxes.current[id]);
+    if (rows.some((r) => !r)) return; // not laid out yet
+    session.current = { from: index, to: index, rows, shifts: list.map(() => 0) };
+    setActiveId(list[index]);
+    latest.current.onDragStateChange?.(true);
+  };
+
+  const drag = (dy) => {
+    const s = session.current;
+    if (!s) return;
+    const { ids: list, done: doneList } = latest.current;
+    const { rows, from } = s;
+    const [lo, hi] = moveBounds(doneList, from);
+    const min = rows[lo].top - rows[from].top;
+    const max = rows[hi].top + rows[hi].height - (rows[from].top + rows[from].height);
+    const clamped = Math.max(min, Math.min(max, dy));
+    offsetFor(list[from]).setValue(clamped);
+
+    const to = dropIndex(rows, doneList, from, clamped);
+    if (to === s.to) return;
+    s.to = to;
+    list.forEach((id, i) => {
+      if (i === from) return;
+      const shift = rowShift(i, from, to, rows[from].height);
+      if (shift === s.shifts[i]) return;
+      s.shifts[i] = shift;
+      Animated.timing(offsetFor(id), {
+        toValue: shift,
+        duration: 160,
+        useNativeDriver: true,
+      }).start();
+    });
+  };
+
+  const end = (commit) => {
+    const s = session.current;
+    if (!s) return;
+    session.current = null;
+    setActiveId(null);
+    latest.current.onDragStateChange?.(false);
+    if (!commit || s.to === s.from) {
+      resetOffsets(true);
+      return;
+    }
+    // Settle the dragged row into its slot and hold it there until the save
+    // and refetch re-render the list.
+    Animated.timing(offsetFor(latest.current.ids[s.from]), {
+      toValue: travel(s.rows, s.from, s.to),
+      duration: 120,
+      useNativeDriver: true,
+    }).start();
+    commitMove(s.from, s.to);
+  };
+
+  const responderFor = (index) => {
+    if (!responders.current[index]) {
+      responders.current[index] = PanResponder.create({
+        onStartShouldSetPanResponder: () => !saving.current,
+        onMoveShouldSetPanResponder: () => false,
+        // Keep the gesture once it started: the ScrollView must not steal it.
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderGrant: () => begin(index),
+        onPanResponderMove: (_, g) => drag(g.dy),
+        onPanResponderRelease: () => end(true),
+        onPanResponderTerminate: () => end(false),
+      });
+    }
+    return responders.current[index];
+  };
+
+  /** Screen-reader move by one place, within the row's done group. */
+  const stepMove = (index, step) => {
+    if (saving.current || session.current) return;
+    const { done: doneList, ids: list, getLabel: labelOf, items: rows } = latest.current;
+    const to = index + step;
+    if (clampMove(doneList, index, to) !== to) return;
+    AccessibilityInfo.announceForAccessibility?.(
+      `${labelOf(rows[index])} moved to position ${to + 1} of ${list.length}.`,
+    );
+    commitMove(index, to);
+  };
+
+  const handleFor = (index) => {
+    const label = getLabel(items[index]);
+    const [lo, hi] = moveBounds(done, index);
+    const actions = [
+      ...(index > lo ? [{ name: "moveUp", label: "Move up" }] : []),
+      ...(index < hi ? [{ name: "moveDown", label: "Move down" }] : []),
+    ];
+    return {
+      lifted: activeId === ids[index],
+      gripProps: {
+        ...responderFor(index).panHandlers,
+        accessible: true,
+        accessibilityRole: "button",
+        accessibilityLabel: `Reorder ${label}`,
+        accessibilityHint: "Drag up or down to move this task.",
+        accessibilityActions: actions,
+        onAccessibilityAction: (e) => {
+          if (e.nativeEvent.actionName === "moveUp") stepMove(index, -1);
+          if (e.nativeEvent.actionName === "moveDown") stepMove(index, 1);
+        },
+      },
+    };
+  };
+
+  return (
+    <View>
+      {items.map((item, index) => {
+        const id = ids[index];
+        return (
+          <Animated.View
+            key={id}
+            testID={`reorder-row-${id}`}
+            onLayout={(e) => {
+              const { y, height } = e.nativeEvent.layout;
+              boxes.current[id] = { top: y, height };
+            }}
+            style={[
+              { transform: [{ translateY: offsetFor(id) }] },
+              activeId === id && styles.lifted,
+            ]}
+          >
+            {children(item, index, handleFor(index))}
+          </Animated.View>
+        );
+      })}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  // Above the rows it slides over (zIndex on iOS, elevation on Android)
+  lifted: {
+    zIndex: 2,
+    ...shadows.raised,
+  },
+});

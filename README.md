@@ -46,8 +46,12 @@ kit), so every tab looks and behaves the same way:
 - **Rows** — tap a row to open it (edit), tick its checkbox to complete it,
   and use its **"⋯" button (or a long press)** for everything else: move up /
   down, rename, set days, delete. Disabled moves stay visible but greyed out,
-  so the done/undone, started/pending and dated/undated barriers are still
-  explained in place.
+  so the started/pending and dated/undated barriers are still explained in
+  place. **Todo tasks move by their grip instead** (⋮⋮, `drag-vertical`, left
+  of the checkbox): press it and drag; the other tasks slide out of the way,
+  the list stops scrolling while you drag, and the drop saves once. A drag
+  stops at the done/undone line. Screen readers get **Move up** / **Move
+  down** actions on the grip, offered only where the move is allowed.
 - **Forms are bottom sheets** — they slide up from the bottom (thumb reach),
   can be dragged down to dismiss, and put Cancel and the main action in large
   buttons at the bottom. **Irreversible confirmations** (delete, reset) stay
@@ -85,7 +89,9 @@ configured in `api/client.js`).
 
 - **Headers & Tasks** — create, rename, reorder, delete headers; add tasks with
   notes and an optional ECD (one-time date, or recurring by day of week /
-  month / year); toggle done, edit, reorder, delete. Deleting an **undone**
+  month / year); toggle done, edit, reorder (drag the task's grip — one save
+  per drop, never across the done/undone line; By date has no grips),
+  delete. Deleting an **undone**
   task asks for a reason (required) which is archived and fed to the AI coach
   as an abandonment signal; deleting a done task doesn't ask. **Postponing** a
   dated task (editing it to a later date) offers an optional reason field — a
@@ -102,7 +108,7 @@ configured in `api/client.js`).
   formatting. Tap a
   task to edit it; the edit sheet of a task owned by a goal or project says so
   at the top ("From a goal" / "From project <name>"). Its "⋯" menu
-  has Edit, Move up, Move down, **Copy task** and Delete. Copy task replicates
+  has Edit, **Copy task** and Delete (moving is the grip's job). Copy task replicates
   the task: it opens the Add task sheet for the same header prefilled with
   its name, notes and due date/schedule — edit anything, then Add task
   creates a new task (the original is untouched). A goal's habit under "One
@@ -373,6 +379,7 @@ Shleeji/
 │   ├── FormattedText.js       # **bold** / __underline__ / ~~strike~~ markup as nested <Text> (notes, journal)
 │   ├── JournalCalendar.js     # Journal "Pick a page" month sheet; dots mark written days (GET /journal range)
 │   ├── TaskCard.js  AddTaskModal.js  EditTaskModal.js
+│   ├── ReorderableList.js     # A header's task list that reorders by the grip (PanResponder + Animated; mirrors web ReorderableList)
 │   ├── TodayList.js           # Today view: checkbox + name rows of tasks due today/overdue
 │   ├── AddButton.js           # Shared icon-only "+" (sits beside the screen title)
 │   ├── HeaderModal.js  ConfirmModal.js  EcdPicker.js
@@ -408,6 +415,7 @@ Shleeji/
 └── utils/
     ├── ecd.js                 # ECD due-today/date-key helpers
     ├── today.js               # todayTasks — which tasks Today lists (mirrors web utils/today.ts)
+    ├── reorder.js             # drag-to-reorder arithmetic: done/undone bounds, drop index, row shifts (mirrors web utils/reorder.ts)
     ├── restart.js             # Today's quote + "Restarted from …" line: date label, day count, encouragement (mirrors web utils/restart.ts)
     ├── goalSync.js            # goal step ↔ todo sync + habit-day helpers
     ├── projectSync.js         # project task ↔ todo sync helpers
@@ -436,7 +444,7 @@ npm run test:watch   # re-run on save
 ```
 
 Tests use `jest-expo` and React Native Testing Library and live in
-`__tests__/`: the UI kit, the ECD/date helpers, the Today task filter (`today`), the restart line helpers and API (`restart`, `api/restart`), the habit-streak lookup (`goalSync`), the journal markers, date helpers and API modules (`journalMarkup`, `journal`, `api/journal`, and `api/tasks`' journal date on done), TaskCard, TodayList and the task forms,
+`__tests__/`: the UI kit, the ECD/date helpers, the drag-to-reorder arithmetic (`reorder`), the Today task filter (`today`), the restart line helpers and API (`restart`, `api/restart`), the habit-streak lookup (`goalSync`), the journal markers, date helpers and API modules (`journalMarkup`, `journal`, `api/journal`, and `api/tasks`' journal date on done), TaskCard, TodayList and the task forms,
 every screen (Todo, Dream with its board and affirmations, Journal, Calls, Counter), every Todo panel
 (Insights, Events, Life Events, Goals, Projects, Vacation, On-call) and tab
 navigation. All API modules are mocked per test file, so **tests never

@@ -3,6 +3,8 @@ import { StyleSheet, View, Text, ScrollView, RefreshControl, Pressable } from "r
 import * as headersApi from "../api/headers";
 import * as tasksApi from "../api/tasks";
 import TaskCard from "../components/TaskCard";
+import ReorderableList from "../components/ReorderableList";
+import { targetPriority } from "../utils/reorder";
 import AddButton from "../components/AddButton";
 import ConfirmModal from "../components/ConfirmModal";
 import AddTaskModal from "../components/AddTaskModal";
@@ -110,6 +112,8 @@ export default function TodoScreen() {
   // Null while it is loading and after a failed fetch, which just hides them.
   const [streaks, setStreaks] = useState(null);
   const [actionError, setActionError] = useState(null);
+  // A task is being dragged by its grip: the list stops scrolling meanwhile
+  const [dragging, setDragging] = useState(false);
   // By Date is a way of showing the task list (a segmented toggle inside the
   // Tasks view), not a panel — it stays independent of `panel`.
   const [byDateMode, setByDateMode] = useState(false);
@@ -470,33 +474,11 @@ export default function TodoScreen() {
     }
   };
 
-  const handleMoveTaskUp = (headerId) => async (taskId) => {
-    const header = headers.find((h) => h._id === headerId);
-    const task = header?.tasks.find((t) => t._id === taskId);
-    if (!task) return;
-    const newPriority = task.priority - 1;
+  // A drag (or a screen reader's Move up/down) dropped a task at `priority`:
+  // one save — the server shifts the neighbours — then refetch the header.
+  const handleMoveTask = (headerId) => async (taskId, priority) => {
     try {
-      await tasksApi.update(taskId, { priority: newPriority });
-      const fresh = await tasksApi.getAll(headerId);
-      setHeaders((prev) =>
-        prev.map((h) => (h._id === headerId ? { ...h, tasks: fresh } : h)),
-      );
-      // Tasks linked from a long-term project keep the project's order in step
-      await syncProjectTaskOrderForTodo(fresh.map((t) => t._id));
-      setActionError(null);
-    } catch (err) {
-      setActionError(err.message);
-      await reloadHeaderTasks(headerId);
-    }
-  };
-
-  const handleMoveTaskDown = (headerId) => async (taskId) => {
-    const header = headers.find((h) => h._id === headerId);
-    const task = header?.tasks.find((t) => t._id === taskId);
-    if (!task) return;
-    const newPriority = task.priority + 1;
-    try {
-      await tasksApi.update(taskId, { priority: newPriority });
+      await tasksApi.update(taskId, { priority });
       const fresh = await tasksApi.getAll(headerId);
       setHeaders((prev) =>
         prev.map((h) => (h._id === headerId ? { ...h, tasks: fresh } : h)),
@@ -694,8 +676,6 @@ export default function TodoScreen() {
       }
       onToggleDone={handleToggleDone(task.headerId)}
       onEdit={handleEditTask(task.headerId)}
-      onMoveUp={handleMoveTaskUp(task.headerId)}
-      onMoveDown={handleMoveTaskDown(task.headerId)}
       onDelete={handleDeleteTask(task.headerId)}
       onCopy={handleCopyTask}
       onMakeUp={handleMakeUp}
@@ -752,6 +732,7 @@ export default function TodoScreen() {
         // the default "never" the first tap on a sheet's Save only dismissed
         // the keyboard and the press was lost.
         keyboardShouldPersistTaps="handled"
+        scrollEnabled={!dragging}
         style={styles.scrollView}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomClearance }]}
         refreshControl={
@@ -912,26 +893,35 @@ export default function TodoScreen() {
                   />
                 </View>
 
-                {visibleTasks.map((task, taskIdx) =>
-                  renderTaskCard(task, {
-                    goalManaged: oneStepHeaderIds.has(header._id),
-                    streak: oneStepHeaderIds.has(header._id)
-                      ? streakFor(streaks, task.name)
-                      : undefined,
-                    isFirst: taskIdx === 0,
-                    isLast: taskIdx === visibleTasks.length - 1,
-                    prevTaskDone: taskIdx > 0 ? visibleTasks[taskIdx - 1].done : undefined,
-                    nextTaskDone:
-                      taskIdx < visibleTasks.length - 1
-                        ? visibleTasks[taskIdx + 1].done
+                <ReorderableList
+                  items={visibleTasks}
+                  getId={(task) => task._id}
+                  isDone={(task) => task.done}
+                  getLabel={(task) => task.name}
+                  onDragStateChange={setDragging}
+                  onMove={(task, to) =>
+                    handleMoveTask(header._id)(
+                      task._id,
+                      targetPriority(
+                        visibleTasks.map((t) => t.priority),
+                        to,
+                      ),
+                    )
+                  }
+                >
+                  {(task, _taskIdx, reorder) =>
+                    renderTaskCard(task, {
+                      reorder,
+                      goalManaged: oneStepHeaderIds.has(header._id),
+                      streak: oneStepHeaderIds.has(header._id)
+                        ? streakFor(streaks, task.name)
                         : undefined,
-                    onToggleDone: handleToggleDone(header._id),
-                    onEdit: handleEditTask(header._id),
-                    onMoveUp: handleMoveTaskUp(header._id),
-                    onMoveDown: handleMoveTaskDown(header._id),
-                    onDelete: handleDeleteTask(header._id),
-                  }),
-                )}
+                      onToggleDone: handleToggleDone(header._id),
+                      onEdit: handleEditTask(header._id),
+                      onDelete: handleDeleteTask(header._id),
+                    })
+                  }
+                </ReorderableList>
                 {/* Tappable, like the web FE's empty-header button */}
                 {visibleTasks.length === 0 && (
                   <Pressable
@@ -987,8 +977,6 @@ export default function TodoScreen() {
                   </View>
                   {group.tasks.map((task) =>
                     renderTaskCard(task, {
-                      isFirst: true,
-                      isLast: true,
                       headerName: headerNameById.get(task.headerId),
                     }),
                   )}

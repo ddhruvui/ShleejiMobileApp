@@ -10,8 +10,6 @@ function setup(taskOverrides = {}, props = {}) {
   const handlers = {
     onToggleDone: jest.fn(),
     onEdit: jest.fn(),
-    onMoveUp: jest.fn(),
-    onMoveDown: jest.fn(),
     onDelete: jest.fn(),
   };
   const task = {
@@ -22,7 +20,7 @@ function setup(taskOverrides = {}, props = {}) {
     ecd: { type: "date", value: today },
     ...taskOverrides,
   };
-  render(<TaskCard task={task} isFirst={false} isLast={false} {...handlers} {...props} />);
+  render(<TaskCard task={task} {...handlers} {...props} />);
   return { task, ...handlers };
 }
 
@@ -129,11 +127,26 @@ describe("TaskCard", () => {
     expect(screen.queryByRole("button", { name: "Copy task" })).toBeNull();
   });
 
-  it("keeps a done task from moving above an undone one (the done barrier)", () => {
-    setup({ done: true }, { prevTaskDone: false, nextTaskDone: true });
+  it("moves by its grip, not the ⋯ menu", () => {
+    setup();
     fireEvent.press(screen.getByLabelText("More actions for Review Q4 roadmap"));
-    expect(screen.getByRole("button", { name: "Move up" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Move down" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Move up" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Move down" })).toBeNull();
+  });
+
+  it("shows the grip only when its list wires up reordering", () => {
+    setup();
+    expect(screen.queryByTestId("grip-t1")).toBeNull();
+  });
+
+  it("puts the grip before the checkbox, as a control of its own", () => {
+    setup(
+      {},
+      { reorder: { lifted: false, gripProps: { accessible: true, accessibilityLabel: "Reorder Review Q4 roadmap" } } },
+    );
+    const grip = screen.getByTestId("grip-t1");
+    expect(grip.props.accessibilityLabel).toBe("Reorder Review Q4 roadmap");
+    expect(screen.getByRole("checkbox", { name: 'Mark "Review Q4 roadmap" as done' })).toBeTruthy();
   });
 
   it("locks name and schedule for goal-managed habits", () => {
