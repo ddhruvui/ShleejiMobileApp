@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, PanResponder, StyleSheet, View } from "react-native";
-import { clampMove, dropIndex, moveBounds, rowShift, travel } from "../utils/reorder";
+import { clampMove, dropIndex, moveBounds, rowPitch, rowShift, travel } from "../utils/reorder";
 import { shadows } from "../theme";
 
 /**
@@ -19,13 +19,17 @@ import { shadows } from "../theme";
  * ScrollView from scrolling while a row is dragged.
  *
  * `children(item, index, handle)` renders one row: spread `handle.gripProps`
- * on the grip and pass `handle.lifted` to style the row being dragged.
+ * on the grip (or pass the handle to `DragGrip`) and use `handle.lifted` to
+ * style the row being dragged. `gripLabel(item)` names the grip for screen
+ * readers ("Reorder <label>" by default). Used for a header's tasks and for
+ * the headers themselves.
  */
 export default function ReorderableList({
   items,
   getId,
   isDone,
   getLabel,
+  gripLabel,
   onMove,
   onDragStateChange,
   children,
@@ -111,7 +115,7 @@ export default function ReorderableList({
     s.to = to;
     list.forEach((id, i) => {
       if (i === from) return;
-      const shift = rowShift(i, from, to, rows[from].height);
+      const shift = rowShift(i, from, to, rowPitch(rows, from));
       if (shift === s.shifts[i]) return;
       s.shifts[i] = shift;
       Animated.timing(offsetFor(id), {
@@ -183,8 +187,8 @@ export default function ReorderableList({
         ...responderFor(index).panHandlers,
         accessible: true,
         accessibilityRole: "button",
-        accessibilityLabel: `Reorder ${label}`,
-        accessibilityHint: "Drag up or down to move this task.",
+        accessibilityLabel: gripLabel ? gripLabel(items[index]) : `Reorder ${label}`,
+        accessibilityHint: "Drag up or down to move it.",
         accessibilityActions: actions,
         onAccessibilityAction: (e) => {
           if (e.nativeEvent.actionName === "moveUp") stepMove(index, -1);

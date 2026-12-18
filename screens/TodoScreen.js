@@ -4,6 +4,7 @@ import * as headersApi from "../api/headers";
 import * as tasksApi from "../api/tasks";
 import TaskCard from "../components/TaskCard";
 import ReorderableList from "../components/ReorderableList";
+import DragGrip from "../components/DragGrip";
 import CollapseToggle, {
   previewNames,
   useCollapsedSections,
@@ -357,28 +358,15 @@ export default function TodoScreen() {
     }
   };
 
-  const handleMoveHeaderUp = async (headerId) => {
-    const idx = headers.findIndex((h) => h._id === headerId);
-    if (idx <= 0) return;
-    const newPriority = headers[idx].priority - 1;
+  // A header dragged (or moved by a screen reader) to `priority`: one save —
+  // the server shifts the neighbours — then reload.
+  const handleMoveHeader = async (headerId, priority) => {
     try {
-      await headersApi.update(headerId, { priority: newPriority });
+      await headersApi.update(headerId, { priority });
       await loadAll();
       setActionError(null);
     } catch (err) {
-      setActionError(err.message);
-    }
-  };
-
-  const handleMoveHeaderDown = async (headerId) => {
-    const idx = headers.findIndex((h) => h._id === headerId);
-    if (idx < 0 || idx >= headers.length - 1) return;
-    const newPriority = headers[idx].priority + 1;
-    try {
-      await headersApi.update(headerId, { priority: newPriority });
       await loadAll();
-      setActionError(null);
-    } catch (err) {
       setActionError(err.message);
     }
   };
@@ -876,24 +864,51 @@ export default function TodoScreen() {
         {panel === null &&
           !tasksBlocked &&
           !byDateMode &&
-          headers.map((header, idx) => {
+          (
+          // Headers reorder like tasks: by the grip at the left of each
+          // header (no done barrier between headers)
+          <ReorderableList
+            items={headers}
+            getId={(header) => header._id}
+            isDone={() => false}
+            getLabel={(header) => header.name}
+            gripLabel={(header) => `Reorder header ${header.name}`}
+            onDragStateChange={setDragging}
+            onMove={(header, to) =>
+              handleMoveHeader(
+                header._id,
+                targetPriority(
+                  headers.map((h) => h.priority),
+                  to,
+                ),
+              )
+            }
+          >
+          {(header, idx, headerReorder) => {
             const visibleTasks = header.tasks;
             const openCount = visibleTasks.filter((t) => !t.done).length;
             const open = headerSections.isOpen(header._id);
 
             return (
-              <Card key={header._id} padded={false} style={styles.section}>
-                <View style={styles.headerRow}>
-                  <CollapseToggle
-                    title={header.name}
-                    open={open}
-                    onToggle={() => headerSections.toggle(header._id)}
-                    onLongPress={() => setHeaderMenu({ header, idx })}
-                    preview={previewNames(
-                      visibleTasks.filter((t) => !t.done).map((t) => t.name),
-                    )}
-                    testID={`toggle-header-${header._id}`}
-                  />
+              <Card
+                key={header._id}
+                padded={false}
+                style={[styles.section, headerReorder.lifted && styles.sectionLifted]}
+              >
+                <View style={[styles.headerRow, styles.headerRowSortable]}>
+                  <DragGrip handle={headerReorder} testID={`header-grip-${header._id}`} />
+                  <View style={styles.headerText}>
+                    <Text style={styles.headerName} numberOfLines={2} accessibilityRole="header">
+                      {header.name}
+                    </Text>
+                    {!open && openCount > 0 ? (
+                      <Text style={styles.headerPreview} numberOfLines={1}>
+                        {previewNames(
+                          visibleTasks.filter((t) => !t.done).map((t) => t.name),
+                        )}
+                      </Text>
+                    ) : null}
+                  </View>
                   <CountPill count={openCount} />
                   <IconButton
                     icon="add"
@@ -905,6 +920,12 @@ export default function TodoScreen() {
                     icon="ellipsis-horizontal"
                     label={`More actions for ${header.name}`}
                     onPress={() => setHeaderMenu({ header, idx })}
+                  />
+                  <CollapseToggle
+                    title={header.name}
+                    open={open}
+                    onToggle={() => headerSections.toggle(header._id)}
+                    testID={`toggle-header-${header._id}`}
                   />
                 </View>
 
@@ -952,7 +973,9 @@ export default function TodoScreen() {
                 )}
               </Card>
             );
-          })}
+          }}
+          </ReorderableList>
+          )}
 
         {panel === null && !tasksBlocked && !byDateMode && headers.length === 0 && (
           <EmptyState
@@ -987,15 +1010,23 @@ export default function TodoScreen() {
               {section.groups.map((group) => (
                 <Card key={group.key} padded={false} style={styles.section}>
                   <View style={styles.headerRow}>
+                    <View style={styles.headerText}>
+                      <Text style={styles.headerName} numberOfLines={1}>
+                        {group.label}
+                      </Text>
+                      {!dateSections.isOpen(group.key) ? (
+                        <Text style={styles.headerPreview} numberOfLines={1}>
+                          {previewNames(group.tasks.map((t) => t.name))}
+                        </Text>
+                      ) : null}
+                    </View>
+                    <CountPill count={group.tasks.length} />
                     <CollapseToggle
                       title={group.label}
-                      numberOfLines={1}
                       open={dateSections.isOpen(group.key)}
                       onToggle={() => dateSections.toggle(group.key)}
-                      preview={previewNames(group.tasks.map((t) => t.name))}
                       testID={`toggle-date-${group.key}`}
                     />
-                    <CountPill count={group.tasks.length} style={styles.groupCount} />
                   </View>
                   {dateSections.isOpen(group.key) &&
                     group.tasks.map((task) =>
@@ -1012,7 +1043,7 @@ export default function TodoScreen() {
         )}
       </ScrollView>
 
-      {/* Header "⋯" menu — rename, reorder, delete */}
+      {/* Header "⋯" menu — rename, delete (moving is the grip's job) */}
       <ActionSheet
         visible={!!headerMenu}
         title={headerMenu?.header.name}
@@ -1031,20 +1062,6 @@ export default function TodoScreen() {
                       headerId: headerMenu.header._id,
                       name: headerMenu.header.name,
                     }),
-                },
-                {
-                  key: "up",
-                  label: "Move up",
-                  icon: "arrow-up",
-                  disabled: headerMenu.idx === 0,
-                  onPress: () => handleMoveHeaderUp(headerMenu.header._id),
-                },
-                {
-                  key: "down",
-                  label: "Move down",
-                  icon: "arrow-down",
-                  disabled: headerMenu.idx === headers.length - 1,
-                  onPress: () => handleMoveHeaderDown(headerMenu.header._id),
                 },
                 {
                   key: "delete",
@@ -1165,6 +1182,11 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     borderRadius: radii.lg,
   },
+  // The header being dragged, outlined in the brand colour
+  sectionLifted: {
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+  },
   headerRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -1174,8 +1196,20 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xs,
     minHeight: 52,
   },
-  groupCount: {
-    marginRight: spacing.md,
+  // A draggable header: the grip takes the left inset
+  headerRowSortable: {
+    paddingLeft: spacing.xs,
+  },
+  headerText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  headerName: {
+    ...type.headline,
+  },
+  headerPreview: {
+    ...type.footnote,
+    marginTop: 2,
   },
   emptyRow: {
     borderTopWidth: StyleSheet.hairlineWidth,

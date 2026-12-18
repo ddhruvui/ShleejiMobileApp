@@ -611,17 +611,10 @@ function ProjectCard({
             overflow:hidden on the Card itself, which would clip its shadow. */}
         <View style={styles.cardClip}>
           <View style={styles.header}>
-            <CollapseToggle
-              title={project.name}
-              open={open}
-              onToggle={() => setOpen((o) => !o)}
-              onLongPress={() => setMenuOpen(true)}
-              preview={previewNames(
-                project.tasks.filter((t) => !t.done).map((t) => t.name),
-              )}
-              style={styles.headerText}
-              testID={`toggle-project-${project._id}`}
-            >
+            <View style={styles.headerText}>
+              <Text style={styles.projectName} numberOfLines={2} accessibilityRole="header">
+                {project.name}
+              </Text>
               {progress ? (
                 <View style={styles.metaRow}>
                   <Text style={styles.metaText}>{progress}</Text>
@@ -633,7 +626,14 @@ function ProjectCard({
                   />
                 </View>
               ) : null}
-            </CollapseToggle>
+              {!open && project.tasks.some((t) => !t.done) ? (
+                <Text style={styles.preview} numberOfLines={1}>
+                  {previewNames(
+                    project.tasks.filter((t) => !t.done).map((t) => t.name),
+                  )}
+                </Text>
+              ) : null}
+            </View>
             <IconButton
               icon="add"
               variant="tonal"
@@ -644,6 +644,13 @@ function ProjectCard({
               icon="ellipsis-horizontal"
               label={`More actions for ${project.name}`}
               onPress={() => setMenuOpen(true)}
+            />
+            {/* Expand/collapse at the very right of the title row */}
+            <CollapseToggle
+              title={project.name}
+              open={open}
+              onToggle={() => setOpen((o) => !o)}
+              testID={`toggle-project-${project._id}`}
             />
           </View>
           {open ? children : null}
@@ -791,7 +798,15 @@ const styles = StyleSheet.create({
   },
   headerText: {
     flex: 1,
+    minWidth: 0,
     paddingVertical: spacing.sm + 2,
+  },
+  projectName: {
+    ...type.headline,
+  },
+  preview: {
+    ...type.footnote,
+    marginTop: spacing.xs,
   },
   metaRow: {
     flexDirection: "row",

@@ -2,6 +2,7 @@ import {
   clampMove,
   dropIndex,
   moveBounds,
+  rowPitch,
   rowShift,
   targetPriority,
   travel,
@@ -82,6 +83,20 @@ describe("rowShift", () => {
   it("slides the passed rows the other way", () => {
     expect([0, 1, 2, 3].map((i) => rowShift(i, 0, 2, 40))).toEqual([0, -40, -40, 0]);
     expect([0, 1, 2, 3].map((i) => rowShift(i, 2, 0, 40))).toEqual([40, 40, 0, 0]);
+  });
+});
+
+describe("rowPitch", () => {
+  it("is the dragged row's height when rows touch", () => {
+    expect(rowPitch(ROWS, 1)).toBe(60);
+  });
+
+  it("adds the gap between spaced rows", () => {
+    const cards = [
+      { top: 0, height: 100 },
+      { top: 116, height: 80 },
+    ];
+    expect(rowPitch(cards, 1)).toBe(96);
   });
 });
 

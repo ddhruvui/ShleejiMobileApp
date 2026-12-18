@@ -576,14 +576,16 @@ function GoalCard({
     <>
       <Card padded={false} style={styles.card} testID={`goal-${goal._id}`}>
         <View style={styles.goalHeader}>
-          <CollapseToggle
-            title={goal.name}
-            open={open}
-            onToggle={() => setOpen((o) => !o)}
-            onLongPress={() => setMenuOpen(true)}
-            preview={previewNames(sortSteps(goal.steps).map((s) => s.name))}
-            testID={`toggle-goal-${goal._id}`}
-          />
+          <View style={styles.goalText}>
+            <Text style={styles.goalName} numberOfLines={2} accessibilityRole="header">
+              {goal.name}
+            </Text>
+            {!open && total > 0 ? (
+              <Text style={styles.preview} numberOfLines={1}>
+                {previewNames(sortSteps(goal.steps).map((s) => s.name))}
+              </Text>
+            ) : null}
+          </View>
           <View style={styles.goalActions}>
             {/* Same trailing "+" the todo puts on a header, adding one step
                 at a time instead of retyping the whole list. */}
@@ -601,6 +603,13 @@ function GoalCard({
               onPress={() => setMenuOpen(true)}
             />
           </View>
+          {/* Expand/collapse at the very right of the title row */}
+          <CollapseToggle
+            title={goal.name}
+            open={open}
+            onToggle={() => setOpen((o) => !o)}
+            testID={`toggle-goal-${goal._id}`}
+          />
         </View>
 
         {total > 0 && (
@@ -795,6 +804,17 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.sm,
     paddingLeft: spacing.lg,
     paddingRight: spacing.sm,
+  },
+  goalText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  goalName: {
+    ...type.headline,
+  },
+  preview: {
+    ...type.footnote,
+    marginTop: 2,
   },
   goalActions: {
     flexDirection: "row",

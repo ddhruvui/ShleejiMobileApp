@@ -1,50 +1,27 @@
 import React, { useCallback, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { colors, spacing, type, HIT_TARGET } from "../theme";
+import { colors, radii, HIT_TARGET } from "../theme";
 
 /**
- * A collapsible section's title — the Events card's accordion header, shared
- * by the Tasks headers, By Date groups, Goals and Projects (mirrors the web
- * FE's `SectionToggle`). The name (plus any `children`, e.g. a project's
- * progress) is one button with a trailing chevron: forward when collapsed,
- * down when open. Collapsed, a quiet line previews what's inside. A long
- * press runs `onLongPress` (the section's "⋯" menu), like an Events card.
+ * The expand/collapse button of a collapsible section — Tasks headers,
+ * By Date groups, Goals, Projects and Events (mirrors the web FE's
+ * `SectionToggle`). It sits at the very right of the section's title row,
+ * after its other buttons: a chevron pointing forward when collapsed and
+ * down when open, named "Collapse <title>" / "Expand <title>". The section's
+ * name stays plain text; a collapsed section shows a one-line
+ * `previewNames` peek under it and renders no body.
  */
-export default function CollapseToggle({
-  title,
-  open,
-  onToggle,
-  onLongPress,
-  preview,
-  titleStyle,
-  numberOfLines = 2,
-  children,
-  style,
-  testID,
-}) {
+export default function CollapseToggle({ title, open, onToggle, style, testID }) {
   return (
     <Pressable
       testID={testID}
       onPress={onToggle}
-      onLongPress={onLongPress}
       accessibilityRole="button"
-      accessibilityState={{ expanded: open }}
       accessibilityLabel={`${open ? "Collapse" : "Expand"} ${title}`}
-      accessibilityHint={onLongPress ? "Long press for more actions." : undefined}
-      style={({ pressed }) => [styles.toggle, pressed && styles.pressed, style]}
+      accessibilityState={{ expanded: open }}
+      style={({ pressed }) => [styles.button, pressed && styles.pressed, style]}
     >
-      <View style={styles.text}>
-        <Text style={[styles.title, titleStyle]} numberOfLines={numberOfLines}>
-          {title}
-        </Text>
-        {children}
-        {!open && preview ? (
-          <Text style={styles.preview} numberOfLines={1}>
-            {preview}
-          </Text>
-        ) : null}
-      </View>
       <Ionicons
         name={open ? "chevron-down" : "chevron-forward"}
         size={20}
@@ -78,26 +55,14 @@ export function previewNames(names) {
 }
 
 const styles = StyleSheet.create({
-  toggle: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: "row",
+  button: {
+    width: HIT_TARGET,
+    height: HIT_TARGET,
     alignItems: "center",
-    gap: spacing.sm,
-    minHeight: HIT_TARGET,
+    justifyContent: "center",
+    borderRadius: radii.md,
   },
   pressed: {
-    opacity: 0.7,
-  },
-  text: {
-    flex: 1,
-    minWidth: 0,
-  },
-  title: {
-    ...type.headline,
-  },
-  preview: {
-    ...type.footnote,
-    marginTop: 2,
+    backgroundColor: colors.surfaceMuted,
   },
 });

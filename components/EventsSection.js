@@ -4,13 +4,13 @@ import React, {
   useCallback,
   useImperativeHandle,
 } from "react";
-import { StyleSheet, View, Text, Pressable } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { StyleSheet, View, Text } from "react-native";
 import * as eventsApi from "../api/events";
 import * as headersApi from "../api/headers";
 import * as tasksApi from "../api/tasks";
 import EventModal from "./EventModal";
 import ScheduleEventModal from "./ScheduleEventModal";
+import CollapseToggle from "./CollapseToggle";
 import ConfirmModal from "./ConfirmModal";
 import {
   ActionSheet,
@@ -220,40 +220,29 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef }) {
         return (
           <Card key={event._id} padded={false} style={styles.card}>
             <View style={styles.head}>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.toggle,
-                  pressed && styles.togglePressed,
-                ]}
-                onPress={() => toggleExpanded(event._id)}
-                onLongPress={() => openMenu(event._id)}
-                accessibilityRole="button"
-                accessibilityState={{ expanded: isOpen }}
-                accessibilityLabel={`${isOpen ? "Collapse" : "Expand"} ${event.name}`}
-                accessibilityHint="Long press for more actions."
-              >
-                <View style={styles.headText}>
-                  <Text style={styles.eventName} numberOfLines={2}>
-                    {event.name}
-                  </Text>
-                  <Text style={styles.meta} numberOfLines={1}>
-                    {countLabel}
-                    {!isOpen && count > 0
-                      ? ` · ${event.tasks.join(" · ")}`
-                      : ""}
-                  </Text>
-                </View>
-                <Ionicons
-                  name={isOpen ? "chevron-down" : "chevron-forward"}
-                  size={20}
-                  color={colors.textTertiary}
-                />
-              </Pressable>
+              <View style={styles.headText}>
+                <Text style={styles.eventName} numberOfLines={2} accessibilityRole="header">
+                  {event.name}
+                </Text>
+                <Text style={styles.meta} numberOfLines={1}>
+                  {countLabel}
+                  {!isOpen && count > 0
+                    ? ` · ${event.tasks.join(" · ")}`
+                    : ""}
+                </Text>
+              </View>
               <IconButton
                 icon="ellipsis-horizontal"
                 label={`More actions for ${event.name}`}
                 onPress={() => openMenu(event._id)}
-                style={styles.more}
+              />
+              {/* Expand/collapse at the very right, like every collapsible
+                  section */}
+              <CollapseToggle
+                title={event.name}
+                open={isOpen}
+                onToggle={() => toggleExpanded(event._id)}
+                testID={`toggle-event-${event._id}`}
               />
             </View>
 
@@ -366,23 +355,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingRight: spacing.xs,
   },
-  toggle: {
+  headText: {
     flex: 1,
     minWidth: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
+    justifyContent: "center",
     minHeight: HIT_TARGET + spacing.xl,
     paddingVertical: spacing.md,
     paddingLeft: spacing.lg,
     paddingRight: spacing.xs,
-  },
-  togglePressed: {
-    opacity: 0.7,
-  },
-  headText: {
-    flex: 1,
-    minWidth: 0,
   },
   eventName: {
     ...type.headline,
@@ -390,9 +370,6 @@ const styles = StyleSheet.create({
   meta: {
     ...type.footnote,
     marginTop: 2,
-  },
-  more: {
-    marginLeft: spacing.xxs,
   },
   body: {
     borderTopWidth: StyleSheet.hairlineWidth,

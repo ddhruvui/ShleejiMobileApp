@@ -96,14 +96,16 @@ nothing to change before a commit or a publish.
 
 ## Todo tab features
 
-- **Headers & Tasks** — create, rename, reorder, delete headers; add tasks with
+- **Headers & Tasks** — create, rename, reorder (drag the grip), delete headers; add tasks with
   notes and an optional ECD (one-time date, or recurring by day of week /
   month / year); toggle done, edit, reorder (drag the task's grip — one save
   per drop, never across the done/undone line; By date has no grips),
-  delete. **Headers fold like Events cards**: tap a header's name (›) to
-  collapse it to a one-line preview of its open tasks, tap again to expand
-  (long press opens its "⋯" menu). By date groups, goals and projects fold
-  the same way, and everything starts open. Deleting an **undone**
+  delete. **Headers move like tasks**: drag a header by the grip left of its
+  name (one save per drop; screen readers get Move up / Move down on the
+  grip). **Headers fold like Events cards**: the chevron at the far right of
+  the header (after "⋯") collapses it to a one-line preview of its open
+  tasks and expands it again. By date groups, goals, projects and events have
+  the same chevron at the right, and everything starts open. Deleting an **undone**
   task asks for a reason (required) which is archived and fed to the AI coach
   as an abandonment signal; deleting a done task doesn't ask. **Postponing** a
   dated task (editing it to a later date) offers an optional reason field — a
@@ -126,7 +128,7 @@ nothing to change before a commit or a publish.
   creates a new task (the original is untouched). A goal's habit under "One
   Step At A Time" has no Copy task (its goal links to it by name). A header's "+" adds a task (so does
   tapping an empty header's "No tasks yet — add one!") and its
-  "⋯" menu has Rename, Move up, Move down and Delete
+  "⋯" menu has Rename and Delete (moving is the grip's job)
 - **Views**: a swipeable chip row under the title — **Today**, **Tasks**,
   **Insights**, **Events**, **Life Events**, **Goals**, **Projects**,
   **Vacation**, **On-call** (each described below). The panels are mutually
@@ -146,7 +148,8 @@ nothing to change before a commit or a publish.
   independent of the panels and applies again when a panel closes.
 - **Events** — reusable task bundles (e.g. "Burger Night" with its shopping
   list), shown as an expandable list (same as the web app): each card has the
-  event name, a task count and a one-line preview when collapsed; its "⋯"
+  event name, a task count and a one-line preview when collapsed, and the
+  expand/collapse chevron at its far right; its "⋯"
   menu has Add to todo, Edit and Delete, and an expanded card shows its
   numbered tasks and a full-width "Add to todo" button.
   The first event starts open, and an event you add or edit opens.
@@ -392,7 +395,8 @@ Shleeji/
 │   ├── JournalCalendar.js     # Journal "Pick a page" month sheet; dots mark written days (GET /journal range)
 │   ├── TaskCard.js  AddTaskModal.js  EditTaskModal.js
 │   ├── ReorderableList.js     # A header's task list that reorders by the grip (PanResponder + Animated; mirrors web ReorderableList)
-│   ├── CollapseToggle.js      # Collapsible section title (Tasks, By date, Goals, Projects) + useCollapsedSections; mirrors web SectionToggle
+│   ├── CollapseToggle.js      # Expand/collapse chevron at the far right of a section (Tasks, By date, Goals, Projects, Events) + useCollapsedSections; mirrors web SectionToggle
+│   ├── DragGrip.js            # The drag-vertical grip of a reorderable row (task cards, Tasks headers)
 │   ├── TodayList.js           # Today view: checkbox + name rows of tasks due today/overdue
 │   ├── AddButton.js           # Shared icon-only "+" (sits beside the screen title)
 │   ├── HeaderModal.js  ConfirmModal.js  EcdPicker.js
