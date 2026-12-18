@@ -462,3 +462,26 @@ describe("project task rows", () => {
     await waitFor(() => expect(onTasksChanged).toHaveBeenCalledTimes(1));
   });
 });
+
+describe("ProjectsSection — collapse", () => {
+  it("starts open and collapses a project to a preview of its open tasks", async () => {
+    await renderSection();
+    expect(screen.getByText("Pick a broker")).toBeTruthy();
+
+    fireEvent.press(screen.getByLabelText("Collapse Automated Stock Market"));
+    expect(
+      screen.getByLabelText("Expand Automated Stock Market").props.accessibilityState,
+    ).toEqual({ expanded: false });
+    expect(screen.queryByText("Pick a broker")).toBeNull();
+    expect(screen.queryByText("Sketch the idea")).toBeNull();
+    expect(
+      screen.getByText("Get EODHD data · Build the backtester · Pick a broker"),
+    ).toBeTruthy();
+    // Progress stays on the header; other projects stay open
+    expect(screen.getByText("1/4 done")).toBeTruthy();
+    expect(screen.getByLabelText("Collapse Learn Piano")).toBeTruthy();
+
+    fireEvent.press(screen.getByLabelText("Expand Automated Stock Market"));
+    expect(screen.getByText("Pick a broker")).toBeTruthy();
+  });
+});

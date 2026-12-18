@@ -4,6 +4,10 @@ import * as headersApi from "../api/headers";
 import * as tasksApi from "../api/tasks";
 import TaskCard from "../components/TaskCard";
 import ReorderableList from "../components/ReorderableList";
+import CollapseToggle, {
+  previewNames,
+  useCollapsedSections,
+} from "../components/CollapseToggle";
 import { targetPriority } from "../utils/reorder";
 import AddButton from "../components/AddButton";
 import ConfirmModal from "../components/ConfirmModal";
@@ -114,6 +118,9 @@ export default function TodoScreen() {
   const [actionError, setActionError] = useState(null);
   // A task is being dragged by its grip: the list stops scrolling meanwhile
   const [dragging, setDragging] = useState(false);
+  // Collapsed headers (by id) and By Date groups (by key) — all start open
+  const headerSections = useCollapsedSections();
+  const dateSections = useCollapsedSections();
   // By Date is a way of showing the task list (a segmented toggle inside the
   // Tasks view), not a panel — it stays independent of `panel`.
   const [byDateMode, setByDateMode] = useState(false);
@@ -872,13 +879,21 @@ export default function TodoScreen() {
           headers.map((header, idx) => {
             const visibleTasks = header.tasks;
             const openCount = visibleTasks.filter((t) => !t.done).length;
+            const open = headerSections.isOpen(header._id);
 
             return (
               <Card key={header._id} padded={false} style={styles.section}>
                 <View style={styles.headerRow}>
-                  <Text style={styles.headerName} numberOfLines={2} accessibilityRole="header">
-                    {header.name}
-                  </Text>
+                  <CollapseToggle
+                    title={header.name}
+                    open={open}
+                    onToggle={() => headerSections.toggle(header._id)}
+                    onLongPress={() => setHeaderMenu({ header, idx })}
+                    preview={previewNames(
+                      visibleTasks.filter((t) => !t.done).map((t) => t.name),
+                    )}
+                    testID={`toggle-header-${header._id}`}
+                  />
                   <CountPill count={openCount} />
                   <IconButton
                     icon="add"
@@ -893,37 +908,39 @@ export default function TodoScreen() {
                   />
                 </View>
 
-                <ReorderableList
-                  items={visibleTasks}
-                  getId={(task) => task._id}
-                  isDone={(task) => task.done}
-                  getLabel={(task) => task.name}
-                  onDragStateChange={setDragging}
-                  onMove={(task, to) =>
-                    handleMoveTask(header._id)(
-                      task._id,
-                      targetPriority(
-                        visibleTasks.map((t) => t.priority),
-                        to,
-                      ),
-                    )
-                  }
-                >
-                  {(task, _taskIdx, reorder) =>
-                    renderTaskCard(task, {
-                      reorder,
-                      goalManaged: oneStepHeaderIds.has(header._id),
-                      streak: oneStepHeaderIds.has(header._id)
-                        ? streakFor(streaks, task.name)
-                        : undefined,
-                      onToggleDone: handleToggleDone(header._id),
-                      onEdit: handleEditTask(header._id),
-                      onDelete: handleDeleteTask(header._id),
-                    })
-                  }
-                </ReorderableList>
+                {open && (
+                  <ReorderableList
+                    items={visibleTasks}
+                    getId={(task) => task._id}
+                    isDone={(task) => task.done}
+                    getLabel={(task) => task.name}
+                    onDragStateChange={setDragging}
+                    onMove={(task, to) =>
+                      handleMoveTask(header._id)(
+                        task._id,
+                        targetPriority(
+                          visibleTasks.map((t) => t.priority),
+                          to,
+                        ),
+                      )
+                    }
+                  >
+                    {(task, _taskIdx, reorder) =>
+                      renderTaskCard(task, {
+                        reorder,
+                        goalManaged: oneStepHeaderIds.has(header._id),
+                        streak: oneStepHeaderIds.has(header._id)
+                          ? streakFor(streaks, task.name)
+                          : undefined,
+                        onToggleDone: handleToggleDone(header._id),
+                        onEdit: handleEditTask(header._id),
+                        onDelete: handleDeleteTask(header._id),
+                      })
+                    }
+                  </ReorderableList>
+                )}
                 {/* Tappable, like the web FE's empty-header button */}
-                {visibleTasks.length === 0 && (
+                {open && visibleTasks.length === 0 && (
                   <Pressable
                     onPress={() => setAddTask({ headerId: header._id })}
                     accessibilityRole="button"
@@ -970,12 +987,18 @@ export default function TodoScreen() {
               {section.groups.map((group) => (
                 <Card key={group.key} padded={false} style={styles.section}>
                   <View style={styles.headerRow}>
-                    <Text style={styles.headerName} numberOfLines={1}>
-                      {group.label}
-                    </Text>
+                    <CollapseToggle
+                      title={group.label}
+                      numberOfLines={1}
+                      open={dateSections.isOpen(group.key)}
+                      onToggle={() => dateSections.toggle(group.key)}
+                      preview={previewNames(group.tasks.map((t) => t.name))}
+                      testID={`toggle-date-${group.key}`}
+                    />
                     <CountPill count={group.tasks.length} style={styles.groupCount} />
                   </View>
-                  {group.tasks.map((task) =>
+                  {dateSections.isOpen(group.key) &&
+                    group.tasks.map((task) =>
                     renderTaskCard(task, {
                       headerName: headerNameById.get(task.headerId),
                     }),
@@ -1150,10 +1173,6 @@ const styles = StyleSheet.create({
     paddingRight: spacing.xs,
     paddingVertical: spacing.xs,
     minHeight: 52,
-  },
-  headerName: {
-    ...type.headline,
-    flex: 1,
   },
   groupCount: {
     marginRight: spacing.md,

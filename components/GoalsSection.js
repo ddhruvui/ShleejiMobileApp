@@ -24,6 +24,7 @@ import {
   ProgressBar,
 } from "./ui";
 import { colors, radii, spacing, type } from "../theme";
+import CollapseToggle, { previewNames } from "./CollapseToggle";
 import {
   ONE_STEP_HEADER,
   daysLabel,
@@ -535,6 +536,8 @@ function GoalCard({
   children,
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  // Collapsed hides the steps (the progress stays) — every goal starts open
+  const [open, setOpen] = useState(true);
   const total = goal.steps.length;
   // Anything non-pending counts (covers legacy statuses from old data)
   const underProgressCount = goal.steps.filter(
@@ -573,13 +576,14 @@ function GoalCard({
     <>
       <Card padded={false} style={styles.card} testID={`goal-${goal._id}`}>
         <View style={styles.goalHeader}>
-          <Text
-            style={styles.goalName}
-            numberOfLines={2}
-            accessibilityRole="header"
-          >
-            {goal.name}
-          </Text>
+          <CollapseToggle
+            title={goal.name}
+            open={open}
+            onToggle={() => setOpen((o) => !o)}
+            onLongPress={() => setMenuOpen(true)}
+            preview={previewNames(sortSteps(goal.steps).map((s) => s.name))}
+            testID={`toggle-goal-${goal._id}`}
+          />
           <View style={styles.goalActions}>
             {/* Same trailing "+" the todo puts on a header, adding one step
                 at a time instead of retyping the whole list. */}
@@ -613,8 +617,8 @@ function GoalCard({
           </View>
         )}
 
-        {children}
-        {total === 0 && (
+        {open ? children : null}
+        {open && total === 0 && (
           <Text style={styles.noStepsText}>No steps yet — add one!</Text>
         )}
       </Card>
@@ -791,10 +795,6 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.sm,
     paddingLeft: spacing.lg,
     paddingRight: spacing.sm,
-  },
-  goalName: {
-    ...type.headline,
-    flex: 1,
   },
   goalActions: {
     flexDirection: "row",
