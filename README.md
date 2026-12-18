@@ -483,7 +483,7 @@ npm run test:watch   # re-run on save
 ```
 
 Tests use `jest-expo` and React Native Testing Library and live in
-`__tests__/`: the UI kit, the ECD/date helpers, the drag-to-reorder arithmetic (`reorder`), the Today task filter (`today`), the restart line helpers and API (`restart`, `api/restart`), the habit-streak lookup (`goalSync`), the journal markers, date helpers and API modules (`journalMarkup`, `journal`, `api/journal`, and `api/tasks`' journal date on done), TaskCard, TodayList and the task forms,
+`__tests__/`: the UI kit, the ECD/date helpers, the drag-to-reorder arithmetic (`reorder`) and list (`ReorderableList`, incl. drops after a reorder), the Today task filter (`today`), the restart line helpers and API (`restart`, `api/restart`), the habit-streak lookup (`goalSync`), the journal markers, date helpers and API modules (`journalMarkup`, `journal`, `api/journal`, and `api/tasks`' journal date on done), TaskCard, TodayList and the task forms,
 every screen (Todo, Dream with its board and affirmations, Journal, Calls, Counter), every Todo panel
 (Insights, Events, Life Events, Goals, Projects, Vacation, On-call) and tab
 navigation. All API modules are mocked per test file, so **tests never

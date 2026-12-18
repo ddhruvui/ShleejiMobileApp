@@ -41,7 +41,11 @@ export default function ReorderableList({
   const groups = items.map(groupOf);
   const orderKey = ids.join("|") + "/" + groups.map(String).join("|");
 
-  const boxes = useRef({}); // id → { top, height }, from onLayout
+  // id → row height, from onLayout. Only heights are kept: positions are
+  // rebuilt from them at drag start (see `begin`), because onLayout is not
+  // reliably re-fired when a row only *moves* (react-native-web reports size
+  // changes only), so a stored `y` goes stale after the first reorder.
+  const heights = useRef({});
   const offsets = useRef(new Map()); // id → Animated.Value (translateY)
   const responders = useRef([]); // index → PanResponder, created once
   const session = useRef(null);
@@ -95,8 +99,16 @@ export default function ReorderableList({
   const begin = (index) => {
     if (session.current) return; // one drag at a time
     const { ids: list } = latest.current;
-    const rows = list.map((id) => boxes.current[id]);
-    if (rows.some((r) => !r)) return; // not laid out yet
+    const sizes = list.map((id) => heights.current[id]);
+    if (sizes.some((h) => h == null)) return; // not laid out yet
+    // Rows are stacked edge to edge in render order (each wrapper holds its
+    // card's margin), so each top is the sum of the heights above it.
+    let top = 0;
+    const rows = sizes.map((height) => {
+      const box = { top, height };
+      top += height;
+      return box;
+    });
     session.current = { from: index, to: index, rows, shifts: list.map(() => 0) };
     setActiveId(list[index]);
     latest.current.onDragStateChange?.(true);
@@ -210,8 +222,7 @@ export default function ReorderableList({
             key={id}
             testID={`reorder-row-${id}`}
             onLayout={(e) => {
-              const { y, height } = e.nativeEvent.layout;
-              boxes.current[id] = { top: y, height };
+              heights.current[id] = e.nativeEvent.layout.height;
             }}
             style={[
               { transform: [{ translateY: offsetFor(id) }] },
