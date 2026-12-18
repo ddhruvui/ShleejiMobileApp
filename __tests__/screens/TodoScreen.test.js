@@ -12,6 +12,7 @@ import { addDaysToDateKey, todayDateKey } from "../../utils/ecd";
 import { fetchOneStepStreaks, pauseAllStartedSteps } from "../../utils/goalSync";
 import {
   syncProjectTasksForTodoDone,
+  syncProjectTaskOrderForTodo,
   unlinkProjectTasksForTodoTasks,
 } from "../../utils/projectSync";
 
@@ -487,5 +488,138 @@ describe("TodoScreen — vacations and reminders", () => {
     await act(async () => list.props.refreshControl.props.onRefresh());
     await waitFor(() => expect(vacationsApi.getAll.mock.calls.length).toBe(vacationLoads + 1));
     expect(onCallApi.getAll.mock.calls.length).toBe(onCallLoads + 1);
+  });
+});
+
+describe("TodoScreen — drag to reorder", () => {
+  // A one-finger touch at page y, as React Native's responder system reports
+  // it (the PanResponder reads the gesture from touchHistory).
+  const touch = (y, prevY, t) => ({
+    nativeEvent: { touches: [{ pageX: 0, pageY: y }], changedTouches: [], pageX: 0, pageY: y, timestamp: t },
+    touchHistory: {
+      mostRecentTimeStamp: t,
+      numberActiveTouches: 1,
+      indexOfSingleActiveTouch: 0,
+      touchBank: [
+        {
+          touchActive: true,
+          startPageX: 0,
+          startPageY: 100,
+          startTimeStamp: 0,
+          currentPageX: 0,
+          currentPageY: y,
+          currentTimeStamp: t,
+          previousPageX: 0,
+          previousPageY: prevY,
+          previousTimeStamp: t - 1,
+        },
+      ],
+    },
+  });
+
+  /** Lay the Work rows out 50pt tall, one under another. */
+  function layOutWork() {
+    ["t1", "t2", "t3"].forEach((id, i) =>
+      fireEvent(screen.getByTestId(`reorder-row-${id}`), "layout", {
+        nativeEvent: { layout: { x: 0, y: i * 50, width: 320, height: 50 } },
+      }),
+    );
+  }
+
+  /** Press a task's grip, move it `dy` points, let go. */
+  function dragBy(id, dy) {
+    const grip = screen.getByTestId(`grip-${id}`);
+    fireEvent(grip, "responderGrant", touch(100, 100, 1));
+    fireEvent(grip, "responderMove", touch(100 + dy, 100, 2));
+    fireEvent(grip, "responderRelease", touch(100 + dy, 100 + dy, 3));
+  }
+
+  const mainScroll = () =>
+    screen.UNSAFE_getAllByType(ScrollView).find((v) => v.props.keyboardShouldPersistTaps === "handled");
+
+  it("puts a grip on every task in a header list, labelled for screen readers", async () => {
+    await renderTodo();
+    for (const name of ["Review roadmap", "Fix flaky CI", "Book flights", "Walk 20 min"]) {
+      expect(screen.getByLabelText(`Reorder ${name}`)).toBeTruthy();
+    }
+  });
+
+  it("keeps Move up / Move down out of the task's ⋯ menu", async () => {
+    await renderTodo();
+    fireEvent.press(screen.getByLabelText("More actions for Fix flaky CI"));
+    expect(screen.getByRole("button", { name: "Edit task" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Move up" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Move down" })).toBeNull();
+  });
+
+  it("shows no grips in By Date, where headers are mixed", async () => {
+    await renderTodo();
+    fireEvent.press(screen.getByRole("tab", { name: "By date" }));
+    await screen.findByText("Review roadmap");
+    expect(screen.queryByTestId("grip-t1")).toBeNull();
+  });
+
+  it("drags a task up and saves the move once, at the new priority", async () => {
+    await renderTodo();
+    layOutWork();
+    tasksApi.getAll.mockImplementation((id) =>
+      Promise.resolve(id === "w" ? [TASKS.w[1], TASKS.w[0], TASKS.w[2]] : TASKS[id]),
+    );
+
+    const grip = screen.getByTestId("grip-t2");
+    fireEvent(grip, "responderGrant", touch(100, 100, 1));
+    expect(mainScroll().props.scrollEnabled).toBe(false); // the page holds still
+    fireEvent(grip, "responderMove", touch(40, 100, 2));
+    fireEvent(grip, "responderRelease", touch(40, 40, 3));
+
+    await waitFor(() => expect(tasksApi.update).toHaveBeenCalledWith("t2", { priority: 0 }));
+    expect(tasksApi.update).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(syncProjectTaskOrderForTodo).toHaveBeenCalledWith(["t2", "t1", "t3"]),
+    );
+    expect(mainScroll().props.scrollEnabled).toBe(true);
+  });
+
+  it("never drops an undone task among the done ones", async () => {
+    await renderTodo();
+    layOutWork();
+    dragBy("t1", 200); // past "Book flights", which is done
+    await waitFor(() => expect(tasksApi.update).toHaveBeenCalledWith("t1", { priority: 1 }));
+    expect(tasksApi.update).not.toHaveBeenCalledWith("t1", { priority: 2 });
+  });
+
+  it("never lifts a done task above the undone ones", async () => {
+    await renderTodo();
+    layOutWork();
+    dragBy("t3", -200);
+    await act(async () => {});
+    expect(tasksApi.update).not.toHaveBeenCalled();
+  });
+
+  it("offers screen readers only the moves the done barrier allows", async () => {
+    await renderTodo();
+    const actions = (name) =>
+      screen.getByLabelText(`Reorder ${name}`).props.accessibilityActions.map((a) => a.name);
+    expect(actions("Review roadmap")).toEqual(["moveDown"]);
+    expect(actions("Fix flaky CI")).toEqual(["moveUp"]); // "Book flights" below is done
+    expect(actions("Book flights")).toEqual([]);
+  });
+
+  it("moves a task down from the screen reader's Move down action", async () => {
+    await renderTodo();
+    fireEvent(screen.getByLabelText("Reorder Review roadmap"), "accessibilityAction", {
+      nativeEvent: { actionName: "moveDown" },
+    });
+    await waitFor(() => expect(tasksApi.update).toHaveBeenCalledWith("t1", { priority: 1 }));
+    await waitFor(() => expect(tasksApi.getAll).toHaveBeenCalledWith("w"));
+  });
+
+  it("shows the failure banner when a move can't be saved", async () => {
+    await renderTodo();
+    tasksApi.update.mockRejectedValueOnce(new Error("Server down"));
+    fireEvent(screen.getByLabelText("Reorder Review roadmap"), "accessibilityAction", {
+      nativeEvent: { actionName: "moveDown" },
+    });
+    expect(await screen.findByText("Action failed: Server down")).toBeTruthy();
   });
 });

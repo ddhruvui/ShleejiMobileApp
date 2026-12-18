@@ -43,5 +43,5 @@ jest.mock("@expo/vector-icons", () => {
       accessible: false,
       importantForAccessibility: "no",
     });
-  return { __esModule: true, Ionicons: Icon };
+  return { __esModule: true, Ionicons: Icon, MaterialCommunityIcons: Icon };
 });

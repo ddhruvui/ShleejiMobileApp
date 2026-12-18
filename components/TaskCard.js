@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { View, Text, Pressable, StyleSheet } from "react-native";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import EditTaskModal from "./EditTaskModal";
 import ConfirmModal from "./ConfirmModal";
 import MakeUpTickModal from "./MakeUpTickModal";
@@ -8,7 +9,7 @@ import { ActionSheet, Badge, Checkbox, IconButton } from "./ui";
 import { daysLabel, makeUpDayLabel, makeUpDayPhrase } from "../utils/goalSync";
 import { LEGACY_ORIGIN_NOTE } from "../utils/projectSync";
 import { addDaysToDateKey, isTaskDueToday, todayDateKey } from "../utils/ecd";
-import { colors, spacing, type } from "../theme";
+import { colors, radii, spacing, type, HIT_TARGET } from "../theme";
 
 function getOrdinal(n) {
   const v = n % 100;
@@ -78,10 +79,10 @@ export function resolveEcd(task, today = todayDateKey()) {
 
 export default function TaskCard({
   task,
-  isFirst,
-  isLast,
-  prevTaskDone,
-  nextTaskDone,
+  // Drag-to-reorder wiring from the header's ReorderableList —
+  // `{ gripProps, lifted }`: shows the grip left of the checkbox and lifts
+  // the card while it is dragged. Absent in By Date (no order to change).
+  reorder,
   // Daily habit under "One Step At A Time" — the goal links to it by name,
   // so the edit modal locks name and schedule (notes/done stay editable)
   goalManaged,
@@ -98,8 +99,6 @@ export default function TaskCard({
   origin,
   onToggleDone,
   onEdit,
-  onMoveUp,
-  onMoveDown,
   onDelete,
   // Replicate the task: TodoScreen opens the add-task sheet for the same
   // header prefilled with its name, notes and due date. Offered only when
@@ -134,10 +133,6 @@ export default function TaskCard({
       ? ""
       : task.notes;
 
-  // Not-done tasks must stay above done tasks
-  const canMoveUp = !isFirst && !(task.done && prevTaskDone === false);
-  const canMoveDown = !isLast && !(!task.done && nextTaskDone === true);
-
   const menuActions = [
     ...(makeUp
       ? [
@@ -154,20 +149,6 @@ export default function TaskCard({
       label: "Edit task",
       icon: "pencil",
       onPress: () => setEditModalOpen(true),
-    },
-    {
-      key: "up",
-      label: "Move up",
-      icon: "arrow-up",
-      disabled: !canMoveUp,
-      onPress: () => onMoveUp(task._id),
-    },
-    {
-      key: "down",
-      label: "Move down",
-      icon: "arrow-down",
-      disabled: !canMoveDown,
-      onPress: () => onMoveDown(task._id),
     },
     ...(onCopy && !goalManaged
       ? [
@@ -193,7 +174,30 @@ export default function TaskCard({
       {/* Checkbox, body and "⋯" are siblings (not nested in one pressable) so
           screen readers can reach each control on its own. The whole row
           still highlights while the body is pressed. */}
-      <View style={[styles.card, pressed && styles.pressed]}>
+      <View
+        style={[
+          styles.card,
+          reorder && styles.cardSortable,
+          pressed && styles.pressed,
+          reorder?.lifted && styles.lifted,
+        ]}
+      >
+        {/* Drag handle — a sibling like the checkbox and "⋯", so screen
+            readers reach it on its own (with Move up / Move down actions) */}
+        {reorder ? (
+          <View
+            {...reorder.gripProps}
+            testID={`grip-${task._id}`}
+            hitSlop={{ left: spacing.sm }}
+            style={styles.grip}
+          >
+            <MaterialCommunityIcons
+              name="drag-vertical"
+              size={22}
+              color={reorder.lifted ? colors.primary : colors.textTertiary}
+            />
+          </View>
+        ) : null}
         <Checkbox
           checked={task.done}
           label={task.done ? `Mark "${task.name}" as not done` : `Mark "${task.name}" as done`}
@@ -361,6 +365,25 @@ const styles = StyleSheet.create({
   },
   pressed: {
     backgroundColor: colors.surfaceMuted,
+  },
+  // The grip takes the checkbox's left inset
+  cardSortable: {
+    paddingLeft: 0,
+  },
+  // The card being dragged: lifted off the list, outlined in the brand colour
+  lifted: {
+    borderRadius: radii.md,
+    borderTopColor: "transparent",
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+    backgroundColor: colors.surface,
+  },
+  grip: {
+    width: 28,
+    height: HIT_TARGET,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: -spacing.xs,
   },
   checkbox: {
     marginLeft: spacing.xs,
