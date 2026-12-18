@@ -230,18 +230,22 @@ describe("GoalsSection — add goal", () => {
 });
 
 describe("GoalsSection — menus", () => {
-  it("runs a goal menu action after the sheet closes (Move down)", async () => {
+  it("moves a goal card by its grip (screen reader's Move down)", async () => {
     renderPanel();
     await screen.findByText(HEALTH.name);
 
-    fireEvent.press(screen.getByLabelText(`More actions for ${HEALTH.name}`));
-    // First goal: can't move up, can move down
-    expect(screen.getByRole("button", { name: "Move up" })).toBeDisabled();
-    fireEvent.press(screen.getByRole("button", { name: "Move down" }));
+    const grip = screen.getByLabelText(`Reorder goal ${HEALTH.name}`);
+    // First goal: can only move down
+    expect(grip.props.accessibilityActions.map((a) => a.name)).toEqual(["moveDown"]);
+    fireEvent(grip, "accessibilityAction", { nativeEvent: { actionName: "moveDown" } });
 
     await waitFor(() =>
       expect(goalsApi.update).toHaveBeenCalledWith("g1", { priority: 1 }),
     );
+    // No Move up/down in the goal's ⋯ menu
+    fireEvent.press(screen.getByLabelText(`More actions for ${HEALTH.name}`));
+    expect(await screen.findByRole("button", { name: "Delete goal" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Move up" })).toBeNull();
   });
 
   it("keeps the error banner after a failed move (the reload must not clear it)", async () => {
@@ -249,8 +253,9 @@ describe("GoalsSection — menus", () => {
     renderPanel();
     await screen.findByText(HEALTH.name);
 
-    fireEvent.press(screen.getByLabelText(`More actions for ${HEALTH.name}`));
-    fireEvent.press(screen.getByRole("button", { name: "Move down" }));
+    fireEvent(screen.getByLabelText(`Reorder goal ${HEALTH.name}`), "accessibilityAction", {
+      nativeEvent: { actionName: "moveDown" },
+    });
 
     expect(await screen.findByText("Action failed: Server down")).toBeTruthy();
     // The move's reload has finished and the banner is still there
@@ -263,8 +268,7 @@ describe("GoalsSection — menus", () => {
     await screen.findByText(HEALTH.name);
 
     fireEvent.press(screen.getByLabelText("More actions for Read more"));
-    expect(screen.getByRole("button", { name: "Move down" })).toBeDisabled();
-    fireEvent.press(screen.getByRole("button", { name: "Delete goal" }));
+    fireEvent.press(await screen.findByRole("button", { name: "Delete goal" }));
 
     expect(
       await screen.findByText('Delete goal "Read more"? Tasks already added to the todo stay.'),

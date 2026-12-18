@@ -29,6 +29,7 @@ import { colors, radii, spacing, type } from "../theme";
 import CollapseToggle, { previewNames } from "./CollapseToggle";
 import ReorderableList from "./ReorderableList";
 import DragGrip from "./DragGrip";
+import { targetPriority } from "../utils/reorder";
 
 /**
  * The group a project task moves within (mirrors the web FE's `moveGroup`).
@@ -192,11 +193,12 @@ export default function ProjectsSection({ onTasksChanged, addRef, onDragStateCha
     }
   };
 
-  const handleMoveProject = async (project, delta) => {
+  // A project card dropped (grip drag or a screen reader's Move up/down) at
+  // `priority`: one save — the server shifts the others and mirrors the new
+  // order onto the todo's project headers — then reload.
+  const handleMoveProject = async (project, priority) => {
     try {
-      await projectsApi.update(project._id, {
-        priority: project.priority + delta,
-      });
+      await projectsApi.update(project._id, { priority });
       await loadProjects();
       onTasksChanged();
       setError(null);
@@ -444,16 +446,30 @@ export default function ProjectsSection({ onTasksChanged, addRef, onDragStateCha
         </Banner>
       )}
 
-      {projects.map((project, idx) => (
+      {/* Project cards reorder by the grip in their title row */}
+      <ReorderableList
+        items={projects}
+        getId={(project) => project._id}
+        getLabel={(project) => project.name}
+        gripLabel={(project) => `Reorder project ${project.name}`}
+        onDragStateChange={onDragStateChange}
+        onMove={(project, to) =>
+          handleMoveProject(
+            project,
+            targetPriority(
+              projects.map((p) => p.priority),
+              to,
+            ),
+          )
+        }
+      >
+      {(project, _idx, projectReorder) => (
         <ProjectCard
           key={project._id}
           project={project}
-          canMoveUp={idx !== 0}
-          canMoveDown={idx !== projects.length - 1}
+          reorder={projectReorder}
           onAddTask={() => setTaskModalState({ project })}
           onRename={() => setProjectModalState({ mode: "edit", project })}
-          onMoveUp={() => handleMoveProject(project, -1)}
-          onMoveDown={() => handleMoveProject(project, 1)}
           onDelete={() => setDeleteProjectTarget(project)}
         >
           {/* Tasks reorder by their grip, never across the done/undone
@@ -490,7 +506,8 @@ export default function ProjectsSection({ onTasksChanged, addRef, onDragStateCha
             </Text>
           )}
         </ProjectCard>
-      ))}
+      )}
+      </ReorderableList>
 
       {projects.length === 0 && (
         <EmptyState
@@ -566,18 +583,14 @@ export default function ProjectsSection({ onTasksChanged, addRef, onDragStateCha
 
 /**
  * One project as a card: the full name, a done/total meta line with a
- * progress bar, "+" to add a task and "⋯" for the rest (rename, move,
- * delete). Project moves are never gated on `busy` — same as before the
- * menu existed.
+ * progress bar, a grip at the left to reorder it, "+" to add a task and
+ * "⋯" for the rest (rename, delete).
  */
 function ProjectCard({
   project,
-  canMoveUp,
-  canMoveDown,
+  reorder,
   onAddTask,
   onRename,
-  onMoveUp,
-  onMoveDown,
   onDelete,
   children,
 }) {
@@ -596,20 +609,6 @@ function ProjectCard({
       onPress: onRename,
     },
     {
-      key: "up",
-      label: "Move up",
-      icon: "arrow-up",
-      disabled: !canMoveUp,
-      onPress: onMoveUp,
-    },
-    {
-      key: "down",
-      label: "Move down",
-      icon: "arrow-down",
-      disabled: !canMoveDown,
-      onPress: onMoveDown,
-    },
-    {
       key: "delete",
       label: "Delete project",
       icon: "trash-outline",
@@ -624,7 +623,14 @@ function ProjectCard({
         {/* Clips row press highlights to the card's corners without putting
             overflow:hidden on the Card itself, which would clip its shadow. */}
         <View style={styles.cardClip}>
-          <View style={styles.header}>
+          <View style={[styles.header, reorder && styles.headerSortable]}>
+            {reorder ? (
+              <DragGrip
+                handle={reorder}
+                testID={`project-grip-${project._id}`}
+                style={styles.headerGrip}
+              />
+            ) : null}
             <View style={styles.headerText}>
               <Text style={styles.projectName} numberOfLines={2} accessibilityRole="header">
                 {project.name}
@@ -801,6 +807,13 @@ const styles = StyleSheet.create({
     paddingLeft: spacing.lg,
     paddingRight: spacing.xs,
     paddingVertical: spacing.xs,
+  },
+  // The grip takes the title row's left inset
+  headerSortable: {
+    paddingLeft: spacing.xs,
+  },
+  headerGrip: {
+    marginTop: spacing.xs,
   },
   headerText: {
     flex: 1,

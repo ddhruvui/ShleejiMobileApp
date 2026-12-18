@@ -13,6 +13,7 @@ import ScheduleEventModal from "./ScheduleEventModal";
 import CollapseToggle from "./CollapseToggle";
 import ReorderableList from "./ReorderableList";
 import DragGrip from "./DragGrip";
+import { targetPriority } from "../utils/reorder";
 import ConfirmModal from "./ConfirmModal";
 import {
   ActionSheet,
@@ -118,6 +119,19 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef, onDrag
       setError(err.message);
       // The dialog stays open; show the failure inside it too
       setEventModalState((s) => (s ? { ...s, error: err.message } : s));
+    }
+  };
+
+  // An event card dropped (grip drag or a screen reader's Move up/down) at
+  // `priority`: one save — the server shifts the others — then reload.
+  const handleMoveEvent = async (event, priority) => {
+    try {
+      await eventsApi.update(event._id, { priority });
+      await loadEvents();
+      setError(null);
+    } catch (err) {
+      await loadEvents();
+      setError(err.message);
     }
   };
 
@@ -245,14 +259,36 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef, onDrag
         </Banner>
       )}
 
-      {events.map((event) => {
+      {/* Event cards reorder by the grip in their title row */}
+      <ReorderableList
+        items={events}
+        getId={(event) => event._id}
+        getLabel={(event) => event.name}
+        gripLabel={(event) => `Reorder event ${event.name}`}
+        onDragStateChange={onDragStateChange}
+        onMove={(event, to) =>
+          handleMoveEvent(
+            event,
+            targetPriority(
+              events.map((e) => e.priority),
+              to,
+            ),
+          )
+        }
+      >
+      {(event, _index, eventReorder) => {
         const isOpen = expanded.has(event._id);
         const count = event.tasks.length;
         const countLabel = `${count} task${count === 1 ? "" : "s"}`;
         return (
           <Card key={event._id} padded={false} style={styles.card}>
             <View style={styles.head}>
-              <View style={styles.headText}>
+              <DragGrip
+                handle={eventReorder}
+                testID={`event-grip-${event._id}`}
+                style={styles.headGrip}
+              />
+              <View style={[styles.headText, styles.headTextSortable]}>
                 <Text style={styles.eventName} numberOfLines={2} accessibilityRole="header">
                   {event.name}
                 </Text>
@@ -328,7 +364,8 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef, onDrag
             )}
           </Card>
         );
-      })}
+      }}
+      </ReorderableList>
 
       {events.length === 0 && (
         <EmptyState
@@ -404,6 +441,13 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     paddingRight: spacing.xs,
+  },
+  headGrip: {
+    marginLeft: spacing.xs,
+  },
+  // The grip sits before the name, so the name keeps only a small inset
+  headTextSortable: {
+    paddingLeft: spacing.xs,
   },
   headText: {
     flex: 1,

@@ -34,10 +34,11 @@ jest.mock("../api/tasks", () => ({
 const EVENTS = [
   {
     _id: "e1",
+    priority: 0,
     name: "Burger Night",
     tasks: ["Procure onion", "Procure bun", "Grill patties"],
   },
-  { _id: "e2", name: "Movie Night", tasks: ["Popcorn"] },
+  { _id: "e2", name: "Movie Night", tasks: ["Popcorn"], priority: 1 },
 ];
 
 function renderSection(props = {}) {
@@ -283,5 +284,20 @@ describe("EventsSection — reorder tasks", () => {
     renderSection();
     expect(await screen.findByLabelText("Collapse Burger Night")).toBeTruthy();
     expect(screen.getByLabelText("Expand Movie Night")).toBeTruthy();
+  });
+});
+
+describe("EventsSection — reorder events", () => {
+  it("moves an event card by its grip, saving its priority once", async () => {
+    eventsApi.update.mockResolvedValue({});
+    renderSection();
+    const grip = await screen.findByLabelText("Reorder event Burger Night");
+    expect(grip.props.accessibilityActions.map((a) => a.name)).toEqual(["moveDown"]);
+
+    fireEvent(grip, "accessibilityAction", { nativeEvent: { actionName: "moveDown" } });
+    await waitFor(() =>
+      expect(eventsApi.update).toHaveBeenCalledWith("e1", { priority: 1 }),
+    );
+    expect(eventsApi.update).toHaveBeenCalledTimes(1);
   });
 });

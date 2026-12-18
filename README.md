@@ -49,7 +49,7 @@ kit), so every tab looks and behaves the same way:
   so the started/pending and dated/undated barriers are still explained in
   place. **Everything that can be reordered moves by its grip instead** —
   tasks, headers, Today rows, By date rows, goal steps, project tasks, event
-  tasks, life events and calls (⋮⋮, `drag-vertical`, left
+  tasks, life events, calls, and the goal, project and event cards (⋮⋮, `drag-vertical`, left
   of the checkbox): press it and drag; the other tasks slide out of the way,
   the list stops scrolling while you drag, and the drop saves once. A drag
   stops at the done/undone line. Screen readers get **Move up** / **Move
@@ -150,7 +150,8 @@ nothing to change before a commit or a publish.
   with its header's name, since the groups mix headers). By date is
   independent of the panels and applies again when a panel closes.
 - **Events** — reusable task bundles (e.g. "Burger Night" with its shopping
-  list), shown as an expandable list (same as the web app): each card has the
+  list), shown as an expandable list in your own order (same as the web app;
+  drag a card's grip to move it): each card has the
   event name, a task count and a one-line preview when collapsed, and the
   expand/collapse chevron at its far right; its "⋯"
   menu has Add to todo, Edit and Delete, and an expanded card shows its
@@ -213,8 +214,8 @@ nothing to change before a commit or a publish.
   both** keeps the streak, **No, just today** only ticks it (the miss can only
   be covered until midnight). On **Today** a habit's row also shows its 🔥
   streak and a **Missed yesterday** tag while that day is open. A progress line and bar under the goal name (e.g. "1 of 4 under
-  progress") track how many steps are running. Goals are ordered with Move
-  up/down in the goal's "⋯" menu (a server-side contiguous priority, like
+  progress") track how many steps are running. Goals are ordered by dragging
+  the grip in the goal's title row (a server-side contiguous priority, like
   headers and projects), each step has a grip to reorder it and its "⋯" menu
   has Delete — deleting an under-progress step
   removes its task too, so the todo never keeps an orphan habit.
@@ -230,8 +231,8 @@ nothing to change before a commit or a publish.
   steps are managed individually afterwards
 - **Projects** — long term projects (e.g. "Automated Stock Market") broken
   into ordered tasks/steps ("get data from EODHD", "get data from Nasdaq",
-  "deploy to cpu"). Projects are ordered with Move up/down in the project's
-  "⋯" menu (header-style priority) and each project's tasks are added, edited,
+  "deploy to cpu"). Projects are ordered by dragging the grip in the
+  project's title row (header-style priority) and each project's tasks are added, edited,
   reordered (by their grip), completed and deleted with the same interactions as the todo —
   done tasks always drop to the bottom, **dated tasks always sit above the
   undated ones** (a step with a date is already committed to the todo, so it
