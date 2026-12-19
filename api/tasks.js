@@ -30,8 +30,9 @@ export const create = (body) =>
  * from a valid deferral. It is ignored otherwise and never stored on the task.
  */
 // Every `done: true` also carries `journalDate` (the local day): the backend
-// writes a task ticked done into that day's journal page (mirrors web
-// `src/api/tasks.ts`).
+// writes a task ticked done into that day's journal page — repeating and
+// "One Step At A Time" tasks under Habits, everything else under Achieved
+// Today (mirrors web `src/api/tasks.ts`).
 export const update = (id, body) =>
   apiFetch(`/tasks/${id}`, {
     method: "PUT",

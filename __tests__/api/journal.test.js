@@ -21,7 +21,7 @@ describe("api/journal", () => {
   });
 
   it("save PUTs the body", () => {
-    const body = { habits: ["**Dhun** - 100ct"], shortTasks: [], longTasks: [], notes: "" };
+    const body = { habits: ["**Dhun** - 100ct"], achieved: ["Filed taxes"], notes: "" };
     journalApi.save("2026-12-04", body);
     expect(apiFetch).toHaveBeenCalledWith("/journal/2026-12-04", {
       method: "PUT",
@@ -29,12 +29,8 @@ describe("api/journal", () => {
     });
   });
 
-  it("sort POSTs the task and its destination", () => {
-    journalApi.sort("2026-12-04", "t1", "longTasks");
-    expect(apiFetch).toHaveBeenCalledWith("/journal/2026-12-04/sort", {
-      method: "POST",
-      body: JSON.stringify({ taskId: "t1", to: "longTasks" }),
-    });
+  it("has no sort call (the unsorted tray is gone)", () => {
+    expect(journalApi.sort).toBeUndefined();
   });
 
   it("remove DELETEs the day's page", () => {

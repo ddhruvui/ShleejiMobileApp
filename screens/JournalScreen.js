@@ -26,7 +26,7 @@ import {
   ScreenHeader,
   useKeyboardOverlap,
 } from "../components/ui";
-import { isBlankMarkup, parseMarkup, plainText, toggleMarker } from "../utils/journalMarkup";
+import { isBlankMarkup, parseMarkup, toggleMarker } from "../utils/journalMarkup";
 import JournalCalendar from "../components/JournalCalendar";
 import FormattedText from "../components/FormattedText";
 import {
@@ -57,7 +57,7 @@ import {
 
 /**
  * Journal tab — one handwritten-style page per local day (mirrors the web
- * FE's Journal view). Habits, Short tasks and Long tasks are lists of "–"
+ * FE's Journal view). Habits and Achieved Today are lists of "–"
  * pointers — a line can be moved in under the one above and is then
  * numbered "1." (or lettered "a." one level deeper), with the toolbar's
  * move in / move out buttons; Notes is free text. Every page starts blank; nothing carries
@@ -66,9 +66,8 @@ import {
  * TextInput and the B / U / S toolbar toggles markers around the selection.
  *
  * Tasks ticked done (on the Todo tab or the web app) are captured by the
- * backend: habits land in Habits, everything else waits in `unsorted`, shown
- * as a tray at the top of the page to file as Short / Long or leave out
- * (POST /journal/:date/sort). The tab stays mounted, so the page is reloaded
+ * backend: habits land in Habits, everything else in Achieved Today. The tab
+ * stays mounted, so the page is reloaded
  * (after flushing unsaved edits) whenever the tab gains focus.
  */
 
@@ -105,16 +104,13 @@ const toLines = (list) =>
     : [newLine()];
 const toModel = (page) => ({
   habits: toLines(page?.habits),
-  shortTasks: toLines(page?.shortTasks),
-  longTasks: toLines(page?.longTasks),
+  achieved: toLines(page?.achieved),
   notes: page?.notes || "",
-  unsorted: page?.unsorted || [],
 });
 const modelBody = (m) =>
   pageBody({
     habits: m.habits.map((l) => joinIndent(l.level, l.text)),
-    shortTasks: m.shortTasks.map((l) => joinIndent(l.level, l.text)),
-    longTasks: m.longTasks.map((l) => joinIndent(l.level, l.text)),
+    achieved: m.achieved.map((l) => joinIndent(l.level, l.text)),
     notes: m.notes,
   });
 
@@ -128,8 +124,6 @@ export default function JournalScreen() {
   // { kind: "line", section, id } | { kind: "notes" } | null
   const [focus, setFocus] = useState(null);
   const [forcedSelection, setForcedSelection] = useState(null);
-  // taskIds of tray items whose sort request is in flight
-  const [sorting, setSorting] = useState([]);
   const bottomClearance = useBottomClearance();
   const keyboardOverlap = useKeyboardOverlap();
 
@@ -260,41 +254,6 @@ export default function JournalScreen() {
       return undefined;
     }, [flush, loadPage]),
   );
-
-  /* ── Filing captured done tasks ── */
-
-  const sortItem = async (item, to) => {
-    const date = dateRef.current;
-    setSorting((ids) => [...ids, item.taskId]);
-    try {
-      await flush();
-      const page = await journalApi.sort(date, item.taskId, to);
-      if (date !== dateRef.current) return;
-      if (pendingRef.current && modelRef.current) {
-        // Edits typed while the request was out: keep them, add the filed line
-        // and re-save so the pending body includes it.
-        const cur = modelRef.current;
-        const next = { ...cur, unsorted: page.unsorted || [] };
-        if (to !== "skip") {
-          const kept = cur[to].filter((l) => l.text.trim());
-          next[to] = [...kept, newLine(item.text)];
-        }
-        modelRef.current = next;
-        setModel(next);
-        scheduleSave(next);
-      } else {
-        const m = toModel(page);
-        modelRef.current = m;
-        setModel(m);
-        setFocus(null);
-      }
-      setActionError(null);
-    } catch (err) {
-      setActionError(err.message);
-    } finally {
-      setSorting((ids) => ids.filter((id) => id !== item.taskId));
-    }
-  };
 
   /* ── Turning pages ── */
 
@@ -558,59 +517,6 @@ export default function JournalScreen() {
     );
   };
 
-  const renderTray = () => {
-    if (!model.unsorted.length) return null;
-    return (
-      <View style={styles.tray} accessibilityLabel="Done tasks to file">
-        <View style={styles.sectionTitleRow}>
-          <View style={styles.marginCol} />
-          <Text style={[type.journalSection, styles.trayTitle]} accessibilityRole="header">
-            {`Done ${dateKey === todayKey ? "today" : "this day"} — short or long?`}
-          </Text>
-        </View>
-        {model.unsorted.map((item) => {
-          const plain = plainText(item.text);
-          const busy = sorting.includes(item.taskId);
-          return (
-            <View key={item.taskId} style={styles.lineRow}>
-              <Text style={[styles.dash, styles.check]} accessible={false} importantForAccessibility="no">
-                ✓
-              </Text>
-              <View style={styles.trayText}>
-                <FormattedText markup={item.text} style={type.journalLine} />
-              </View>
-              <View style={styles.trayActions}>
-                <Button
-                  title="Short"
-                  variant="tonal"
-                  size="sm"
-                  disabled={busy}
-                  accessibilityLabel={`File "${plain}" as a short task`}
-                  onPress={() => sortItem(item, "shortTasks")}
-                />
-                <Button
-                  title="Long"
-                  variant="tonal"
-                  size="sm"
-                  disabled={busy}
-                  accessibilityLabel={`File "${plain}" as a long task`}
-                  onPress={() => sortItem(item, "longTasks")}
-                />
-                <IconButton
-                  icon="close"
-                  size="sm"
-                  disabled={busy}
-                  label={`Leave "${plain}" out of the journal`}
-                  onPress={() => sortItem(item, "skip")}
-                />
-              </View>
-            </View>
-          );
-        })}
-      </View>
-    );
-  };
-
   const renderSection = (s) => {
     const markers = lineMarkers(model[s.key].map((l) => l.level));
     return (
@@ -694,7 +600,6 @@ export default function JournalScreen() {
     }
     return (
       <>
-        {renderTray()}
         {JOURNAL_SECTIONS.map(renderSection)}
         {renderNotes()}
       </>
@@ -973,17 +878,6 @@ const styles = StyleSheet.create({
   notesRow: { paddingLeft: JOURNAL_MARGIN + spacing.sm, paddingRight: spacing.md },
   notesBody: { minHeight: JOURNAL_LINE * 5 },
   notesInput: { minHeight: JOURNAL_LINE * 5, paddingLeft: 0 },
-  tray: { paddingBottom: JOURNAL_LINE },
-  trayTitle: { flexShrink: 1 },
-  check: { color: colors.success },
-  trayText: { flex: 1, minHeight: JOURNAL_LINE, paddingLeft: spacing.sm, justifyContent: "center" },
-  trayActions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.xs,
-    minHeight: JOURNAL_LINE,
-    paddingVertical: spacing.xxs,
-  },
   pageNo: { ...type.footnote, color: colors.inkSubtle, textAlign: "center", marginTop: spacing.xs },
   bold: { fontWeight: "700" },
   underline: { textDecorationLine: "underline" },
