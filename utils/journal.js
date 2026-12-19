@@ -11,8 +11,7 @@ import { isBlankMarkup } from "./journalMarkup";
 
 export const JOURNAL_SECTIONS = [
   { key: "habits", title: "Habits", placeholder: "e.g. Dhun - 100ct", addLabel: "Add a habit" },
-  { key: "shortTasks", title: "Short tasks", placeholder: "Something small for today", addLabel: "Add a short task" },
-  { key: "longTasks", title: "Long tasks", placeholder: "A bigger thing you're working on", addLabel: "Add a long task" },
+  { key: "achieved", title: "Achieved Today", placeholder: "Something you got done", addLabel: "Add an achievement" },
 ];
 
 const pad = (n) => String(n).padStart(2, "0");
@@ -72,8 +71,7 @@ export function pageBody(page) {
   const lines = (list) => (list || []).filter((l) => !isBlankMarkup(l));
   return {
     habits: lines(page.habits),
-    shortTasks: lines(page.shortTasks),
-    longTasks: lines(page.longTasks),
+    achieved: lines(page.achieved),
     notes: isBlankMarkup(page.notes || "") ? "" : page.notes,
   };
 }
@@ -81,7 +79,7 @@ export function pageBody(page) {
 /** True when a page has nothing written on it. */
 export function isPageEmpty(page) {
   const b = pageBody(page);
-  return !b.habits.length && !b.shortTasks.length && !b.longTasks.length && !b.notes;
+  return !b.habits.length && !b.achieved.length && !b.notes;
 }
 
 /* ── Nesting ─────────────────────────────────────────────────────────── */

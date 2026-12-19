@@ -10,14 +10,13 @@
  * Endpoints:
  *   GET    /journal?from&to   – pages with something written, oldest first
  *   GET    /journal/:date     – the day's page (blank if none)
- *   PUT    /journal/:date     – save { habits?, shortTasks?, longTasks?, notes? }
- *   POST   /journal/:date/sort – file a captured done task { taskId, to }
+ *   PUT    /journal/:date     – save { habits?, achieved?, notes? }
  *   DELETE /journal/:date     – clear the day's page
  *
  * Tasks ticked done are captured server-side (api/tasks.js sends the local
  * `journalDate` with every `done: true`): repeating / "One Step At A Time"
- * tasks land in `habits`, everything else waits in `unsorted: [{ taskId, text }]`
- * until filed with `sort`.
+ * tasks land in `habits`, everything else straight in `achieved`.
+ * (`capturedTaskIds` on the page dedupes re-ticks.)
  */
 
 import { apiFetch } from "./client";
@@ -38,18 +37,6 @@ export const save = (date, body) =>
   apiFetch(`/journal/${date}`, {
     method: "PUT",
     body: JSON.stringify(body),
-  });
-
-/**
- * POST /journal/:date/sort — file a captured done task waiting in `unsorted`
- * as a short or long task (`to: "shortTasks" | "longTasks"`) or drop it
- * (`to: "skip"`). Returns the page after the move (blank page, `_id: null`, if
- * it ended up empty); 404 when that task isn't waiting on the page.
- */
-export const sort = (date, taskId, to) =>
-  apiFetch(`/journal/${date}/sort`, {
-    method: "POST",
-    body: JSON.stringify({ taskId, to }),
   });
 
 /** DELETE /journal/:date — clear the day's page, returns { deleted: date } */

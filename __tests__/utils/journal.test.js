@@ -16,7 +16,7 @@ import {
   shiftIndent,
 } from "../../utils/journal";
 
-const blank = { habits: [], shortTasks: [], longTasks: [], notes: "" };
+const blank = { habits: [], achieved: [], notes: "" };
 
 // Parity cases with TaskAtHandFE src/utils/journal.test.ts.
 describe("journal dates", () => {
@@ -61,20 +61,31 @@ describe("journal dates", () => {
 });
 
 describe("page body", () => {
-  it("lists the three pointer sections in order", () => {
-    expect(JOURNAL_SECTIONS.map((s) => s.key)).toEqual(["habits", "shortTasks", "longTasks"]);
+  it("lists the two pointer sections in order", () => {
+    expect(JOURNAL_SECTIONS.map((s) => s.key)).toEqual(["habits", "achieved"]);
+    expect(JOURNAL_SECTIONS[1]).toEqual({
+      key: "achieved",
+      title: "Achieved Today",
+      placeholder: "Something you got done",
+      addLabel: "Add an achievement",
+    });
   });
 
   it("drops blank lines and blank notes", () => {
     expect(
-      pageBody({ habits: ["Walk", "", "  ** **"], shortTasks: [""], longTasks: ["Tax"], notes: "  " }),
-    ).toEqual({ habits: ["Walk"], shortTasks: [], longTasks: ["Tax"], notes: "" });
+      pageBody({ habits: ["Walk", "", "  ** **"], achieved: ["", "Tax"], notes: "  " }),
+    ).toEqual({ habits: ["Walk"], achieved: ["Tax"], notes: "" });
+  });
+
+  it("never sends the retired shortTasks / longTasks / unsorted fields", () => {
+    const body = pageBody({ ...blank, shortTasks: ["Old"], longTasks: ["Old"], unsorted: [{ taskId: "t1" }] });
+    expect(Object.keys(body).sort()).toEqual(["achieved", "habits", "notes"]);
   });
 
   it("isPageEmpty", () => {
     expect(isPageEmpty({ ...blank, habits: [""] })).toBe(true);
     expect(isPageEmpty({ ...blank, notes: "x" })).toBe(false);
-    expect(isPageEmpty({ ...blank, longTasks: ["Tax"] })).toBe(false);
+    expect(isPageEmpty({ ...blank, achieved: ["Tax"] })).toBe(false);
   });
 });
 
@@ -117,7 +128,7 @@ describe("nesting", () => {
   });
 
   it("pageBody drops a nested line with no text", () => {
-    expect(pageBody({ ...blank, shortTasks: ["Project", "\t", "\t\tDates"] }).shortTasks).toEqual([
+    expect(pageBody({ ...blank, achieved: ["Project", "\t", "\t\tDates"] }).achieved).toEqual([
       "Project",
       "\t\tDates",
     ]);

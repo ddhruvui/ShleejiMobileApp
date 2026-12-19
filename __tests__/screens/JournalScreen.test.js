@@ -7,7 +7,6 @@ import { journalDateKey, shiftDay } from "../../utils/journal";
 jest.mock("../../api/journal", () => ({
   get: jest.fn(),
   save: jest.fn(() => Promise.resolve({})),
-  sort: jest.fn(),
   getRange: jest.fn(() => Promise.resolve([])),
   remove: jest.fn(() => Promise.resolve({})),
 }));
@@ -32,10 +31,8 @@ const blankPage = (date) => ({
   _id: null,
   date,
   habits: [],
-  shortTasks: [],
-  longTasks: [],
+  achieved: [],
   notes: "",
-  unsorted: [],
   capturedTaskIds: [],
   createdAt: null,
   updatedAt: null,
@@ -54,15 +51,25 @@ async function openLine(label) {
 }
 
 describe("JournalScreen", () => {
-  it("opens today's page blank, with its date and the four sections", async () => {
+  it("opens today's page blank, with its date and the three sections", async () => {
     render(<JournalScreen />);
     expect(await screen.findByRole("button", { name: "Habits line 1, empty" })).toBeTruthy();
     expect(journalApi.get).toHaveBeenCalledWith(today);
     expect(screen.getAllByText("Today").length).toBeGreaterThan(0);
-    for (const title of ["Habits", "Short tasks", "Long tasks", "Notes"]) {
+    for (const title of ["Habits", "Achieved Today", "Notes"]) {
       expect(screen.getByRole("header", { name: title })).toBeTruthy();
     }
-    expect(screen.getByRole("button", { name: "Short tasks line 1, empty" })).toBeTruthy();
+    // The screen title, then the page's sections in order
+    expect(screen.getAllByRole("header").map((h) => h.props.children)).toEqual([
+      "Journal",
+      "Habits",
+      "Achieved Today",
+      "Notes",
+    ]);
+    expect(screen.getByRole("button", { name: "Achieved Today line 1, empty" })).toBeTruthy();
+    expect(screen.getByText("Something you got done")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add an achievement" })).toBeTruthy();
+    expect(screen.queryByRole("header", { name: /Short tasks|Long tasks|short or long/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Notes, empty" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Today" })).toBeDisabled();
   });
@@ -87,8 +94,7 @@ describe("JournalScreen", () => {
     await waitFor(() =>
       expect(journalApi.save).toHaveBeenCalledWith(today, {
         habits: ["Walk"],
-        shortTasks: [],
-        longTasks: [],
+        achieved: [],
         notes: "",
       }),
     );
@@ -96,13 +102,13 @@ describe("JournalScreen", () => {
 
   it("return adds the next pointer; backspace on an empty one removes it", async () => {
     render(<JournalScreen />);
-    await openLine("Short tasks line 1, empty");
-    fireEvent.changeText(screen.getByLabelText("Short tasks line 1"), "Call the bank");
-    fireEvent(screen.getByLabelText("Short tasks line 1"), "submitEditing");
-    const second = await screen.findByLabelText("Short tasks line 2");
+    await openLine("Achieved Today line 1, empty");
+    fireEvent.changeText(screen.getByLabelText("Achieved Today line 1"), "Call the bank");
+    fireEvent(screen.getByLabelText("Achieved Today line 1"), "submitEditing");
+    const second = await screen.findByLabelText("Achieved Today line 2");
     fireEvent(second, "keyPress", { nativeEvent: { key: "Backspace" } });
-    await waitFor(() => expect(screen.queryByLabelText("Short tasks line 2")).toBeNull());
-    expect(screen.getByLabelText("Short tasks line 1").props.value).toBe("Call the bank");
+    await waitFor(() => expect(screen.queryByLabelText("Achieved Today line 2")).toBeNull());
+    expect(screen.getByLabelText("Achieved Today line 1").props.value).toBe("Call the bank");
   });
 
   describe("nesting", () => {
@@ -110,61 +116,61 @@ describe("JournalScreen", () => {
       journalApi.get.mockResolvedValue({
         ...blankPage(today),
         _id: "p1",
-        shortTasks: ["Project", "\tWeb", "\t\tDates", "\t\tCopy", "\tPhone", "Other", "\tSheet"],
+        achieved: ["Project", "\tWeb", "\t\tDates", "\t\tCopy", "\tPhone", "Other", "\tSheet"],
       });
       render(<JournalScreen />);
-      expect(await screen.findByRole("button", { name: "Short tasks: Project" })).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Short tasks, point 1.: Web" })).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Short tasks, point a.: Dates" })).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Short tasks, point b.: Copy" })).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Short tasks, point 2.: Phone" })).toBeTruthy();
+      expect(await screen.findByRole("button", { name: "Achieved Today: Project" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Achieved Today, point 1.: Web" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Achieved Today, point a.: Dates" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Achieved Today, point b.: Copy" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Achieved Today, point 2.: Phone" })).toBeTruthy();
       // numbering restarts under the next "–" line
-      expect(screen.getByRole("button", { name: "Short tasks, point 1.: Sheet" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Achieved Today, point 1.: Sheet" })).toBeTruthy();
       expect(screen.getAllByText("1.")).toHaveLength(2);
     });
 
     it("moves a line in and out from the toolbar and saves its level as tabs", async () => {
-      journalApi.get.mockResolvedValue({ ...blankPage(today), _id: "p1", shortTasks: ["Project", "Web"] });
+      journalApi.get.mockResolvedValue({ ...blankPage(today), _id: "p1", achieved: ["Project", "Web"] });
       render(<JournalScreen />);
-      await openLine("Short tasks: Web");
+      await openLine("Achieved Today: Web");
       fireEvent.press(screen.getByRole("button", { name: "Move line in" }));
       await waitFor(() =>
         expect(journalApi.save).toHaveBeenLastCalledWith(
           today,
-          expect.objectContaining({ shortTasks: ["Project", "\tWeb"] }),
+          expect.objectContaining({ achieved: ["Project", "\tWeb"] }),
         ),
       );
-      expect(screen.getByLabelText("Short tasks line 2, point 1.")).toBeTruthy();
+      expect(screen.getByLabelText("Achieved Today line 2, point 1.")).toBeTruthy();
       // never more than one level deeper than the line above
       fireEvent.press(screen.getByRole("button", { name: "Move line in" }));
-      expect(screen.getByLabelText("Short tasks line 2, point 1.")).toBeTruthy();
+      expect(screen.getByLabelText("Achieved Today line 2, point 1.")).toBeTruthy();
       fireEvent.press(screen.getByRole("button", { name: "Move line out" }));
       await waitFor(() =>
         expect(journalApi.save).toHaveBeenLastCalledWith(
           today,
-          expect.objectContaining({ shortTasks: ["Project", "Web"] }),
+          expect.objectContaining({ achieved: ["Project", "Web"] }),
         ),
       );
     });
 
     it("the first line of a section can't be moved in", async () => {
-      journalApi.get.mockResolvedValue({ ...blankPage(today), _id: "p1", shortTasks: ["Project"] });
+      journalApi.get.mockResolvedValue({ ...blankPage(today), _id: "p1", achieved: ["Project"] });
       render(<JournalScreen />);
-      await openLine("Short tasks: Project");
+      await openLine("Achieved Today: Project");
       fireEvent.press(screen.getByRole("button", { name: "Move line in" }));
-      expect(screen.getByLabelText("Short tasks line 1")).toBeTruthy();
+      expect(screen.getByLabelText("Achieved Today line 1")).toBeTruthy();
     });
 
     it("return keeps the level; backspace on an empty nested line moves it out first", async () => {
-      journalApi.get.mockResolvedValue({ ...blankPage(today), _id: "p1", shortTasks: ["Project", "\tWeb"] });
+      journalApi.get.mockResolvedValue({ ...blankPage(today), _id: "p1", achieved: ["Project", "\tWeb"] });
       render(<JournalScreen />);
-      await openLine("Short tasks, point 1.: Web");
-      fireEvent(screen.getByLabelText("Short tasks line 2, point 1."), "submitEditing");
-      const third = await screen.findByLabelText("Short tasks line 3, point 2.");
+      await openLine("Achieved Today, point 1.: Web");
+      fireEvent(screen.getByLabelText("Achieved Today line 2, point 1."), "submitEditing");
+      const third = await screen.findByLabelText("Achieved Today line 3, point 2.");
       fireEvent(third, "keyPress", { nativeEvent: { key: "Backspace" } });
-      const outdented = await screen.findByLabelText("Short tasks line 3");
+      const outdented = await screen.findByLabelText("Achieved Today line 3");
       fireEvent(outdented, "keyPress", { nativeEvent: { key: "Backspace" } });
-      await waitFor(() => expect(screen.queryByLabelText("Short tasks line 3")).toBeNull());
+      await waitFor(() => expect(screen.queryByLabelText("Achieved Today line 3")).toBeNull());
     });
 
     it("shows no nesting buttons while Notes is being edited", async () => {
@@ -176,20 +182,20 @@ describe("JournalScreen", () => {
   });
 
   it("the B / U / S toolbar toggles markers around the selection", async () => {
-    journalApi.get.mockResolvedValue({ ...blankPage(today), _id: "p1", longTasks: ["Read Gita"] });
+    journalApi.get.mockResolvedValue({ ...blankPage(today), _id: "p1", achieved: ["Read Gita"] });
     render(<JournalScreen />);
-    await openLine("Long tasks: Read Gita");
-    const input = screen.getByLabelText("Long tasks line 1");
+    await openLine("Achieved Today: Read Gita");
+    const input = screen.getByLabelText("Achieved Today line 1");
     fireEvent(input, "selectionChange", { nativeEvent: { selection: { start: 5, end: 9 } } });
     fireEvent.press(screen.getByRole("button", { name: "Bold" }));
-    expect(screen.getByLabelText("Long tasks line 1").props.value).toBe("Read **Gita**");
+    expect(screen.getByLabelText("Achieved Today line 1").props.value).toBe("Read **Gita**");
     fireEvent.press(screen.getByRole("button", { name: "Bold" }));
-    expect(screen.getByLabelText("Long tasks line 1").props.value).toBe("Read Gita");
+    expect(screen.getByLabelText("Achieved Today line 1").props.value).toBe("Read Gita");
     fireEvent.press(screen.getByRole("button", { name: "Strikethrough" }));
     await waitFor(() =>
       expect(journalApi.save).toHaveBeenLastCalledWith(
         today,
-        expect.objectContaining({ longTasks: ["Read ~~Gita~~"] }),
+        expect.objectContaining({ achieved: ["Read ~~Gita~~"] }),
       ),
     );
   });
@@ -351,17 +357,17 @@ describe("JournalScreen", () => {
       journalApi.get.mockResolvedValue({
         ...blankPage(today),
         _id: "p1",
-        shortTasks: ["Call the bank", "Groceries"],
+        achieved: ["Call the bank", "Groceries"],
       });
       render(<JournalScreen />);
-      await screen.findByRole("button", { name: "Short tasks: Call the bank" });
-      fireEvent.press(screen.getByRole("button", { name: "Delete short tasks line 1" }));
-      expect(screen.queryByRole("button", { name: "Short tasks: Call the bank" })).toBeNull();
-      expect(screen.getByRole("button", { name: "Short tasks: Groceries" })).toBeTruthy();
+      await screen.findByRole("button", { name: "Achieved Today: Call the bank" });
+      fireEvent.press(screen.getByRole("button", { name: "Delete achieved today line 1" }));
+      expect(screen.queryByRole("button", { name: "Achieved Today: Call the bank" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Achieved Today: Groceries" })).toBeTruthy();
       await waitFor(() =>
         expect(journalApi.save).toHaveBeenCalledWith(
           today,
-          expect.objectContaining({ shortTasks: ["Groceries"] }),
+          expect.objectContaining({ achieved: ["Groceries"] }),
         ),
       );
     });
@@ -370,7 +376,7 @@ describe("JournalScreen", () => {
       journalApi.get.mockResolvedValue({ ...blankPage(today), _id: "p1", habits: ["Walk"] });
       render(<JournalScreen />);
       await screen.findByRole("button", { name: "Habits: Walk" });
-      expect(screen.queryByRole("button", { name: "Delete short tasks line 1" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Delete achieved today line 1" })).toBeNull();
       fireEvent.press(screen.getByRole("button", { name: "Delete habits line 1" }));
       expect(screen.getByRole("button", { name: "Habits line 1, empty" })).toBeTruthy();
       expect(screen.queryByRole("button", { name: "Delete habits line 1" })).toBeNull();
@@ -424,120 +430,39 @@ describe("JournalScreen", () => {
     });
   });
 
-  describe("done-task tray", () => {
+  describe("captured done tasks", () => {
     const captured = (date = today) => ({
       ...blankPage(date),
       _id: "p1",
       habits: ["Walk"],
-      unsorted: [
-        { taskId: "t1", text: "Call the bank" },
-        { taskId: "t2", text: "Fix snake\\_case \\*bug\\*" },
-      ],
+      achieved: ["Call the bank", "Fix snake\\_case \\*bug\\*"],
       capturedTaskIds: ["t0", "t1", "t2"],
     });
 
-    it("lists captured done tasks above Habits, with plain-text labels", async () => {
+    it("shows them as Achieved Today lines, with no tray to sort them", async () => {
       journalApi.get.mockResolvedValue(captured());
       render(<JournalScreen />);
-      expect(await screen.findByRole("header", { name: "Done today — short or long?" })).toBeTruthy();
-      expect(screen.getByRole("button", { name: 'File "Call the bank" as a short task' })).toBeTruthy();
-      expect(screen.getByRole("button", { name: 'File "Call the bank" as a long task' })).toBeTruthy();
-      expect(screen.getByRole("button", { name: 'Leave "Call the bank" out of the journal' })).toBeTruthy();
+      expect(await screen.findByRole("button", { name: "Achieved Today: Call the bank" })).toBeTruthy();
       // Escaped marker characters read as plain text, not markup
-      expect(screen.getByRole("button", { name: 'File "Fix snake_case *bug*" as a short task' })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Achieved Today: Fix snake_case *bug*" })).toBeTruthy();
       expect(screen.getByRole("button", { name: "Habits: Walk" })).toBeTruthy();
-    });
-
-    it("says 'this day' on a page that isn't today", async () => {
-      journalApi.get.mockImplementation((date) =>
-        Promise.resolve(date === today ? blankPage(date) : captured(date)),
-      );
-      render(<JournalScreen />);
-      await screen.findByRole("button", { name: "Habits line 1, empty" });
-      fireEvent.press(screen.getByRole("button", { name: "Previous day" }));
-      expect(await screen.findByRole("header", { name: "Done this day — short or long?" })).toBeTruthy();
-    });
-
-    it("hides the tray when nothing is waiting", async () => {
-      render(<JournalScreen />);
-      await screen.findByRole("button", { name: "Habits line 1, empty" });
       expect(screen.queryByText(/short or long\?/)).toBeNull();
+      expect(screen.queryByRole("button", { name: /^File "/ })).toBeNull();
+      expect(screen.queryByRole("button", { name: /out of the journal/ })).toBeNull();
     });
 
-    it("files a task as short and shows the page the server returns", async () => {
+    it("keeps captured lines when another line is added", async () => {
       journalApi.get.mockResolvedValue(captured());
-      journalApi.sort.mockResolvedValue({
-        ...captured(),
-        shortTasks: ["Call the bank"],
-        unsorted: [{ taskId: "t2", text: "Fix snake\\_case \\*bug\\*" }],
-      });
       render(<JournalScreen />);
-      fireEvent.press(await screen.findByRole("button", { name: 'File "Call the bank" as a short task' }));
-      await waitFor(() => expect(journalApi.sort).toHaveBeenCalledWith(today, "t1", "shortTasks"));
-      expect(await screen.findByRole("button", { name: "Short tasks: Call the bank" })).toBeTruthy();
-      expect(screen.queryByRole("button", { name: 'File "Call the bank" as a short task' })).toBeNull();
-    });
-
-    it("files a task as long", async () => {
-      journalApi.get.mockResolvedValue(captured());
-      journalApi.sort.mockResolvedValue({
-        ...captured(),
-        longTasks: ["Call the bank"],
-        unsorted: [{ taskId: "t2", text: "x" }],
-      });
-      render(<JournalScreen />);
-      fireEvent.press(await screen.findByRole("button", { name: 'File "Call the bank" as a long task' }));
-      await waitFor(() => expect(journalApi.sort).toHaveBeenCalledWith(today, "t1", "longTasks"));
-      expect(await screen.findByRole("button", { name: "Long tasks: Call the bank" })).toBeTruthy();
-    });
-
-    it("leaves a task out, and the tray goes when it empties", async () => {
-      journalApi.get.mockResolvedValue({ ...captured(), unsorted: [{ taskId: "t1", text: "Call the bank" }] });
-      journalApi.sort.mockResolvedValue({ ...captured(), unsorted: [] });
-      render(<JournalScreen />);
-      fireEvent.press(
-        await screen.findByRole("button", { name: 'Leave "Call the bank" out of the journal' }),
-      );
-      await waitFor(() => expect(journalApi.sort).toHaveBeenCalledWith(today, "t1", "skip"));
-      await waitFor(() => expect(screen.queryByText(/short or long\?/)).toBeNull());
-    });
-
-    it("saves pending edits before filing, and disables the item while it's in flight", async () => {
-      journalApi.get.mockResolvedValue(captured());
-      let resolveSort;
-      journalApi.sort.mockImplementation(() => new Promise((r) => (resolveSort = r)));
-      render(<JournalScreen />);
-      await openLine("Short tasks line 1, empty");
-      fireEvent.changeText(screen.getByLabelText("Short tasks line 1"), "Groceries");
-      fireEvent.press(screen.getByRole("button", { name: 'File "Call the bank" as a short task' }));
-      await waitFor(() => expect(journalApi.sort).toHaveBeenCalled());
-      expect(journalApi.save).toHaveBeenCalledWith(
-        today,
-        expect.objectContaining({ shortTasks: ["Groceries"] }),
-      );
-      expect(journalApi.save.mock.invocationCallOrder[0]).toBeLessThan(
-        journalApi.sort.mock.invocationCallOrder[0],
-      );
-      expect(screen.getByRole("button", { name: 'File "Call the bank" as a long task' })).toBeDisabled();
-      expect(screen.getByRole("button", { name: 'File "Fix snake_case *bug*" as a long task' })).not.toBeDisabled();
-      await act(async () =>
-        resolveSort({
-          ...captured(),
-          shortTasks: ["Groceries", "Call the bank"],
-          unsorted: [{ taskId: "t2", text: "Fix snake\\_case \\*bug\\*" }],
+      fireEvent.press(await screen.findByRole("button", { name: "Add an achievement" }));
+      fireEvent.changeText(screen.getByLabelText("Achieved Today line 3"), "Groceries");
+      await waitFor(() =>
+        expect(journalApi.save).toHaveBeenCalledWith(today, {
+          habits: ["Walk"],
+          achieved: ["Call the bank", "Fix snake\\_case \\*bug\\*", "Groceries"],
+          notes: "",
         }),
       );
-      expect(await screen.findByRole("button", { name: "Short tasks: Call the bank" })).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Short tasks: Groceries" })).toBeTruthy();
-    });
-
-    it("shows a failed filing as the Action failed banner", async () => {
-      journalApi.get.mockResolvedValue(captured());
-      journalApi.sort.mockRejectedValue(new Error("Task is not waiting to be sorted"));
-      render(<JournalScreen />);
-      fireEvent.press(await screen.findByRole("button", { name: 'File "Call the bank" as a long task' }));
-      expect(await screen.findByText("Action failed: Task is not waiting to be sorted")).toBeTruthy();
-      expect(screen.getByRole("button", { name: 'File "Call the bank" as a long task' })).not.toBeDisabled();
     });
   });
 
@@ -549,12 +474,13 @@ describe("JournalScreen", () => {
       journalApi.get.mockResolvedValue({
         ...blankPage(today),
         _id: "p1",
-        unsorted: [{ taskId: "t9", text: "Renew passport" }],
+        achieved: ["Renew passport"],
+        capturedTaskIds: ["t9"],
       });
       await refocus();
       expect(journalApi.get).toHaveBeenCalledTimes(2);
       expect(journalApi.get).toHaveBeenLastCalledWith(today);
-      expect(await screen.findByRole("button", { name: 'File "Renew passport" as a short task' })).toBeTruthy();
+      expect(await screen.findByRole("button", { name: "Achieved Today: Renew passport" })).toBeTruthy();
     });
 
     it("saves unsaved edits before reloading", async () => {
