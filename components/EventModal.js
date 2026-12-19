@@ -4,14 +4,20 @@ import { Sheet, SheetActions, Button, TextField } from "./ui";
 /**
  * Add/edit sheet for an event template (a reusable bundle of tasks).
  *
- * - `event` undefined → add mode
- * - `event` set       → edit mode (pre-filled)
- *
- * Tasks are typed one per line; blank lines are dropped and the order is
- * kept, since scheduling later creates the tasks in exactly this order.
- * onConfirm receives { name, tasks }.
+ * - `event` undefined → add mode: name plus the first tasks, one per line
+ *   (blank lines dropped, order kept — scheduling creates them in this
+ *   order); onConfirm receives { name, tasks }
+ * - `event` set       → edit mode renames only (mirrors the web FE): the
+ *   event's tasks are added with the card's "+" and removed from their
+ *   rows; onConfirm receives { name }
  */
-export default function EventModal({ visible, event, onConfirm, onCancel, error }) {
+export default function EventModal({
+  visible,
+  event,
+  onConfirm,
+  onCancel,
+  error,
+}) {
   const [name, setName] = useState("");
   const [tasksText, setTasksText] = useState("");
   const inputRef = useRef(null);
@@ -19,7 +25,7 @@ export default function EventModal({ visible, event, onConfirm, onCancel, error 
   useEffect(() => {
     if (visible) {
       setName(event?.name || "");
-      setTasksText(event ? event.tasks.join("\n") : "");
+      setTasksText("");
       setTimeout(() => inputRef.current?.focus(), 250);
     }
   }, [visible, event]);
@@ -29,13 +35,16 @@ export default function EventModal({ visible, event, onConfirm, onCancel, error 
     .map((line) => line.trim())
     .filter((line) => line !== "");
 
-  function handleSubmit() {
-    const trimmed = name.trim();
-    if (!trimmed || parsedTasks.length === 0) return;
-    onConfirm({ name: trimmed, tasks: parsedTasks });
-  }
+  const editing = !!event;
+  const disabled = !name.trim() || (!editing && parsedTasks.length === 0);
 
-  const disabled = !name.trim() || parsedTasks.length === 0;
+  function handleSubmit() {
+    if (disabled) return;
+    const trimmed = name.trim();
+    onConfirm(
+      editing ? { name: trimmed } : { name: trimmed, tasks: parsedTasks },
+    );
+  }
 
   return (
     <Sheet
@@ -43,7 +52,11 @@ export default function EventModal({ visible, event, onConfirm, onCancel, error 
       onClose={onCancel}
       error={error}
       title={event ? "Edit event" : "Add event"}
-      subtitle="A reusable bundle of tasks you can drop into your todo"
+      subtitle={
+        editing
+          ? event.name
+          : "A reusable bundle of tasks you can drop into your todo"
+      }
       footer={
         <SheetActions>
           <Button
@@ -69,19 +82,24 @@ export default function EventModal({ visible, event, onConfirm, onCancel, error 
         placeholder="e.g. Burger Night"
         value={name}
         onChangeText={setName}
-        returnKeyType="next"
+        returnKeyType={editing ? "done" : "next"}
+        onSubmitEditing={editing ? handleSubmit : undefined}
       />
-      <TextField
-        label="Tasks"
-        placeholder={"One task per line…\nProcure onion\nProcure bun"}
-        value={tasksText}
-        onChangeText={setTasksText}
-        multiline
-        minHeight={140}
-        helper={`One task per line — ${parsedTasks.length} task${
-          parsedTasks.length === 1 ? "" : "s"
-        }`}
-      />
+      {/* Tasks only when adding: an existing event's tasks are added with
+          its "+" and removed from their rows */}
+      {!editing && (
+        <TextField
+          label="Tasks"
+          placeholder={"One task per line…\nProcure onion\nProcure bun"}
+          value={tasksText}
+          onChangeText={setTasksText}
+          multiline
+          minHeight={140}
+          helper={`One task per line — ${parsedTasks.length} task${
+            parsedTasks.length === 1 ? "" : "s"
+          }`}
+        />
+      )}
     </Sheet>
   );
 }
