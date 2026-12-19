@@ -4,7 +4,7 @@ import React, {
   useCallback,
   useImperativeHandle,
 } from "react";
-import { StyleSheet, View, Text } from "react-native";
+import { StyleSheet, View, Text, Pressable } from "react-native";
 import * as eventsApi from "../api/events";
 import * as headersApi from "../api/headers";
 import * as tasksApi from "../api/tasks";
@@ -21,6 +21,8 @@ import {
   BannerText,
   Button,
   Card,
+  Checkbox,
+  CountPill,
   EmptyState,
   IconButton,
   LoadingState,
@@ -42,6 +44,8 @@ function keyedTasks(tasks) {
   });
 }
 
+const EMPTY = new Set();
+
 export default function EventsSection({ onTasksAdded, onViewTodo, addRef, onDragStateChange }) {
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -55,6 +59,9 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef, onDrag
   const [eventModalState, setEventModalState] = useState(null);
   const [scheduleState, setScheduleState] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  // Each event's ticked task rows (indices into event.tasks), keyed by id.
+  // Ticks point at positions, so they're cleared whenever the list changes.
+  const [selection, setSelection] = useState(new Map());
   // "⋯" menu: the id is kept while the sheet animates closed so its title
   // doesn't blank out mid-dismiss.
   const [menuId, setMenuId] = useState(null);
@@ -95,6 +102,34 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef, onDrag
       return next;
     });
 
+  const selectedIn = (id) => selection.get(id) || EMPTY;
+
+  const setSelected = (id, next) =>
+    setSelection((prev) => new Map(prev).set(id, next));
+
+  const clearSelected = (id) =>
+    setSelection((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Map(prev);
+      next.delete(id);
+      return next;
+    });
+
+  const toggleTask = (id, index) => {
+    const next = new Set(selectedIn(id));
+    if (next.has(index)) next.delete(index);
+    else next.add(index);
+    setSelected(id, next);
+  };
+
+  const toggleAll = (event) =>
+    setSelected(
+      event._id,
+      selectedIn(event._id).size === event.tasks.length
+        ? new Set()
+        : new Set(event.tasks.map((_, i) => i)),
+    );
+
   const openMenu = (id) => {
     setMenuId(id);
     setMenuOpen(true);
@@ -111,6 +146,7 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef, onDrag
       } else {
         await eventsApi.update(eventModalState.event._id, draft);
         expand(eventModalState.event._id);
+        clearSelected(eventModalState.event._id);
       }
       await loadEvents();
       setEventModalState(null);
@@ -141,6 +177,7 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef, onDrag
     const tasks = [...event.tasks];
     const [moved] = tasks.splice(from, 1);
     tasks.splice(to, 0, moved);
+    clearSelected(event._id);
     try {
       await eventsApi.update(event._id, { tasks });
       await loadEvents();
@@ -189,6 +226,7 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef, onDrag
         });
       }
       setScheduleState(null);
+      clearSelected(event._id);
       setError(null);
       setNotice(
         `Added ${draft.tasks.length} task${draft.tasks.length === 1 ? "" : "s"} under "${event.name}" for ${formatDateKey(draft.date)}.`,
@@ -211,12 +249,6 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef, onDrag
   const menuCount = menuEvent ? menuEvent.tasks.length : 0;
   const menuActions = menuEvent
     ? [
-        {
-          key: "schedule",
-          label: "Add to todo",
-          icon: "add-circle-outline",
-          onPress: () => setScheduleState({ event: menuEvent }),
-        },
         {
           key: "edit",
           label: "Edit event",
@@ -279,7 +311,8 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef, onDrag
       {(event, _index, eventReorder) => {
         const isOpen = expanded.has(event._id);
         const count = event.tasks.length;
-        const countLabel = `${count} task${count === 1 ? "" : "s"}`;
+        const picked = selectedIn(event._id);
+        const allPicked = count > 0 && picked.size === count;
         return (
           <Card key={event._id} padded={false} style={styles.card}>
             <View style={styles.head}>
@@ -288,17 +321,50 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef, onDrag
                 testID={`event-grip-${event._id}`}
                 style={styles.headGrip}
               />
+              {/* Select-all for this event's tasks, right after the grip
+                  (a dash while only some are ticked) */}
+              <Checkbox
+                checked={allPicked}
+                mixed={picked.size > 0}
+                disabled={count === 0}
+                label={`Select all tasks in ${event.name}`}
+                onPress={() => toggleAll(event)}
+                style={styles.headCheck}
+              />
               <View style={[styles.headText, styles.headTextSortable]}>
-                <Text style={styles.eventName} numberOfLines={2} accessibilityRole="header">
+                {/* A tap on the name folds the event too (the chevron
+                    stays the screen-reader control); only the name */}
+                <Text
+                  style={[styles.eventName, styles.nameToggle]}
+                  numberOfLines={2}
+                  accessibilityRole="header"
+                  suppressHighlighting
+                  onPress={() => toggleExpanded(event._id)}
+                  testID={`event-name-${event._id}`}
+                >
                   {event.name}
                 </Text>
-                <Text style={styles.meta} numberOfLines={1}>
-                  {countLabel}
-                  {!isOpen && count > 0
-                    ? ` · ${event.tasks.join(" · ")}`
-                    : ""}
-                </Text>
+                {!isOpen && count > 0 ? (
+                  <Text style={styles.meta} numberOfLines={1}>
+                    {event.tasks.join(" · ")}
+                  </Text>
+                ) : null}
               </View>
+              {/* The same count badge and "+" as a Todo header */}
+              <CountPill count={count} />
+              {/* Adds the ticked tasks, so it waits for a tick */}
+              <IconButton
+                icon="add"
+                label={`Add ${event.name} to todo`}
+                color={colors.primary}
+                disabled={picked.size === 0}
+                onPress={() =>
+                  setScheduleState({
+                    event,
+                    tasks: event.tasks.filter((_, i) => picked.has(i)),
+                  })
+                }
+              />
               <IconButton
                 icon="ellipsis-horizontal"
                 label={`More actions for ${event.name}`}
@@ -324,42 +390,42 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef, onDrag
                   onDragStateChange={onDragStateChange}
                   onMove={(row, to) => handleDropTask(event, row.index, to)}
                 >
-                {({ name: task, key }, i, reorder) => (
-                  <View
-                    key={key}
-                    style={[
-                      styles.taskRow,
-                      i > 0 && styles.taskDivider,
-                      reorder.lifted && styles.taskRowLifted,
-                    ]}
-                  >
-                    <DragGrip
-                      handle={reorder}
-                      testID={`event-task-grip-${key}`}
-                      style={styles.grip}
-                    />
-                    <Text style={styles.taskNum}>{i + 1}</Text>
-                    <Text style={styles.taskName}>{task}</Text>
-                    <IconButton
-                      icon="add-circle-outline"
-                      label={`Add "${task}" to todo`}
-                      color={colors.primary}
-                      onPress={() =>
-                        setScheduleState({ event, initialSelected: [task] })
-                      }
-                    />
-                  </View>
-                )}
+                {({ name: task, key, index }, i, reorder) => {
+                  const checked = picked.has(index);
+                  return (
+                    <View
+                      key={key}
+                      style={[
+                        styles.taskRow,
+                        i > 0 && styles.taskDivider,
+                        checked && styles.taskRowSelected,
+                        reorder.lifted && styles.taskRowLifted,
+                      ]}
+                    >
+                      <DragGrip
+                        handle={reorder}
+                        testID={`event-task-grip-${key}`}
+                        style={styles.grip}
+                      />
+                      <Checkbox
+                        checked={checked}
+                        label={`Select ${task}`}
+                        onPress={() => toggleTask(event._id, index)}
+                      />
+                      {/* The name is a larger tap target for the same
+                          toggle; the checkbox announces it */}
+                      <Pressable
+                        onPress={() => toggleTask(event._id, index)}
+                        style={styles.taskNameHit}
+                        accessibilityElementsHidden
+                        importantForAccessibility="no-hide-descendants"
+                      >
+                        <Text style={styles.taskName}>{task}</Text>
+                      </Pressable>
+                    </View>
+                  );
+                }}
                 </ReorderableList>
-                <Button
-                  title="Add to todo"
-                  variant="tonal"
-                  icon="add"
-                  accessibilityLabel={`Add ${event.name} to todo`}
-                  onPress={() => setScheduleState({ event })}
-                  fullWidth
-                  style={styles.schedule}
-                />
               </View>
             )}
           </Card>
@@ -408,7 +474,7 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef, onDrag
       <ScheduleEventModal
         visible={!!scheduleState}
         event={scheduleState?.event}
-        initialSelected={scheduleState?.initialSelected}
+        tasks={scheduleState?.tasks}
         error={scheduleState?.error}
         onConfirm={handleSchedule}
         onCancel={() => setScheduleState(null)}
@@ -426,6 +492,11 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef, onDrag
 }
 
 const styles = StyleSheet.create({
+  // A section name that folds its section on tap: as wide as the text, so
+  // the rest of the row doesn't react
+  nameToggle: {
+    alignSelf: "flex-start",
+  },
   noticeText: {
     color: colors.successText,
   },
@@ -444,6 +515,10 @@ const styles = StyleSheet.create({
   },
   headGrip: {
     marginLeft: spacing.xs,
+  },
+  // Lines up over the task rows' checkboxes
+  headCheck: {
+    marginLeft: spacing.md - spacing.sm,
   },
   // The grip sits before the name, so the name keeps only a small inset
   headTextSortable: {
@@ -470,7 +545,7 @@ const styles = StyleSheet.create({
     borderTopColor: colors.divider,
     paddingLeft: spacing.xs, // the grips take the left inset
     paddingRight: spacing.xs,
-    paddingBottom: spacing.lg,
+    paddingBottom: spacing.sm,
   },
   taskRow: {
     flexDirection: "row",
@@ -493,23 +568,20 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.divider,
   },
-  taskNum: {
-    ...type.caption,
-    width: 20,
-    color: colors.primaryText,
-    fontVariant: ["tabular-nums"],
+  taskRowSelected: {
+    backgroundColor: colors.primarySoft,
+  },
+  taskNameHit: {
+    flex: 1,
+    minHeight: HIT_TARGET,
+    justifyContent: "center",
   },
   taskName: {
     ...type.callout,
     fontWeight: "400",
-    flex: 1,
     paddingVertical: spacing.sm,
   },
-  schedule: {
-    marginTop: spacing.sm,
-    marginRight: spacing.md,
-    marginLeft: spacing.md, // under the task names, past the grips
-  },
+
   hint: {
     ...type.footnote,
     marginTop: spacing.xs,

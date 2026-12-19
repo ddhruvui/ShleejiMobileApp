@@ -70,13 +70,21 @@ describe("EventsSection", () => {
     expect(
       screen.getByRole("button", { name: "Collapse Burger Night" }),
     ).toBeTruthy();
-    expect(screen.getByText("Procure onion")).toBeTruthy();
-    expect(screen.getByText("Grill patties")).toBeTruthy();
+    // …as checkbox rows to pick what goes to the todo (no numbering)
+    expect(
+      screen.getByRole("checkbox", { name: "Select Procure onion" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("checkbox", { name: "Select Grill patties" }),
+    ).toBeTruthy();
     // Others start collapsed with a one-line preview instead of rows
     expect(
       screen.getByRole("button", { name: "Expand Movie Night" }),
     ).toBeTruthy();
-    expect(screen.getByText("1 task · Popcorn")).toBeTruthy();
+    expect(screen.getByText("Popcorn")).toBeTruthy();
+    // Each heading carries the task count badge, like a Todo header
+    expect(screen.getByText("3")).toBeTruthy();
+    expect(screen.getByText("1")).toBeTruthy();
     expect(
       screen.getByRole("button", { name: "Add Burger Night to todo" }),
     ).toBeTruthy();
@@ -87,10 +95,22 @@ describe("EventsSection", () => {
     fireEvent.press(
       await screen.findByRole("button", { name: "Expand Movie Night" }),
     );
-    expect(screen.getByText("Popcorn")).toBeTruthy();
+    expect(
+      screen.getByRole("checkbox", { name: "Select Popcorn" }),
+    ).toBeTruthy();
     expect(
       screen.getByRole("button", { name: "Add Movie Night to todo" }),
     ).toBeTruthy();
+  });
+
+  it("folds and unfolds an event from a tap on its name", async () => {
+    renderSection();
+    fireEvent.press(await screen.findByRole("header", { name: "Movie Night" }));
+    expect(
+      screen.getByRole("checkbox", { name: "Select Popcorn" }),
+    ).toBeTruthy();
+    fireEvent.press(screen.getByRole("header", { name: "Movie Night" }));
+    expect(screen.queryByRole("checkbox", { name: "Select Popcorn" })).toBeNull();
   });
 
   it("shows the empty state with the original wording", async () => {
@@ -147,13 +167,20 @@ describe("EventsSection", () => {
     });
     const { onTasksAdded, onViewTodo } = renderSection();
 
+    // Tick every task from the heading's select-all, then "+"
     fireEvent.press(
-      await screen.findByRole("button", { name: "Add Burger Night to todo" }),
+      await screen.findByRole("checkbox", {
+        name: "Select all tasks in Burger Night",
+      }),
     );
-    // All tasks are pre-selected; the date defaults to today
+    fireEvent.press(
+      screen.getByRole("button", { name: "Add Burger Night to todo" }),
+    );
+    // The sheet only asks for the date (today by default) — no task list
+    expect(screen.queryByRole("checkbox", { name: "Procure onion" })).toBeNull();
     expect(
-      screen.getByRole("checkbox", { name: "Procure onion" }),
-    ).toBeChecked();
+      screen.getByText("Procure onion · Procure bun · Grill patties"),
+    ).toBeTruthy();
     fireEvent.press(screen.getByRole("button", { name: "Add 3 tasks" }));
 
     await waitFor(() => expect(onTasksAdded).toHaveBeenCalledTimes(1));
@@ -196,15 +223,19 @@ describe("EventsSection", () => {
     tasksApi.create.mockResolvedValue({ _id: "t1" });
     renderSection();
 
+    // No per-task "Add" — tick the rows to add, then add just those
+    expect(screen.queryByRole("button", { name: /^Add "/ })).toBeNull();
     fireEvent.press(
-      await screen.findByRole("button", { name: 'Add "Procure bun" to todo' }),
+      await screen.findByRole("checkbox", { name: "Select Procure bun" }),
     );
+    // No "N selected" text: the select-all shows a dash instead
+    expect(screen.queryByText(/selected$/)).toBeNull();
     expect(
-      screen.getByRole("checkbox", { name: "Procure bun" }),
-    ).toBeChecked();
-    expect(
-      screen.getByRole("checkbox", { name: "Procure onion" }),
-    ).not.toBeChecked();
+      screen.getByRole("checkbox", { name: "Select all tasks in Burger Night" }),
+    ).toHaveProp("accessibilityState", expect.objectContaining({ checked: "mixed" }));
+    fireEvent.press(
+      screen.getByRole("button", { name: "Add Burger Night to todo" }),
+    );
     fireEvent.press(screen.getByRole("button", { name: "Add 1 task" }));
 
     await waitFor(() => expect(tasksApi.create).toHaveBeenCalledTimes(1));
@@ -213,6 +244,50 @@ describe("EventsSection", () => {
       name: "Procure bun",
       headerId: "h9",
     });
+  });
+
+  it("selects every task with the select-all checkbox, and adds the ticked ones", async () => {
+    headersApi.getAll.mockResolvedValue([]);
+    headersApi.create.mockResolvedValue({ _id: "h1", name: "Burger Night" });
+    tasksApi.create.mockResolvedValue({ _id: "t1" });
+    renderSection();
+
+    // Nothing ticked yet: the heading's "+" waits for a pick
+    expect(
+      await screen.findByRole("button", { name: "Add Burger Night to todo" }),
+    ).toBeDisabled();
+    const selectAll = screen.getByRole("checkbox", {
+      name: "Select all tasks in Burger Night",
+    });
+    expect(selectAll).not.toBeChecked();
+    fireEvent.press(selectAll);
+    expect(selectAll).toBeChecked();
+    expect(
+      screen.getByRole("button", { name: "Add Burger Night to todo" }),
+    ).toBeEnabled();
+    // Unticking one leaves the other two
+    fireEvent.press(
+      screen.getByRole("checkbox", { name: "Select Procure bun" }),
+    );
+    expect(
+      screen.getByRole("checkbox", { name: "Select Procure bun" }),
+    ).not.toBeChecked();
+    fireEvent.press(
+      screen.getByRole("button", { name: "Add Burger Night to todo" }),
+    );
+    fireEvent.press(screen.getByRole("button", { name: "Add 2 tasks" }));
+
+    await waitFor(() => expect(tasksApi.create).toHaveBeenCalledTimes(2));
+    expect(tasksApi.create.mock.calls.map(([b]) => b.name)).toEqual([
+      "Procure onion",
+      "Grill patties",
+    ]);
+    // The ticks clear once they've been added
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Add Burger Night to todo" }),
+      ).toBeDisabled(),
+    );
   });
 
   it("deletes an event from the ⋯ menu after confirming", async () => {

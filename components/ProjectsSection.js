@@ -639,7 +639,16 @@ function ProjectCard({
               />
             ) : null}
             <View style={styles.headerText}>
-              <Text style={styles.projectName} numberOfLines={2} accessibilityRole="header">
+              {/* A tap on the name folds the project too (the chevron
+                  stays the screen-reader control); only the name */}
+              <Text
+                style={[styles.projectName, styles.nameToggle]}
+                numberOfLines={2}
+                accessibilityRole="header"
+                suppressHighlighting
+                onPress={() => setOpen((o) => !o)}
+                testID={`project-name-${project._id}`}
+              >
                 {project.name}
               </Text>
               {progress ? (
@@ -811,6 +820,11 @@ function ProjectTaskRow({
 }
 
 const styles = StyleSheet.create({
+  // A section name that folds its section on tap: as wide as the text, so
+  // the rest of the row doesn't react
+  nameToggle: {
+    alignSelf: "flex-start",
+  },
   card: {
     marginBottom: spacing.lg,
   },

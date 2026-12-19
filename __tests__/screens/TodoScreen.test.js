@@ -723,11 +723,12 @@ describe("TodoScreen — collapsible sections", () => {
     expect(screen.queryByText("Review roadmap · Fix flaky CI")).toBeNull();
   });
 
-  it("toggles only from the chevron — the header's name is plain text", async () => {
+  it("folds and unfolds a header from a tap on its name, like the chevron", async () => {
     await renderTodo();
-    const name = screen.getByRole("header", { name: "Work" });
-    expect(name.props.onPress).toBeUndefined();
-    fireEvent.press(name);
+    fireEvent.press(screen.getByRole("header", { name: "Work" }));
+    expect(screen.getByLabelText("Expand Work")).toBeTruthy();
+    expect(screen.queryByText("Review roadmap")).toBeNull();
+    fireEvent.press(screen.getByRole("header", { name: "Work" }));
     expect(screen.getByLabelText("Collapse Work")).toBeTruthy();
     expect(screen.getByText("Review roadmap")).toBeTruthy();
   });
