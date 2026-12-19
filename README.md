@@ -153,14 +153,16 @@ nothing to change before a commit or a publish.
   list), shown as an expandable list in your own order (same as the web app;
   drag a card's grip to move it): each card has the
   grip, a select-all checkbox for its tasks (a dash while only some are
-  ticked), the event name, the same count pill as a Todo header, a "+", a
-  one-line preview when collapsed, and the expand/collapse chevron at its
-  far right; its "⋯" menu has Edit and Delete. An expanded card shows its
-  tasks as checkbox rows (no numbering; each with a grip to reorder the
-  event's list). The "+" adds just the ticked tasks and is disabled until
-  one is ticked.
-  The first event starts open, and an event you add or edit opens.
-  The "+" opens a sheet that only asks for the date (Today / Tomorrow /
+  ticked), the event name, the same count pill as a Todo header, a
+  calendar, a "+", a one-line preview when collapsed, and the
+  expand/collapse chevron at its far right; its "⋯" menu has Edit (rename
+  only) and Delete. An expanded card shows its tasks as checkbox rows (no
+  numbering; each with a grip to reorder the event's list and a trash to
+  delete it — the last task can't go, an event keeps one). The "+" adds a
+  task to the end of the event's list. The calendar adds just the ticked
+  tasks and is disabled until one is ticked.
+  The first event starts open, and an event you add, rename or add to opens.
+  The calendar opens a sheet that only asks for the date (Today / Tomorrow /
   Saturday shortcuts and a date picker, with the ticked tasks on one line);
   confirming adds them, dated for the chosen day, under a header named after the event (reused if it already exists, so
   later additions join it). The success notice has a "View in todo" link that

@@ -10,6 +10,7 @@ import * as headersApi from "../api/headers";
 import * as tasksApi from "../api/tasks";
 import EventModal from "./EventModal";
 import ScheduleEventModal from "./ScheduleEventModal";
+import AddEventTaskModal from "./AddEventTaskModal";
 import CollapseToggle from "./CollapseToggle";
 import ReorderableList from "./ReorderableList";
 import DragGrip from "./DragGrip";
@@ -59,6 +60,9 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef, onDrag
   const [eventModalState, setEventModalState] = useState(null);
   const [scheduleState, setScheduleState] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  // The event the card's "+" is adding a task to (with any save error)
+  const [addTaskTarget, setAddTaskTarget] = useState(null);
+  const [addingTask, setAddingTask] = useState(false);
   // Each event's ticked task rows (indices into event.tasks), keyed by id.
   // Ticks point at positions, so they're cleared whenever the list changes.
   const [selection, setSelection] = useState(new Map());
@@ -144,9 +148,9 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef, onDrag
         const created = await eventsApi.create(draft);
         if (created?._id) expand(created._id);
       } else {
-        await eventsApi.update(eventModalState.event._id, draft);
+        // Edit renames only — the tasks (and their ticks) are untouched
+        await eventsApi.update(eventModalState.event._id, { name: draft.name });
         expand(eventModalState.event._id);
-        clearSelected(eventModalState.event._id);
       }
       await loadEvents();
       setEventModalState(null);
@@ -180,6 +184,50 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef, onDrag
     clearSelected(event._id);
     try {
       await eventsApi.update(event._id, { tasks });
+      await loadEvents();
+      setError(null);
+    } catch (err) {
+      await loadEvents();
+      setError(err.message);
+    }
+  };
+
+  // The card's "+": one task appended to the event's list. Ticks keep their
+  // positions (nothing before them moved); the event opens.
+  const handleAddTask = async (name) => {
+    if (!addTaskTarget) return;
+    setAddingTask(true);
+    try {
+      await eventsApi.update(addTaskTarget._id, {
+        tasks: [...addTaskTarget.tasks, name],
+      });
+      expand(addTaskTarget._id);
+      await loadEvents();
+      setAddTaskTarget(null);
+      setError(null);
+    } catch (err) {
+      setError(err.message);
+      // The sheet stays open; show the failure inside it too
+      setAddTaskTarget((s) => (s ? { ...s, error: err.message } : s));
+    } finally {
+      setAddingTask(false);
+    }
+  };
+
+  // A task row's trash: the event's list without it, saved once. Ticks after
+  // it shift up one so the same tasks stay ticked. An event keeps at least
+  // one task (the server requires it), so the last one can't go.
+  const handleDeleteTask = async (event, index) => {
+    if (event.tasks.length <= 1) return;
+    const tasks = event.tasks.filter((_, i) => i !== index);
+    const shifted = new Set();
+    for (const i of selectedIn(event._id)) {
+      if (i < index) shifted.add(i);
+      else if (i > index) shifted.add(i - 1);
+    }
+    try {
+      await eventsApi.update(event._id, { tasks });
+      setSelected(event._id, shifted);
       await loadEvents();
       setError(null);
     } catch (err) {
@@ -352,9 +400,10 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef, onDrag
               </View>
               {/* The same count badge and "+" as a Todo header */}
               <CountPill count={count} />
-              {/* Adds the ticked tasks, so it waits for a tick */}
+              {/* Calendar: the ticked tasks go to the todo on a date picked
+                  next, so it waits for a tick */}
               <IconButton
-                icon="add"
+                icon="calendar-outline"
                 label={`Add ${event.name} to todo`}
                 color={colors.primary}
                 disabled={picked.size === 0}
@@ -364,6 +413,13 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef, onDrag
                     tasks: event.tasks.filter((_, i) => picked.has(i)),
                   })
                 }
+              />
+              {/* "+" adds a task to the event, like a header's Add task */}
+              <IconButton
+                icon="add"
+                label={`Add task to ${event.name}`}
+                color={colors.primary}
+                onPress={() => setAddTaskTarget(event)}
               />
               <IconButton
                 icon="ellipsis-horizontal"
@@ -422,6 +478,14 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef, onDrag
                       >
                         <Text style={styles.taskName}>{task}</Text>
                       </Pressable>
+                      {/* Removes the task from the event; the last one
+                          can't go (an event keeps at least one task) */}
+                      <IconButton
+                        icon="trash-outline"
+                        label={`Delete task ${task}`}
+                        disabled={count <= 1}
+                        onPress={() => handleDeleteTask(event, index)}
+                      />
                     </View>
                   );
                 }}
@@ -478,6 +542,15 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef, onDrag
         error={scheduleState?.error}
         onConfirm={handleSchedule}
         onCancel={() => setScheduleState(null)}
+      />
+
+      <AddEventTaskModal
+        visible={!!addTaskTarget}
+        eventName={addTaskTarget?.name}
+        busy={addingTask}
+        error={addTaskTarget?.error}
+        onConfirm={handleAddTask}
+        onCancel={() => setAddTaskTarget(null)}
       />
 
       <ConfirmModal

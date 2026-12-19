@@ -290,6 +290,83 @@ describe("EventsSection", () => {
     );
   });
 
+  it("adds a task to the event from the card's +", async () => {
+    eventsApi.update.mockResolvedValue({});
+    renderSection();
+
+    fireEvent.press(
+      await screen.findByRole("button", { name: "Add task to Burger Night" }),
+    );
+    fireEvent.changeText(screen.getByLabelText("Task name"), "  Buy cheese ");
+    fireEvent.press(screen.getByRole("button", { name: "Add task" }));
+
+    await waitFor(() =>
+      expect(eventsApi.update).toHaveBeenCalledWith("e1", {
+        tasks: ["Procure onion", "Procure bun", "Grill patties", "Buy cheese"],
+      }),
+    );
+    await waitFor(() => expect(eventsApi.getAll).toHaveBeenCalledTimes(2));
+  });
+
+  it("deletes one task from its row, keeping the other ticks", async () => {
+    eventsApi.update.mockResolvedValue({});
+    renderSection();
+
+    // Tick the last task, then delete the first: the tick follows its task
+    fireEvent.press(
+      await screen.findByRole("checkbox", { name: "Select Grill patties" }),
+    );
+    fireEvent.press(
+      screen.getByRole("button", { name: "Delete task Procure onion" }),
+    );
+    await waitFor(() =>
+      expect(eventsApi.update).toHaveBeenCalledWith("e1", {
+        tasks: ["Procure bun", "Grill patties"],
+      }),
+    );
+    // The reload still serves the old list here, so index 1 (Procure bun)
+    // is what "Grill patties" shifted to
+    await waitFor(() =>
+      expect(
+        screen.getByRole("checkbox", { name: "Select Procure bun" }),
+      ).toBeChecked(),
+    );
+  });
+
+  it("can't delete an event's last task", async () => {
+    renderSection();
+    fireEvent.press(
+      await screen.findByRole("button", { name: "Expand Movie Night" }),
+    );
+    expect(
+      screen.getByRole("button", { name: "Delete task Popcorn" }),
+    ).toBeDisabled();
+  });
+
+  it("renames an event from the ⋯ menu without touching its tasks", async () => {
+    eventsApi.update.mockResolvedValue({});
+    renderSection();
+
+    fireEvent.press(
+      await screen.findByRole("button", {
+        name: "More actions for Burger Night",
+      }),
+    );
+    fireEvent.press(screen.getByRole("button", { name: "Edit event" }));
+    // The sheet opens once the menu has closed — name only, no task list
+    const name = await screen.findByLabelText("Event name");
+    expect(screen.queryByLabelText("Tasks")).toBeNull();
+    expect(name.props.value).toBe("Burger Night");
+    fireEvent.changeText(name, "Pizza Night");
+    fireEvent.press(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(eventsApi.update).toHaveBeenCalledWith("e1", {
+        name: "Pizza Night",
+      }),
+    );
+  });
+
   it("deletes an event from the ⋯ menu after confirming", async () => {
     eventsApi.remove.mockResolvedValue({ deleted: "e1" });
     renderSection();
