@@ -912,7 +912,16 @@ export default function TodoScreen() {
                 <View style={[styles.headerRow, styles.headerRowSortable]}>
                   <DragGrip handle={headerReorder} testID={`header-grip-${header._id}`} />
                   <View style={styles.headerText}>
-                    <Text style={styles.headerName} numberOfLines={2} accessibilityRole="header">
+                    {/* A tap on the name folds the header too (the chevron
+                        stays the screen-reader control); only the name */}
+                    <Text
+                      style={[styles.headerName, styles.nameToggle]}
+                      numberOfLines={2}
+                      accessibilityRole="header"
+                      suppressHighlighting
+                      onPress={() => headerSections.toggle(header._id)}
+                      testID={`header-name-${header._id}`}
+                    >
                       {header.name}
                     </Text>
                     {!open && openCount > 0 ? (
@@ -1025,7 +1034,13 @@ export default function TodoScreen() {
                 <Card key={group.key} padded={false} style={styles.section}>
                   <View style={styles.headerRow}>
                     <View style={styles.headerText}>
-                      <Text style={styles.headerName} numberOfLines={1}>
+                      <Text
+                        style={[styles.headerName, styles.nameToggle]}
+                        numberOfLines={1}
+                        suppressHighlighting
+                        onPress={() => dateSections.toggle(group.key)}
+                        testID={`date-name-${group.key}`}
+                      >
                         {group.label}
                       </Text>
                       {!dateSections.isOpen(group.key) ? (
@@ -1164,6 +1179,11 @@ export default function TodoScreen() {
 }
 
 const styles = StyleSheet.create({
+  // A section name that folds its section on tap: as wide as the text, so
+  // the rest of the row doesn't react
+  nameToggle: {
+    alignSelf: "flex-start",
+  },
   container: {
     flex: 1,
     backgroundColor: colors.bg,

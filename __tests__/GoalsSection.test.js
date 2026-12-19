@@ -511,10 +511,13 @@ describe("GoalsSection — collapse", () => {
     expect(screen.getByText("Wake up at 6")).toBeTruthy();
   });
 
-  it("keeps the goal's name as plain heading text — only the chevron toggles", async () => {
+  it("folds and unfolds the goal from a tap on its name, like the chevron", async () => {
     renderPanel();
     const name = await screen.findByRole("header", { name: HEALTH.name });
     fireEvent.press(name);
+    expect(screen.getByLabelText(`Expand ${HEALTH.name}`)).toBeTruthy();
+    expect(screen.queryByText("Wake up at 6")).toBeNull();
+    fireEvent.press(screen.getByRole("header", { name: HEALTH.name }));
     expect(screen.getByLabelText(`Collapse ${HEALTH.name}`)).toBeTruthy();
     expect(screen.getByText("Wake up at 6")).toBeTruthy();
   });

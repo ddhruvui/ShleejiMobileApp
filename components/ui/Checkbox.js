@@ -7,6 +7,8 @@ import { colors, radii, HIT_TARGET } from "../../theme";
  * Square checkbox (24pt box inside a 44pt touch target) with a small "pop"
  * when it becomes checked. `tone` picks the checked colour: primary for
  * tasks/calls, success for things that are done-done, accent for practice.
+ * `mixed` (a select-all over a partly ticked list) fills the box with a dash
+ * and announces "mixed".
  */
 const TONES = {
   primary: colors.primary,
@@ -16,6 +18,7 @@ const TONES = {
 
 export default function Checkbox({
   checked,
+  mixed = false,
   onPress,
   label,
   tone = "primary",
@@ -51,20 +54,25 @@ export default function Checkbox({
       disabled={disabled}
       accessibilityRole="checkbox"
       accessibilityLabel={label}
-      accessibilityState={{ checked: !!checked, disabled }}
+      accessibilityState={{
+        checked: mixed && !checked ? "mixed" : !!checked,
+        disabled,
+      }}
       style={[styles.hit, style]}
     >
       <Animated.View
         style={[
           styles.box,
           shape === "circle" && styles.circle,
-          checked && { backgroundColor: fill, borderColor: fill },
+          (checked || mixed) && { backgroundColor: fill, borderColor: fill },
           disabled && styles.disabled,
           { transform: [{ scale }] },
         ]}
       >
         {checked ? (
           <Ionicons name="checkmark" size={16} color={colors.white} />
+        ) : mixed ? (
+          <Ionicons name="remove" size={16} color={colors.white} />
         ) : null}
       </Animated.View>
     </Pressable>

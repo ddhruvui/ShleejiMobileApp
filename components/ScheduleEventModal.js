@@ -6,7 +6,6 @@ import {
   Sheet,
   SheetActions,
   Button,
-  Checkbox,
   Chip,
   FieldLabel,
 } from "./ui";
@@ -43,7 +42,8 @@ function dateKeyToDate(key) {
 export default function ScheduleEventModal({
   visible,
   event,
-  initialSelected, // tasks pre-checked when the modal opens; defaults to all
+  tasks = [], // the tasks ticked in the Events list, in the event's order —
+  // the sheet only asks for the date
   onConfirm,
   onCancel,
   // A failed save, shown inside the sheet (it stays open with the draft)
@@ -51,47 +51,15 @@ export default function ScheduleEventModal({
 }) {
   const [date, setDate] = useState(formatDateToISO(new Date()));
   const [showDatePicker, setShowDatePicker] = useState(false);
-  const [selected, setSelected] = useState(new Set());
 
   useEffect(() => {
-    if (visible && event) {
+    if (visible) {
       setDate(formatDateToISO(new Date()));
       setShowDatePicker(false);
-      if (!initialSelected) {
-        setSelected(new Set(event.tasks.map((_, i) => i)));
-      } else {
-        setSelected(
-          new Set(
-            event.tasks
-              .map((task, i) => (initialSelected.includes(task) ? i : -1))
-              .filter((i) => i >= 0),
-          ),
-        );
-      }
     }
-  }, [visible, event, initialSelected]);
+  }, [visible]);
 
   if (!event) return null;
-
-  const allSelected = selected.size === event.tasks.length;
-
-  function toggleTask(index) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(index)) {
-        next.delete(index);
-      } else {
-        next.add(index);
-      }
-      return next;
-    });
-  }
-
-  function toggleAll() {
-    setSelected(
-      allSelected ? new Set() : new Set(event.tasks.map((_, i) => i)),
-    );
-  }
 
   const onDateChange = (e, selectedDate) => {
     if (Platform.OS === "android") {
@@ -108,13 +76,10 @@ export default function ScheduleEventModal({
   };
 
   function handleConfirm() {
-    if (selected.size === 0) return;
-    // Selected tasks keep the template's order — the parent creates them
+    if (tasks.length === 0) return;
+    // The ticked tasks keep the template's order — the parent creates them
     // one at a time in exactly this order.
-    onConfirm({
-      date,
-      tasks: event.tasks.filter((_, i) => selected.has(i)),
-    });
+    onConfirm({ date, tasks });
   }
 
   const dateLabel = prettyDateKey(date) || "Select date";
@@ -136,10 +101,10 @@ export default function ScheduleEventModal({
             style={{ flex: 1 }}
           />
           <Button
-            title={`Add ${selected.size} task${selected.size === 1 ? "" : "s"}`}
+            title={`Add ${tasks.length} task${tasks.length === 1 ? "" : "s"}`}
             size="lg"
             onPress={handleConfirm}
-            disabled={selected.size === 0}
+            disabled={tasks.length === 0}
             style={{ flex: 2 }}
           />
         </SheetActions>
@@ -185,49 +150,10 @@ export default function ScheduleEventModal({
       )}
 
       {/* Task checklist */}
-      <View style={styles.tasksHeader}>
-        <FieldLabel style={styles.tasksLabel}>Tasks</FieldLabel>
-        <Button
-          title={allSelected ? "Unselect all" : "Select all"}
-          variant="ghost"
-          onPress={toggleAll}
-          style={styles.toggleAll}
-        />
-      </View>
-      <View style={styles.taskList}>
-        {event.tasks.map((task, i) => {
-          const isChecked = selected.has(i);
-          return (
-            <View
-              key={i}
-              style={[styles.taskRow, i > 0 && styles.taskDivider]}
-            >
-              <Checkbox
-                checked={isChecked}
-                label={task}
-                onPress={() => toggleTask(i)}
-              />
-              {/* The name is a larger tap target for the same toggle; the
-                  checkbox already announces it to assistive tech. */}
-              <Pressable
-                onPress={() => toggleTask(i)}
-                style={styles.taskNameHit}
-                accessibilityElementsHidden
-                importantForAccessibility="no-hide-descendants"
-              >
-                <Text
-                  style={[
-                    styles.taskName,
-                    !isChecked && styles.taskNameUnselected,
-                  ]}
-                >
-                  {task}
-                </Text>
-              </Pressable>
-            </View>
-          );
-        })}
-      </View>
+      {/* What's being added, as one quiet line — picked in the list */}
+      <Text style={styles.summary} numberOfLines={2}>
+        {tasks.join(" · ")}
+      </Text>
     </Sheet>
   );
 }
@@ -259,40 +185,8 @@ const styles = StyleSheet.create({
     ...type.body,
     flex: 1,
   },
-  tasksHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  tasksLabel: {
-    marginBottom: 0,
-  },
-  toggleAll: {
-    paddingHorizontal: spacing.sm,
-  },
-  taskList: {
+  summary: {
+    ...type.footnote,
     marginBottom: spacing.sm,
-  },
-  taskRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.xs,
-  },
-  taskDivider: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.divider,
-  },
-  taskNameHit: {
-    flex: 1,
-    minHeight: HIT_TARGET,
-    justifyContent: "center",
-  },
-  taskName: {
-    ...type.callout,
-    fontWeight: "400",
-  },
-  taskNameUnselected: {
-    color: colors.textTertiary,
-    textDecorationLine: "line-through",
   },
 });

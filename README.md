@@ -106,9 +106,9 @@ nothing to change before a commit or a publish.
   delete. **Headers move like tasks**: drag a header by the grip left of its
   name (one save per drop; screen readers get Move up / Move down on the
   grip). **Headers fold like Events cards**: the chevron at the far right of
-  the header (after "⋯") collapses it to a one-line preview of its open
-  tasks and expands it again. By date groups, goals, projects and events have
-  the same chevron at the right, and everything starts open. Deleting an **undone**
+  the header (after "⋯") — or a tap on the header's name — collapses it to a
+  one-line preview of its open tasks and expands it again. By date groups,
+  goals, projects and events fold the same way, and everything starts open. Deleting an **undone**
   task asks for a reason (required) which is archived and fed to the AI coach
   as an abandonment signal; deleting a done task doesn't ask. **Postponing** a
   dated task (editing it to a later date) offers an optional reason field — a
@@ -152,18 +152,21 @@ nothing to change before a commit or a publish.
 - **Events** — reusable task bundles (e.g. "Burger Night" with its shopping
   list), shown as an expandable list in your own order (same as the web app;
   drag a card's grip to move it): each card has the
-  event name, a task count and a one-line preview when collapsed, and the
-  expand/collapse chevron at its far right; its "⋯"
-  menu has Add to todo, Edit and Delete, and an expanded card shows its
-  numbered tasks (each with a grip to reorder the event's list) and a
-  full-width "Add to todo" button.
+  grip, a select-all checkbox for its tasks (a dash while only some are
+  ticked), the event name, the same count pill as a Todo header, a "+", a
+  one-line preview when collapsed, and the expand/collapse chevron at its
+  far right; its "⋯" menu has Edit and Delete. An expanded card shows its
+  tasks as checkbox rows (no numbering; each with a grip to reorder the
+  event's list). The "+" adds just the ticked tasks and is disabled until
+  one is ticked.
   The first event starts open, and an event you add or edit opens.
-  "Add to todo" opens Today / Tomorrow / Saturday date shortcuts and a
-  date picker plus a checklist of the event's tasks (all selected by default,
-  tap to unmark); confirming adds the selected tasks, dated for the chosen
-  day, under a header named after the event (reused if it already exists, so
+  The "+" opens a sheet that only asks for the date (Today / Tomorrow /
+  Saturday shortcuts and a date picker, with the ticked tasks on one line);
+  confirming adds them, dated for the chosen day, under a header named after the event (reused if it already exists, so
   later additions join it). The success notice has a "View in todo" link that
-  closes the Events panel. Each task row also has a per-task quick add.
+  closes the Events panel, and the ticks clear once added. (The web app can
+  also tick a run of rows by press-and-drag with a mouse; on the phone a drag
+  would fight scrolling, so rows tick by tap.)
   Templates are never consumed, so an event can be scheduled again and again
 - **Life Events** — annually recurring dates (e.g. "Wife's birthday" on
   7 Mar), listed in priority order, moved by dragging each row's grip (a

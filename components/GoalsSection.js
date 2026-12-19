@@ -585,7 +585,16 @@ function GoalCard({
         <View style={[styles.goalHeader, reorder && styles.goalHeaderSortable]}>
           {reorder ? <DragGrip handle={reorder} testID={`goal-grip-${goal._id}`} /> : null}
           <View style={styles.goalText}>
-            <Text style={styles.goalName} numberOfLines={2} accessibilityRole="header">
+            {/* A tap on the name folds the goal too (the chevron stays
+                the screen-reader control); only the name */}
+            <Text
+              style={[styles.goalName, styles.nameToggle]}
+              numberOfLines={2}
+              accessibilityRole="header"
+              suppressHighlighting
+              onPress={() => setOpen((o) => !o)}
+              testID={`goal-name-${goal._id}`}
+            >
               {goal.name}
             </Text>
             {!open && total > 0 ? (
@@ -788,6 +797,11 @@ function StepRow({
 }
 
 const styles = StyleSheet.create({
+  // A section name that folds its section on tap: as wide as the text, so
+  // the rest of the row doesn't react
+  nameToggle: {
+    alignSelf: "flex-start",
+  },
   card: {
     marginBottom: spacing.lg,
   },
