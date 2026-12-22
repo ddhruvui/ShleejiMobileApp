@@ -1,4 +1,5 @@
 import React from "react";
+import { AppState } from "react-native";
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react-native";
 import JournalScreen from "../../screens/JournalScreen";
 import * as journalApi from "../../api/journal";
@@ -498,5 +499,41 @@ describe("JournalScreen", () => {
       );
       expect(await screen.findByRole("button", { name: "Habits: Dhun - 100ct" })).toBeTruthy();
     });
+  });
+});
+
+describe("JournalScreen — coming back to the app", () => {
+  let handlers;
+  let spy;
+  beforeEach(() => {
+    handlers = [];
+    spy = jest.spyOn(AppState, "addEventListener").mockImplementation((_, fn) => {
+      handlers.push(fn);
+      return { remove: () => handlers.splice(handlers.indexOf(fn), 1) };
+    });
+  });
+  afterEach(() => spy.mockRestore());
+  const comeBack = () => act(async () => Promise.all([...handlers].map((fn) => fn("active"))));
+
+  it("shows lines the server added overnight", async () => {
+    render(<JournalScreen />);
+    await screen.findByRole("button", { name: "Achieved Today line 1, empty" });
+    journalApi.get.mockImplementation((date) =>
+      Promise.resolve({ ...blankPage(date), achieved: ["Groceries", "\tFixed the tap."] }),
+    );
+    await comeBack();
+    expect(screen.getByText("Fixed the tap.")).toBeTruthy();
+    expect(journalApi.save).not.toHaveBeenCalled();
+  });
+
+  it("keeps the page when it can't be read again", async () => {
+    journalApi.get.mockImplementation((date) =>
+      Promise.resolve({ ...blankPage(date), achieved: ["Groceries"] }),
+    );
+    render(<JournalScreen />);
+    await screen.findByText("Groceries");
+    journalApi.get.mockImplementation(() => Promise.reject(new Error("offline")));
+    await comeBack();
+    expect(screen.getByText("Groceries")).toBeTruthy();
   });
 });

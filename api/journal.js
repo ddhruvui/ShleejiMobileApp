@@ -13,10 +13,11 @@
  *   PUT    /journal/:date     – save { habits?, achieved?, notes? }
  *   DELETE /journal/:date     – clear the day's page
  *
- * Tasks ticked done are captured server-side (api/tasks.js sends the local
+ * Habits ticked done are captured server-side (api/tasks.js sends the local
  * `journalDate` with every `done: true`): repeating / "One Step At A Time"
- * tasks land in `habits`, everything else straight in `achieved`.
- * (`capturedTaskIds` on the page dedupes re-ticks.)
+ * tasks land in `habits`. For everything else the nightly cron adds the day's
+ * summary to `achieved`, below what is already there.
+ * (`capturedTaskIds` on the page keeps anything from being added twice.)
  */
 
 import { apiFetch } from "./client";
