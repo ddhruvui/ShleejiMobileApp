@@ -65,10 +65,10 @@ import {
  * a line shows formatted until tapped, then the raw markup is edited in a
  * TextInput and the B / U / S toolbar toggles markers around the selection.
  *
- * Tasks ticked done (on the Todo tab or the web app) are captured by the
- * backend: habits land in Habits, everything else in Achieved Today. The tab
- * stays mounted, so the page is reloaded
- * (after flushing unsaved edits) whenever the tab gains focus.
+ * Habits ticked done (on the Todo tab or the web app) are added to Habits by
+ * the backend; for other tasks its nightly run adds the day's summary to
+ * Achieved Today. The tab stays mounted, so the page is reloaded (after
+ * flushing unsaved edits) whenever the tab gains focus or the app comes back.
  */
 
 const SAVE_DELAY_MS = 700;
@@ -135,6 +135,8 @@ export default function JournalScreen() {
   // The save on its way to the server (null when none is), so the next one
   // waits for it and PUTs always land in the order they were written.
   const savingRef = useRef(null);
+  // The last save failed: what is on screen exists nowhere else
+  const unsavedRef = useRef(false);
   const loadSeq = useRef(0);
   const turn = useRef(new Animated.Value(0)).current;
   const reduceMotion = useRef(false);
@@ -157,10 +159,12 @@ export default function JournalScreen() {
     const send = () =>
       journalApi.save(pending.date, pending.body).then(
         () => {
+          unsavedRef.current = false;
           setActionError(null);
           if (!pendingRef.current && savingRef.current === job) setSaveState("saved");
         },
         (err) => {
+          unsavedRef.current = true;
           setSaveState("idle");
           setActionError(err.message);
         },
@@ -254,6 +258,33 @@ export default function JournalScreen() {
       return undefined;
     }, [flush, loadPage]),
   );
+
+  // Coming back to the app: re-read the page. Overnight the server adds the
+  // day's summary to Achieved Today, and saving a page left open since the
+  // evening would write over it (mirrors the web FE). Anything typed since, or
+  // whose save failed, is left alone.
+  useEffect(() => {
+    const sub = AppState.addEventListener?.("change", async (s) => {
+      if (s !== "active") return;
+      const key = dateRef.current;
+      const before = modelRef.current;
+      if (!before) return;
+      await flush();
+      if (unsavedRef.current) return;
+      const seq = loadSeq.current;
+      try {
+        const next = toModel(await journalApi.get(key));
+        if (seq !== loadSeq.current || modelRef.current !== before || turning.current) return;
+        if (JSON.stringify(modelBody(next)) === JSON.stringify(modelBody(before))) return;
+        setFocus(null);
+        modelRef.current = next;
+        setModel(next);
+      } catch {
+        // Offline: keep the page as it is; the next return tries again
+      }
+    });
+    return () => sub?.remove?.();
+  }, [flush]);
 
   /* ── Turning pages ── */
 
