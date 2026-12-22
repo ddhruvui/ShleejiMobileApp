@@ -355,6 +355,14 @@ nothing to change before a commit or a publish.
     once next time; it is rewritten when you have ticked off more since, and
     **Refresh** rewrites it on demand. Read-only — it never writes to the
     Journal page
+  - **Start fresh** (last card): **Restart** wipes the history behind the
+    whole view — the task archive, its monthly summaries, the coach reports
+    and the cached stats (`POST /restart`) — so streaks, rates and reports
+    start over from zero. It asks first ("Restart?" — the wipe can't be
+    undone, and a failed one keeps the dialog open with the reason); tasks,
+    goals, projects and the journal are untouched, and Today then shows the
+    "Restarted from <date>" line. The web FE keeps the same button in its
+    page header
   - A vacation notice when relevant: that the numbers are frozen and as of which
     day, a welcome-back line after a trip, or how many vacation days in the
     period were excluded from the rates

@@ -2,6 +2,8 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import { StyleSheet, View, Text, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as insightsApi from "../api/insights";
+import * as restartApi from "../api/restart";
+import ConfirmModal from "./ConfirmModal";
 import {
   Badge,
   Banner,
@@ -23,8 +25,13 @@ import { todayDateKey } from "../utils/ecd";
  * Journal: what got done today, grouped by header/project and written up in
  * plain language on request (mirrors the web FE's InsightsPanel).
  * Rendered inside TodoScreen's ScrollView when the Insights toggle is active.
+ *
+ * "Start fresh" at the bottom wipes the history behind all of it
+ * (`POST /restart`, after a confirmation): streaks, rates and reports start
+ * over from zero. `onRestarted` lets TodoScreen refresh what it reads from
+ * that history — Today's "Restarted from …" line and the streak badges.
  */
-export default function InsightsSection() {
+export default function InsightsSection({ onRestarted }) {
   const [stats, setStats] = useState(null);
   const [insight, setInsight] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -108,6 +115,31 @@ export default function InsightsSection() {
       setError(err.message);
     }
     setGenerating(false);
+  };
+
+  // ── Restart: wipe the history and start fresh ──
+  const [confirmingRestart, setConfirmingRestart] = useState(false);
+  const [restarting, setRestarting] = useState(false);
+  const [restartError, setRestartError] = useState(null);
+
+  const handleRestart = async () => {
+    if (restarting) return;
+    setRestarting(true);
+    setRestartError(null);
+    try {
+      await restartApi.restart();
+    } catch (err) {
+      // A failed confirm keeps the dialog open, with the reason in it
+      setRestartError(err.message);
+      setRestarting(false);
+      return;
+    }
+    setConfirmingRestart(false);
+    setRestarting(false);
+    onRestarted?.();
+    // The reports went with the history; the stats are refetched so the
+    // page shows what the server now has rather than an assumed zero.
+    await loadAll();
   };
 
   if (loading) {
@@ -354,6 +386,40 @@ export default function InsightsSection() {
         onDismissError={() => setDayError(null)}
         summarizing={summarizing}
         onSummarize={handleSummarize}
+      />
+
+      {/* ── Start fresh: wipe the history ── */}
+      <View style={styles.section}>
+        <SectionHeader title="Start fresh" />
+        <Card>
+          <Text style={styles.restartText}>
+            Wipes your history — streaks, completion rates, the task archive
+            and coach reports start over from zero. Tasks, goals, projects and
+            your journal stay as they are.
+          </Text>
+          <Button
+            title="Restart"
+            icon="refresh"
+            variant="dangerTonal"
+            onPress={() => {
+              setRestartError(null);
+              setConfirmingRestart(true);
+            }}
+            accessibilityHint="Wipe the history and start fresh"
+            testID="insights-restart"
+          />
+        </Card>
+      </View>
+
+      <ConfirmModal
+        visible={confirmingRestart}
+        title="Restart?"
+        message="Streaks, completion rates, the task archive and coach reports all start over from zero. Your tasks, goals, projects and journal stay as they are."
+        icon="refresh"
+        confirmLabel="Restart"
+        error={restartError}
+        onConfirm={handleRestart}
+        onCancel={() => setConfirmingRestart(false)}
       />
     </View>
   );
@@ -824,6 +890,12 @@ const styles = StyleSheet.create({
     ...type.subhead,
     textAlign: "center",
     paddingVertical: spacing.sm,
+  },
+
+  /* Start fresh */
+  restartText: {
+    ...type.subhead,
+    marginBottom: spacing.md,
   },
 
   /* Journal */

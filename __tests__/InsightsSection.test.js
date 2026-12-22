@@ -2,6 +2,7 @@ import React from "react";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react-native";
 import InsightsSection from "../components/InsightsSection";
 import * as insightsApi from "../api/insights";
+import * as restartApi from "../api/restart";
 
 jest.mock("../api/insights", () => ({
   getStats: jest.fn(),
@@ -10,6 +11,8 @@ jest.mock("../api/insights", () => ({
   getJournal: jest.fn(),
   generateJournal: jest.fn(),
 }));
+
+jest.mock("../api/restart", () => ({ restart: jest.fn() }));
 
 const EMPTY_DAY = {
   date: "2026-11-09",
@@ -95,6 +98,7 @@ beforeEach(() => {
   insightsApi.generate.mockResolvedValue(LATEST);
   insightsApi.getJournal.mockResolvedValue(EMPTY_DAY);
   insightsApi.generateJournal.mockResolvedValue(SUMMARIZED_DAY);
+  restartApi.restart.mockResolvedValue({ _id: "r1", date: "2026-11-09" });
 });
 
 afterEach(() => {
@@ -135,9 +139,10 @@ describe("InsightsSection", () => {
     expect(screen.getByText("Solid week overall.")).toBeTruthy();
     expect(screen.getByText("• Taxes keep moving")).toBeTruthy();
 
-    // Same order as the web FE: Habits, Tasks, Coach, Journal
+    // Same order as the web FE: Habits, Tasks, Coach, Journal — then the
+    // restart, which the web FE keeps in its page header
     const headers = screen.getAllByRole("header").map((h) => h.props.children);
-    expect(headers).toEqual(["Habits", "Tasks", "Coach", "Journal"]);
+    expect(headers).toEqual(["Habits", "Tasks", "Coach", "Journal", "Start fresh"]);
   });
 
   it("generates a fresh report on demand", async () => {
@@ -189,6 +194,53 @@ describe("InsightsSection", () => {
     expect(screen.getByText("No task history yet")).toBeTruthy();
     fireEvent.press(screen.getByLabelText("Dismiss"));
     expect(screen.queryByText("Insights error: boom")).toBeNull();
+  });
+
+  describe("Restart", () => {
+    // The card's button opens the dialog; the dialog's own "Restart" confirms
+    const openDialog = async () => {
+      fireEvent.press(await screen.findByTestId("insights-restart"));
+      expect(await screen.findByText("Restart?")).toBeTruthy();
+    };
+    const confirm = () =>
+      fireEvent.press(screen.getAllByRole("button", { name: "Restart" }).at(-1));
+
+    it("asks first, then wipes the history, tells the screen and reloads the stats", async () => {
+      const onRestarted = jest.fn();
+      render(<InsightsSection onRestarted={onRestarted} />);
+      await openDialog();
+      expect(screen.getByText("This can't be undone.")).toBeTruthy();
+      expect(restartApi.restart).not.toHaveBeenCalled();
+
+      confirm();
+      await waitFor(() => expect(restartApi.restart).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(onRestarted).toHaveBeenCalledTimes(1));
+      // Once on load, once after the wipe
+      await waitFor(() => expect(insightsApi.getStats).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(screen.queryByText("Restart?")).toBeNull());
+    });
+
+    it("wipes nothing when the dialog is cancelled", async () => {
+      const onRestarted = jest.fn();
+      render(<InsightsSection onRestarted={onRestarted} />);
+      await openDialog();
+      fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByText("Restart?")).toBeNull());
+      expect(restartApi.restart).not.toHaveBeenCalled();
+      expect(onRestarted).not.toHaveBeenCalled();
+    });
+
+    it("keeps the dialog open and says why when the restart fails", async () => {
+      restartApi.restart.mockRejectedValue(new Error("Failed to restart"));
+      const onRestarted = jest.fn();
+      render(<InsightsSection onRestarted={onRestarted} />);
+      await openDialog();
+      confirm();
+      expect(await screen.findByText("Action failed: Failed to restart")).toBeTruthy();
+      expect(screen.getByText("Restart?")).toBeTruthy();
+      expect(onRestarted).not.toHaveBeenCalled();
+      expect(insightsApi.getStats).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe("Journal", () => {

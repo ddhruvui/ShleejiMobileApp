@@ -811,7 +811,14 @@ export default function TodoScreen() {
           />
         )}
 
-        {panel === "insights" && <InsightsSection />}
+        {panel === "insights" && (
+          <InsightsSection
+            onRestarted={() => {
+              refreshRestart();
+              refreshStreaks();
+            }}
+          />
+        )}
 
         {panel === "events" && (
           <EventsSection
