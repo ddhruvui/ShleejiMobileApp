@@ -57,15 +57,17 @@ jest.mock("../../utils/lifeEventSync", () => ({
 // Panels are tested on their own; here they only need to show up and expose
 // the add hook the title-bar "+" reaches into.
 const mockOpenAdd = jest.fn();
+const mockOpenRestart = jest.fn();
 // Each mocked panel's latest props, so a test can play the panel's callbacks
 const mockPanelProps = {};
 function mockPanel(label) {
   const React = require("react");
   const { Text } = require("react-native");
   return function Panel(props) {
-    const { addRef } = props;
+    const { addRef, restartRef } = props;
     mockPanelProps[label] = props;
     React.useImperativeHandle(addRef, () => ({ openAdd: () => mockOpenAdd(label) }));
+    React.useImperativeHandle(restartRef, () => ({ openRestart: () => mockOpenRestart(label) }));
     return <Text>{`${label} panel`}</Text>;
   };
 }
@@ -196,6 +198,24 @@ describe("TodoScreen", () => {
     fireEvent.press(screen.getByTestId("chip-insights")); // tap again → back to tasks
     expect(screen.getByText("Review roadmap")).toBeTruthy();
     expect(screen.getByLabelText("Add header")).toBeTruthy();
+  });
+
+  it("puts Restart in the title bar on Insights only, and refreshes after a restart", async () => {
+    render(<TodoScreen />);
+    await screen.findByText("Review roadmap");
+    expect(screen.queryByRole("button", { name: "Restart" })).toBeNull();
+
+    fireEvent.press(screen.getByTestId("chip-insights"));
+    fireEvent.press(screen.getByRole("button", { name: "Restart" }));
+    expect(mockOpenRestart).toHaveBeenCalledWith("Insights");
+
+    // The panel reports the wipe: Today's restart line is fetched again
+    const before = restartApi.getLatest.mock.calls.length;
+    await act(async () => mockPanelProps.Insights.onRestarted());
+    expect(restartApi.getLatest.mock.calls.length).toBe(before + 1);
+
+    fireEvent.press(screen.getByTestId("chip-goals"));
+    expect(screen.queryByRole("button", { name: "Restart" })).toBeNull();
   });
 
   it("groups open tasks by date into Today and Overdue, hiding done ones", async () => {

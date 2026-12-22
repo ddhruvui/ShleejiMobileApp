@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react-native";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react-native";
 import InsightsSection from "../components/InsightsSection";
 import * as insightsApi from "../api/insights";
 import * as restartApi from "../api/restart";
@@ -139,10 +139,9 @@ describe("InsightsSection", () => {
     expect(screen.getByText("Solid week overall.")).toBeTruthy();
     expect(screen.getByText("• Taxes keep moving")).toBeTruthy();
 
-    // Same order as the web FE: Habits, Tasks, Coach, Journal — then the
-    // restart, which the web FE keeps in its page header
+    // Same order as the web FE: Habits, Tasks, Coach, Journal
     const headers = screen.getAllByRole("header").map((h) => h.props.children);
-    expect(headers).toEqual(["Habits", "Tasks", "Coach", "Journal", "Start fresh"]);
+    expect(headers).toEqual(["Habits", "Tasks", "Coach", "Journal"]);
   });
 
   it("generates a fresh report on demand", async () => {
@@ -197,18 +196,25 @@ describe("InsightsSection", () => {
   });
 
   describe("Restart", () => {
-    // The card's button opens the dialog; the dialog's own "Restart" confirms
-    const openDialog = async () => {
-      fireEvent.press(await screen.findByTestId("insights-restart"));
-      expect(await screen.findByText("Restart?")).toBeTruthy();
+    const TITLE = "Restart and wipe your history?";
+    // TodoScreen's title-bar "Restart" opens the dialog through restartRef;
+    // the dialog's own "Restart" confirms
+    const renderSection = (onRestarted) => {
+      const restartRef = React.createRef();
+      render(<InsightsSection restartRef={restartRef} onRestarted={onRestarted} />);
+      return restartRef;
+    };
+    const openDialog = async (restartRef) => {
+      await screen.findByText("Habits");
+      act(() => restartRef.current.openRestart());
+      expect(await screen.findByText(TITLE)).toBeTruthy();
     };
     const confirm = () =>
-      fireEvent.press(screen.getAllByRole("button", { name: "Restart" }).at(-1));
+      fireEvent.press(screen.getByRole("button", { name: "Restart" }));
 
     it("asks first, then wipes the history, tells the screen and reloads the stats", async () => {
       const onRestarted = jest.fn();
-      render(<InsightsSection onRestarted={onRestarted} />);
-      await openDialog();
+      await openDialog(renderSection(onRestarted));
       expect(screen.getByText("This can't be undone.")).toBeTruthy();
       expect(restartApi.restart).not.toHaveBeenCalled();
 
@@ -217,15 +223,14 @@ describe("InsightsSection", () => {
       await waitFor(() => expect(onRestarted).toHaveBeenCalledTimes(1));
       // Once on load, once after the wipe
       await waitFor(() => expect(insightsApi.getStats).toHaveBeenCalledTimes(2));
-      await waitFor(() => expect(screen.queryByText("Restart?")).toBeNull());
+      await waitFor(() => expect(screen.queryByText(TITLE)).toBeNull());
     });
 
     it("wipes nothing when the dialog is cancelled", async () => {
       const onRestarted = jest.fn();
-      render(<InsightsSection onRestarted={onRestarted} />);
-      await openDialog();
+      await openDialog(renderSection(onRestarted));
       fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
-      await waitFor(() => expect(screen.queryByText("Restart?")).toBeNull());
+      await waitFor(() => expect(screen.queryByText(TITLE)).toBeNull());
       expect(restartApi.restart).not.toHaveBeenCalled();
       expect(onRestarted).not.toHaveBeenCalled();
     });
@@ -233,11 +238,10 @@ describe("InsightsSection", () => {
     it("keeps the dialog open and says why when the restart fails", async () => {
       restartApi.restart.mockRejectedValue(new Error("Failed to restart"));
       const onRestarted = jest.fn();
-      render(<InsightsSection onRestarted={onRestarted} />);
-      await openDialog();
+      await openDialog(renderSection(onRestarted));
       confirm();
       expect(await screen.findByText("Action failed: Failed to restart")).toBeTruthy();
-      expect(screen.getByText("Restart?")).toBeTruthy();
+      expect(screen.getByText(TITLE)).toBeTruthy();
       expect(onRestarted).not.toHaveBeenCalled();
       expect(insightsApi.getStats).toHaveBeenCalledTimes(1);
     });

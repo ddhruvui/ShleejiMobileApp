@@ -27,6 +27,7 @@ import {
   ActionSheet,
   Banner,
   BannerText,
+  Button,
   Card,
   Chip,
   CountPill,
@@ -169,6 +170,8 @@ export default function TodoScreen() {
   const projectsAddRef = useRef(null);
   const vacationAddRef = useRef(null);
   const onCallAddRef = useRef(null);
+  // Insights' "Restart" lives in the title bar too (top right, as on the web)
+  const insightsRestartRef = useRef(null);
 
   // Keep the active chip scrolled into view (e.g. after the vacation banner
   // jumps to a chip that is off-screen).
@@ -604,7 +607,7 @@ export default function TodoScreen() {
 
   /* The one "+" in the title bar acts on whichever view is showing. Panels
      expose their add modal via addRef; Insights has nothing to add, so the
-     button hides there. */
+     "+" hides there and its "Restart" takes the slot. */
   const PANEL_ADD = {
     events: { label: "Add event", ref: eventsAddRef },
     lifeEvents: { label: "Add life event", ref: lifeEventsAddRef },
@@ -686,6 +689,16 @@ export default function TodoScreen() {
         right={
           titleBarAdd ? (
             <AddButton label={titleBarAdd.label} onPress={titleBarAdd.onPress} />
+          ) : panel === "insights" ? (
+            <Button
+              title="Restart"
+              icon="refresh"
+              variant="secondary"
+              size="sm"
+              onPress={() => insightsRestartRef.current?.openRestart()}
+              accessibilityHint="Wipe the history and start fresh"
+              testID="insights-restart"
+            />
           ) : null
         }
       >
@@ -813,6 +826,7 @@ export default function TodoScreen() {
 
         {panel === "insights" && (
           <InsightsSection
+            restartRef={insightsRestartRef}
             onRestarted={() => {
               refreshRestart();
               refreshStreaks();

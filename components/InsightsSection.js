@@ -1,4 +1,10 @@
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, {
+  useState,
+  useEffect,
+  useCallback,
+  useImperativeHandle,
+  useRef,
+} from "react";
 import { StyleSheet, View, Text, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as insightsApi from "../api/insights";
@@ -26,12 +32,14 @@ import { todayDateKey } from "../utils/ecd";
  * plain language on request (mirrors the web FE's InsightsPanel).
  * Rendered inside TodoScreen's ScrollView when the Insights toggle is active.
  *
- * "Start fresh" at the bottom wipes the history behind all of it
- * (`POST /restart`, after a confirmation): streaks, rates and reports start
- * over from zero. `onRestarted` lets TodoScreen refresh what it reads from
- * that history — Today's "Restarted from …" line and the streak badges.
+ * "Restart" wipes the history behind all of it (`POST /restart`, after a
+ * confirmation): streaks, rates and reports start over from zero. Like the
+ * web FE, the button sits in the header, top right — TodoScreen's title bar
+ * opens the confirmation through `restartRef`. `onRestarted` lets TodoScreen
+ * refresh what it reads from that history — Today's "Restarted from …" line
+ * and the streak badges.
  */
-export default function InsightsSection({ onRestarted }) {
+export default function InsightsSection({ restartRef, onRestarted }) {
   const [stats, setStats] = useState(null);
   const [insight, setInsight] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -121,6 +129,15 @@ export default function InsightsSection({ onRestarted }) {
   const [confirmingRestart, setConfirmingRestart] = useState(false);
   const [restarting, setRestarting] = useState(false);
   const [restartError, setRestartError] = useState(null);
+
+  // This view has no toolbar of its own: TodoScreen's title-bar "Restart"
+  // opens the confirmation through this handle while Insights shows.
+  useImperativeHandle(restartRef, () => ({
+    openRestart: () => {
+      setRestartError(null);
+      setConfirmingRestart(true);
+    },
+  }));
 
   const handleRestart = async () => {
     if (restarting) return;
@@ -388,32 +405,10 @@ export default function InsightsSection({ onRestarted }) {
         onSummarize={handleSummarize}
       />
 
-      {/* ── Start fresh: wipe the history ── */}
-      <View style={styles.section}>
-        <SectionHeader title="Start fresh" />
-        <Card>
-          <Text style={styles.restartText}>
-            Wipes your history — streaks, completion rates, the task archive
-            and coach reports start over from zero. Tasks, goals, projects and
-            your journal stay as they are.
-          </Text>
-          <Button
-            title="Restart"
-            icon="refresh"
-            variant="dangerTonal"
-            onPress={() => {
-              setRestartError(null);
-              setConfirmingRestart(true);
-            }}
-            accessibilityHint="Wipe the history and start fresh"
-            testID="insights-restart"
-          />
-        </Card>
-      </View>
-
+      {/* Same words as the web FE's dialog */}
       <ConfirmModal
         visible={confirmingRestart}
-        title="Restart?"
+        title="Restart and wipe your history?"
         message="Streaks, completion rates, the task archive and coach reports all start over from zero. Your tasks, goals, projects and journal stay as they are."
         icon="refresh"
         confirmLabel="Restart"
@@ -890,12 +885,6 @@ const styles = StyleSheet.create({
     ...type.subhead,
     textAlign: "center",
     paddingVertical: spacing.sm,
-  },
-
-  /* Start fresh */
-  restartText: {
-    ...type.subhead,
-    marginBottom: spacing.md,
   },
 
   /* Journal */
