@@ -1,7 +1,8 @@
 import React from "react";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react-native";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react-native";
 import InsightsSection from "../components/InsightsSection";
 import * as insightsApi from "../api/insights";
+import * as restartApi from "../api/restart";
 
 jest.mock("../api/insights", () => ({
   getStats: jest.fn(),
@@ -10,6 +11,8 @@ jest.mock("../api/insights", () => ({
   getJournal: jest.fn(),
   generateJournal: jest.fn(),
 }));
+
+jest.mock("../api/restart", () => ({ restart: jest.fn() }));
 
 const EMPTY_DAY = {
   date: "2026-11-09",
@@ -95,6 +98,7 @@ beforeEach(() => {
   insightsApi.generate.mockResolvedValue(LATEST);
   insightsApi.getJournal.mockResolvedValue(EMPTY_DAY);
   insightsApi.generateJournal.mockResolvedValue(SUMMARIZED_DAY);
+  restartApi.restart.mockResolvedValue({ _id: "r1", date: "2026-11-09" });
 });
 
 afterEach(() => {
@@ -189,6 +193,58 @@ describe("InsightsSection", () => {
     expect(screen.getByText("No task history yet")).toBeTruthy();
     fireEvent.press(screen.getByLabelText("Dismiss"));
     expect(screen.queryByText("Insights error: boom")).toBeNull();
+  });
+
+  describe("Restart", () => {
+    const TITLE = "Restart and wipe your history?";
+    // TodoScreen's title-bar "Restart" opens the dialog through restartRef;
+    // the dialog's own "Restart" confirms
+    const renderSection = (onRestarted) => {
+      const restartRef = React.createRef();
+      render(<InsightsSection restartRef={restartRef} onRestarted={onRestarted} />);
+      return restartRef;
+    };
+    const openDialog = async (restartRef) => {
+      await screen.findByText("Habits");
+      act(() => restartRef.current.openRestart());
+      expect(await screen.findByText(TITLE)).toBeTruthy();
+    };
+    const confirm = () =>
+      fireEvent.press(screen.getByRole("button", { name: "Restart" }));
+
+    it("asks first, then wipes the history, tells the screen and reloads the stats", async () => {
+      const onRestarted = jest.fn();
+      await openDialog(renderSection(onRestarted));
+      expect(screen.getByText("This can't be undone.")).toBeTruthy();
+      expect(restartApi.restart).not.toHaveBeenCalled();
+
+      confirm();
+      await waitFor(() => expect(restartApi.restart).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(onRestarted).toHaveBeenCalledTimes(1));
+      // Once on load, once after the wipe
+      await waitFor(() => expect(insightsApi.getStats).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(screen.queryByText(TITLE)).toBeNull());
+    });
+
+    it("wipes nothing when the dialog is cancelled", async () => {
+      const onRestarted = jest.fn();
+      await openDialog(renderSection(onRestarted));
+      fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByText(TITLE)).toBeNull());
+      expect(restartApi.restart).not.toHaveBeenCalled();
+      expect(onRestarted).not.toHaveBeenCalled();
+    });
+
+    it("keeps the dialog open and says why when the restart fails", async () => {
+      restartApi.restart.mockRejectedValue(new Error("Failed to restart"));
+      const onRestarted = jest.fn();
+      await openDialog(renderSection(onRestarted));
+      confirm();
+      expect(await screen.findByText("Action failed: Failed to restart")).toBeTruthy();
+      expect(screen.getByText(TITLE)).toBeTruthy();
+      expect(onRestarted).not.toHaveBeenCalled();
+      expect(insightsApi.getStats).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe("Journal", () => {

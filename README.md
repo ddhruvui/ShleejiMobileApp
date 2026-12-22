@@ -20,7 +20,8 @@ button follows the view that is showing: it adds a header in the Lists and By
 date views, a project in Projects, a goal in Goals, an event in Events, a life
 event in Life Events, a vacation in Vacation, an on-call shift in On-call,
 and is hidden in Today and Insights
-(nothing to add there).
+(nothing to add there) — Insights shows its **Restart** button in that spot
+instead.
 **Journal** has no screen "+" — each section of the page has its own
 "+ Add …" row, and the header holds the previous/next day arrows and **Today**.
 **Counter** is the other exception — it keeps a pair of labelled buttons,
@@ -355,6 +356,14 @@ nothing to change before a commit or a publish.
     once next time; it is rewritten when you have ticked off more since, and
     **Refresh** rewrites it on demand. Read-only — it never writes to the
     Journal page
+  - **Restart** (title bar, top right — where the other views have their
+    "+", as on the web FE): wipes the history behind the whole view — the
+    task archive, its monthly summaries, the coach reports and the cached
+    stats (`POST /restart`) — so streaks, rates and reports start over from
+    zero. It asks first ("Restart and wipe your history?" — the wipe can't be
+    undone, and a failed one keeps the dialog open with the reason); tasks,
+    goals, projects and the journal are untouched, and Today then shows the
+    "Restarted from <date>" line
   - A vacation notice when relevant: that the numbers are frozen and as of which
     day, a welcome-back line after a trip, or how many vacation days in the
     period were excluded from the rates
