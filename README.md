@@ -351,10 +351,11 @@ nothing to change before a commit or a publish.
     group an underlined "Name:" heading with its lines below, like a page of
     the journal. It lists the one-time tasks ticked done today (habits left
     out), and AI writes them up **on its own** as a few short plain-language
-    lines per project from each task's name and notes ("Reached out to Olena
-    and BAL about premium processing"). The write-up is stored, so it shows at
-    once next time; it is rewritten when you have ticked off more since, and
-    **Refresh** rewrites it on demand. Once the day is over the nightly run
+    past-tense lines per project from each task's name and notes ("Reached out
+    to Olena and BAL about premium processing"). The write-up is stored, so it
+    shows at once next time; it is rewritten when you have ticked off more
+    since, and **Refresh** rewrites it on demand. The copy button puts what is
+    shown on the clipboard as plain text ("Name:" with "- " lines). Once the day is over the nightly run
     adds it to that day's Journal page, under Achieved Today
   - **Restart** (title bar, top right — where the other views have their
     "+", as on the web FE): wipes the history behind the whole view — the
@@ -456,6 +457,8 @@ Shleeji/
     ├── today.js               # todayTasks — which tasks Today lists (mirrors web utils/today.ts)
     ├── reorder.js             # drag-to-reorder arithmetic: done/undone bounds, drop index, row shifts (mirrors web utils/reorder.ts)
     ├── restart.js             # Today's quote + "Restarted from …" line: date label, day count, encouragement (mirrors web utils/restart.ts)
+    ├── daySummary.js          # Insights Journal groups and their plain text for Copy (mirrors web utils/daySummary.ts)
+    ├── clipboard.js           # copyText — RN's built-in Clipboard, so no new native module (an EAS update stays safe on older APKs)
     ├── goalSync.js            # goal step ↔ todo sync + habit-day helpers
     ├── projectSync.js         # project task ↔ todo sync helpers
     ├── lifeEventSync.js       # life event ↔ todo sync helpers
