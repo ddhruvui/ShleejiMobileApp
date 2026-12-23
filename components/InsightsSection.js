@@ -18,12 +18,15 @@ import {
   Card,
   CountPill,
   EmptyState,
+  IconButton,
   LoadingState,
   ProgressBar,
   SectionHeader,
 } from "./ui";
 import { colors, spacing, type } from "../theme";
 import { todayDateKey } from "../utils/ecd";
+import { copyText } from "../utils/clipboard";
+import { journalGroups, journalText } from "../utils/daySummary";
 
 /**
  * Insights view: exact habit/task stats from the archive, plus the latest
@@ -432,18 +435,27 @@ export function deviceTimeZone() {
 /**
  * Today's done tasks grouped by header/project — each group an underlined
  * "Name:" line, like a heading in the journal — with the AI's plain-language
- * lines once written, or the task names until then.
+ * lines once written, or the task names until then. The copy button puts what
+ * is shown on the clipboard as plain text.
  */
 function JournalBlock({ day, error, onDismissError, summarizing, onSummarize }) {
   const hasTasks = day != null && day.taskCount > 0;
   const summary = day?.summary ?? null;
   // The stored write-up wins; until there is one, the plain task names
-  const groups = summary
-    ? summary.groups
-    : (day?.groups ?? []).map((g) => ({
-        name: g.name,
-        lines: g.tasks.map((t) => t.name),
-      }));
+  const groups = journalGroups(day);
+
+  // The button shows a tick for a moment after a copy
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return undefined;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  const handleCopy = () => {
+    copyText(journalText(groups));
+    setCopied(true);
+  };
 
   return (
     <View style={styles.section}>
@@ -453,6 +465,13 @@ function JournalBlock({ day, error, onDismissError, summarizing, onSummarize }) 
           hasTasks ? (
             <View style={styles.headerMeta}>
               <CountPill count={day.taskCount} />
+              <IconButton
+                icon={copied ? "checkmark" : "copy-outline"}
+                label={copied ? "Copied" : "Copy journal"}
+                variant="tonal"
+                onPress={handleCopy}
+                testID="insights-journal-copy"
+              />
               <Button
                 title={summary ? "Refresh" : "Summarize"}
                 icon="sparkles"

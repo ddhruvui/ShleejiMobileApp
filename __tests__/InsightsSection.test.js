@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor, act } from "@testing-library/react-
 import InsightsSection from "../components/InsightsSection";
 import * as insightsApi from "../api/insights";
 import * as restartApi from "../api/restart";
+import { copyText } from "../utils/clipboard";
 
 jest.mock("../api/insights", () => ({
   getStats: jest.fn(),
@@ -11,6 +12,8 @@ jest.mock("../api/insights", () => ({
   getJournal: jest.fn(),
   generateJournal: jest.fn(),
 }));
+
+jest.mock("../utils/clipboard", () => ({ copyText: jest.fn() }));
 
 jest.mock("../api/restart", () => ({ restart: jest.fn() }));
 
@@ -298,6 +301,16 @@ describe("InsightsSection", () => {
       await waitFor(() =>
         expect(insightsApi.generateJournal).toHaveBeenCalledTimes(1),
       );
+    });
+
+    it("copies the shown journal as plain text", async () => {
+      insightsApi.getJournal.mockResolvedValue(SUMMARIZED_DAY);
+      render(<InsightsSection />);
+      fireEvent.press(await screen.findByRole("button", { name: "Copy journal" }));
+      expect(copyText).toHaveBeenCalledWith(
+        "Task At Hand:\n- Dates are easier to read, and any task can be duplicated.\n\nI-140:\n- Contacted BAL about premium processing.",
+      );
+      expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
     });
 
     it("rewrites a summary that is out of date", async () => {
