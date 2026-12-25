@@ -31,10 +31,12 @@ On Android the back button goes to Today first, then leaves the app.
 The app shares one design system (`theme/` tokens + the `components/ui/`
 kit), so every tab looks and behaves the same way:
 
-- **Look** — a calm off-white canvas with white rounded cards, one deep teal
+- **Look** — a calm canvas with rounded cards, off-white by day and deep blue by
+  night, one deep teal
   brand colour for everything you can tap, and saffron and gold kept for
-  progress (the sun, beads, streaks). There is one light look; the web app also
-  has a dark one. Semantic colours mark
+  progress (the sun, beads, streaks). **More → Theme** picks
+  System (the same as your phone), Light or Dark, in the web app's colours; the
+  choice stays on this phone. Semantic colours mark
   meaning: red for overdue/destructive, green for done/called, blue for info
   (vacation).
 - **Sunrise** — heads every page with its name and one line about the day; tall
@@ -285,8 +287,9 @@ nothing to change before a commit or a publish.
   phone, the page offers to save it.
 - **Dream Board** — pictures of where your goals lead, the same board as on the
   web. A picture goes straight from the phone to ImageKit. Tap one for the full
-  screen: swipe between them, write what it stands for, link it to a goal, move
-  it or take it off. **Pictures that are not uploaded yet stay on the phone**,
+  screen: swipe or use the arrows at the sides to turn to another, write what it
+  stands for, link it to a goal, move it earlier or later on the board, or take
+  it off. **Pictures that are not uploaded yet stay on the phone**,
   are marked "Only on this phone", and upload when you ask; one leaves the
   phone's own list only after its upload worked. Under it, your **affirmations**
   and **dreams to try**, which can become a project. The screen stays awake here.
@@ -440,7 +443,8 @@ Shleeji/
 ├── App.js                     # Safe area + Shell
 ├── pages.js                   # The pages and the views inside each (mirrors web src/pages.ts)
 ├── state/useAppData.js        # Shared data and every change to a todo task, with its syncs
-├── theme/index.js             # Design tokens: colours, type ramp, spacing, radii, shadows, tab-bar clearance
+├── theme/useTheme.js          # System, light or dark: the choice and where it is kept
+├── theme/index.js             # Design tokens: light and dark colours, type ramp, spacing, radii, shadows, tab-bar clearance
 ├── screens/
 │   ├── Shell.js               # Sky, tab bar, banners, moments, pages and dialogs
 │   └── JournalScreen.js       # One journal page per day: pointers + notes, B/U/S, page turns
@@ -613,7 +617,8 @@ Builds and OTA updates always use the production backend and data
 - Affirmations and Calls need the `/affirmations` and `/calls` endpoints; each
   shows its own inline error until then, and the rest of the page keeps working.
 - Kept in AsyncStorage: pictures not uploaded yet (`dreamPhotos`), the last
-  reminder settings, and the old tap counter's total until you save or drop it.
+  reminder settings, the theme choice (`tah-theme`), and the old tap counter's
+  total until you save or drop it.
   Everything else lives in the backend and syncs with the web app.
 - **Keyboard on Android (edge-to-edge)**: the window isn't resized for the
   keyboard, and RN's `KeyboardAvoidingView` misbehaves there (after the
