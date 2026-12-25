@@ -6,10 +6,13 @@ import ConfirmModal from "./ConfirmModal";
 import CountForm from "./CountForm";
 import { Banner, Block, Button, Card, Choices, EmptyState, IconButton, ListRow, Note } from "./ui";
 import {
+  BEADS_PER_MALA,
   COUNT_MINUTES,
   averageLine,
   countsFor,
   formatNumber,
+  malaParts,
+  malaText,
   plotRange,
   summarizeCounts,
   totalOn,
@@ -23,7 +26,21 @@ const DOT = 10;
 
 /** The tap counter this page replaced kept its running total on the phone. */
 const OLD_KEYS = ["clickCount", "madaCount"];
-const BEADS_PER_MALA = 108;
+
+/** A day's total in malas; a ten-minute average stays one whole number. */
+const countLabel = (c) => (c.minutes === null ? malaText(c.count) : formatNumber(c.count));
+
+/** Malas large, the count left over under them. */
+function MalaTotal({ label, total, style }) {
+  const [first, rest] = malaParts(total);
+  return (
+    <View style={[styles.total, style]}>
+      <Text style={type.footnote}>{label}</Text>
+      <Text style={styles.totalValue}>{first}</Text>
+      {rest ? <Text style={type.subhead}>{rest}</Text> : null}
+    </View>
+  );
+}
 
 async function loadOldTotal() {
   const [[, clicks], [, malas]] = await AsyncStorage.multiGet(OLD_KEYS);
@@ -144,7 +161,7 @@ export default function CounterPanel({ counts, habits, today, onSave, onCountsCh
   const range = summary && plotRange(summary);
   const place = (value) => ((value - range.from) / (range.to - range.from)) * 100;
   const month = today.slice(0, 7);
-  const sum = (list) => formatNumber(list.reduce((a, c) => a + c.count, 0));
+  const sum = (list) => list.reduce((a, c) => a + c.count, 0);
   const history = [...tens, ...totals].sort(
     (a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt),
   );
@@ -220,16 +237,11 @@ export default function CounterPanel({ counts, habits, today, onSave, onCountsCh
           <Note>No totals yet. Add one when you have it.</Note>
         ) : (
           <Card padded={false} style={styles.totals}>
-            <View style={styles.total}>
-              <Text style={type.footnote}>This month</Text>
-              <Text style={styles.totalValue}>
-                {sum(totals.filter((c) => c.date.startsWith(month)))}
-              </Text>
-            </View>
-            <View style={[styles.total, styles.totalDivider]}>
-              <Text style={type.footnote}>All time</Text>
-              <Text style={styles.totalValue}>{sum(totals)}</Text>
-            </View>
+            <MalaTotal
+              label="This month"
+              total={sum(totals.filter((c) => c.date.startsWith(month)))}
+            />
+            <MalaTotal label="All time" total={sum(totals)} style={styles.totalDivider} />
           </Card>
         )}
       </Block>
@@ -241,12 +253,12 @@ export default function CounterPanel({ counts, habits, today, onSave, onCountsCh
               <ListRow
                 key={c._id}
                 first={i === 0}
-                name={formatNumber(c.count)}
+                name={countLabel(c)}
                 detail={`${c.minutes === null ? "Total" : `${c.minutes}-minute average`}, ${longDate(c.date)}`}
                 right={
                   <IconButton
                     icon="trash-outline"
-                    label={`Delete ${formatNumber(c.count)} from ${longDate(c.date)}`}
+                    label={`Delete ${countLabel(c)} from ${longDate(c.date)}`}
                     onPress={() => setDeleting(c)}
                   />
                 }
@@ -267,7 +279,7 @@ export default function CounterPanel({ counts, habits, today, onSave, onCountsCh
         visible={!!deleting}
         message={
           deleting
-            ? `Delete the count of ${formatNumber(deleting.count)} from ${longDate(deleting.date)}?`
+            ? `Delete the count of ${countLabel(deleting)} from ${longDate(deleting.date)}?`
             : ""
         }
         error={deleting?.error}

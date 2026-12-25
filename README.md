@@ -281,8 +281,9 @@ nothing to change before a commit or a publish.
   here. A day takes two separate, optional numbers: the **total** you counted,
   however long it took, and your **10-minute average**. Only the second goes
   into the overall average, so a long day never changes it, and days without a
-  count never pull it down. Totals add up per month and for all time, and every
-  count is listed and can be deleted. Saved in the backend, shared with the web,
+  count never pull it down. Totals add up per month and for all time, shown as
+  malas of 108 and the count left over ("68 malas, 56 counts"); the average
+  stays one whole number. Every count is listed and can be deleted. Saved in the backend, shared with the web,
   and untouched by a fresh start. If the old tap counter left a total on the
   phone, the page offers to save it.
 - **Dream Board** — pictures of where your goals lead, the same board as on the
