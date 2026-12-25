@@ -190,14 +190,27 @@ describe("Dream Board", () => {
       await renderDream();
       fireEvent.press(screen.getByLabelText("The sea"));
       expect(screen.getByText("1 / 2")).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Earlier" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Move earlier" })).toBeDisabled();
       swipeTo(1);
       expect(screen.getByText("2 / 2")).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Later" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Move later" })).toBeDisabled();
       photosApi.getAll.mockResolvedValue([PHOTOS[1], PHOTOS[0]]);
-      fireEvent.press(screen.getByRole("button", { name: "Earlier" }));
+      fireEvent.press(screen.getByRole("button", { name: "Move earlier" }));
       await waitFor(() => expect(photosApi.update).toHaveBeenCalledWith("p2", { priority: 0 }));
       expect(await screen.findByText("1 / 2")).toBeTruthy();
+    });
+
+    it("turns with the arrows at the sides, which are missing at the ends", async () => {
+      await renderDream();
+      fireEvent.press(screen.getByLabelText("The sea"));
+      expect(screen.queryByRole("button", { name: "Previous picture" })).toBeNull();
+      fireEvent.press(screen.getByRole("button", { name: "Next picture" }));
+      expect(screen.getByText("2 / 2")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Next picture" })).toBeNull();
+      fireEvent.press(screen.getByRole("button", { name: "Previous picture" }));
+      expect(screen.getByText("1 / 2")).toBeTruthy();
+      // Turning is not moving
+      expect(photosApi.update).not.toHaveBeenCalled();
     });
 
     it("says what a picture stands for", async () => {

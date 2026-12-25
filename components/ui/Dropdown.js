@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import ActionSheet from "./ActionSheet";
-import { colors, radii, spacing, type } from "../../theme";
+import { colors, radii, spacing, type, themed } from "../../theme";
 
 /**
  * A labelled dropdown for choosing one of a few options (e.g. "View by:
@@ -46,7 +46,7 @@ export default function Dropdown({ label, options, value, onChange, testID, styl
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "center",
@@ -76,4 +76,4 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: colors.text,
   },
-});
+}));

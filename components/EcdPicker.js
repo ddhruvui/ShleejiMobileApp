@@ -3,7 +3,7 @@ import { View, Text, Pressable, StyleSheet, Platform } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { Chip, FieldLabel, SegmentedControl } from "./ui";
-import { colors, radii, spacing, type } from "../theme";
+import { colors, radii, spacing, type, themed } from "../theme";
 
 const DOW_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const ECD_MODES = ["none", "date", "week", "month", "year"];
@@ -262,7 +262,7 @@ function DateButton({ label, onPress }) {
       style={({ pressed }) => [styles.dateBtn, pressed && styles.dateBtnPressed]}
     >
       <Text style={styles.dateText}>{label}</Text>
-      <Ionicons name="calendar-outline" size={20} color={colors.primary} />
+      <Ionicons name="calendar-outline" size={20} color={colors.primaryText} />
     </Pressable>
   );
 }
@@ -276,7 +276,7 @@ function Hint({ children }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   container: {
     marginBottom: spacing.lg,
   },
@@ -353,4 +353,4 @@ const styles = StyleSheet.create({
     ...type.footnote,
     flex: 1,
   },
-});
+}));

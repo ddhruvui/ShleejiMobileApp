@@ -1,7 +1,7 @@
 import React from "react";
 import { Pressable, Text, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { colors, radii, spacing } from "../../theme";
+import { colors, radii, spacing, themed } from "../../theme";
 
 /**
  * Selectable pill — used for view filters (Todo's panel row), mode pickers
@@ -58,7 +58,7 @@ export default function Chip({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   chip: {
     flexDirection: "row",
     alignItems: "center",
@@ -97,4 +97,4 @@ const styles = StyleSheet.create({
     borderRadius: 5,
     borderWidth: 1.5,
   },
-});
+}));

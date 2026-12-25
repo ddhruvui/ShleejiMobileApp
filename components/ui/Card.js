@@ -1,6 +1,6 @@
 import React from "react";
 import { View, Pressable, StyleSheet } from "react-native";
-import { colors, radii, shadows } from "../../theme";
+import { colors, radii, shadows, themed } from "../../theme";
 
 /**
  * White rounded surface. Pass `onPress` to make the whole card tappable
@@ -44,7 +44,7 @@ export default function Card({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
     borderRadius: radii.lg,
@@ -59,4 +59,4 @@ const styles = StyleSheet.create({
     opacity: 0.85,
     transform: [{ scale: 0.995 }],
   },
-});
+}));

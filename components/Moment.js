@@ -2,7 +2,7 @@ import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Pop from "./Pop";
 import { Button } from "./ui";
-import { colors, radii, spacing, type } from "../theme";
+import { colors, radii, spacing, type, themed } from "../theme";
 
 const BUTTON = {
   beads: "See its beads",
@@ -39,7 +39,7 @@ export default function Moment({ moment, onAct, onClose }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   card: {
     gap: spacing.md,
     marginBottom: spacing.lg,
@@ -81,4 +81,4 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     gap: spacing.sm,
   },
-});
+}));

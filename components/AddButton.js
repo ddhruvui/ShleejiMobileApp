@@ -1,7 +1,7 @@
 import React from "react";
 import { Pressable, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { colors, radii, shadows, HIT_TARGET } from "../theme";
+import { colors, radii, shadows, HIT_TARGET, themed } from "../theme";
 
 /* Shared icon-only "+" used on every tab. It sits in the screen header, beside
    the large title — the one place each screen's "add" lives. Nothing shows but
@@ -21,7 +21,7 @@ export default function AddButton({ label, onPress, testID }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   btn: {
     width: HIT_TARGET,
     height: HIT_TARGET,
@@ -37,4 +37,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primaryPressed,
     transform: [{ scale: 0.96 }],
   },
-});
+}));

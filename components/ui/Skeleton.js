@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import { Animated, View, StyleSheet } from "react-native";
-import { colors, radii, spacing } from "../../theme";
+import { colors, radii, spacing, themed } from "../../theme";
 
 /**
  * Pulsing placeholder blocks shown while a list loads — the layout appears
@@ -69,7 +69,7 @@ export default function SkeletonList({ groups = 2, rows = 3, variant = "rows", t
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
     borderRadius: radii.lg,
@@ -82,4 +82,4 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     paddingVertical: spacing.sm,
   },
-});
+}));

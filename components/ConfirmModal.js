@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Modal, View, Text, Pressable, StyleSheet, KeyboardAvoidingView, Platform } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Banner, Button, TextField } from "./ui";
-import { colors, radii, shadows, spacing, type } from "../theme";
+import { colors, radii, shadows, spacing, type, themed } from "../theme";
 
 /**
  * Centred confirmation for irreversible actions (delete, reset). Unlike forms
@@ -74,7 +74,7 @@ export default function ConfirmModal({
             <Ionicons
               name={icon}
               size={24}
-              color={tone === "accent" ? colors.accent : colors.danger}
+              color={tone === "accent" ? colors.accent : colors.dangerText}
             />
           </View>
           <Text style={styles.title} accessibilityRole="header">
@@ -94,7 +94,7 @@ export default function ConfirmModal({
               <Ionicons
                 name={noLongerRequired ? "checkbox" : "square-outline"}
                 size={22}
-                color={noLongerRequired ? colors.primary : colors.textTertiary}
+                color={noLongerRequired ? colors.primaryText : colors.textTertiary}
               />
               <View style={styles.flex}>
                 <Text style={styles.optionLabel}>No longer required</Text>
@@ -142,7 +142,7 @@ export default function ConfirmModal({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   overlay: {
     flex: 1,
     backgroundColor: colors.overlay,
@@ -223,4 +223,4 @@ const styles = StyleSheet.create({
   flex: {
     flex: 1,
   },
-});
+}));

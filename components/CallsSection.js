@@ -17,7 +17,7 @@ import {
   ProgressBar,
   SectionHeader,
 } from "./ui";
-import { colors, radii, spacing, type } from "../theme";
+import { colors, radii, spacing, type, themed } from "../theme";
 import ReorderableList from "./ReorderableList";
 import DragGrip from "./DragGrip";
 import { targetPriority } from "../utils/reorder";
@@ -275,7 +275,7 @@ export default function CallsSection({ onDragStateChange }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   section: {
     marginBottom: spacing.xl,
   },
@@ -309,7 +309,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     borderTopColor: "transparent",
     borderWidth: 1.5,
-    borderColor: colors.primary,
+    borderColor: colors.primaryText,
   },
   grip: {
     marginRight: -spacing.xs,
@@ -338,4 +338,4 @@ const styles = StyleSheet.create({
     textDecorationLine: "line-through",
     color: colors.textTertiary,
   },
-});
+}));

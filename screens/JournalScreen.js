@@ -51,6 +51,7 @@ import {
   JOURNAL_LINE,
   JOURNAL_MARGIN,
   HIT_TARGET,
+  themed,
 } from "../theme";
 
 /**
@@ -851,7 +852,7 @@ export default function JournalScreen({ top, notices, firstChoices = [], writes 
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   nav: {
     flexDirection: "row",
@@ -1007,4 +1008,4 @@ const styles = StyleSheet.create({
   toolBtnPressed: { backgroundColor: colors.primarySoft },
   toolText: { ...type.headline, color: colors.text },
   toolHint: { ...type.footnote, marginLeft: spacing.sm, flexShrink: 1 },
-});
+}));

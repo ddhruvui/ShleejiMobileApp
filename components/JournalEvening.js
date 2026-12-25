@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { AppState, StyleSheet, Text, View } from "react-native";
 import * as journalApi from "../api/journal";
 import { Banner, Card, Choices, TextField } from "./ui";
-import { spacing, type } from "../theme";
+import { spacing, type, themed } from "../theme";
 
 const CUES = ["After waking", "After breakfast", "After lunch", "After work"];
 
@@ -159,7 +159,7 @@ export default function JournalEvening({ dateKey, isToday, choices, onSaved }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   card: {
     gap: spacing.lg,
     marginTop: spacing.lg,
@@ -176,4 +176,4 @@ const styles = StyleSheet.create({
   strong: {
     fontWeight: "700",
   },
-});
+}));

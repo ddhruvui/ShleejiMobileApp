@@ -1,6 +1,6 @@
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { HIT_TARGET, colors, radii, spacing, type } from "../../theme";
+import { HIT_TARGET, colors, radii, spacing, type, themed } from "../../theme";
 
 /**
  * A few answers to pick from, wrapped over as many lines as they need (the web
@@ -34,7 +34,7 @@ export default function Choices({ options, value, onPick, label, style }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   row: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -63,4 +63,4 @@ const styles = StyleSheet.create({
   textPicked: {
     color: colors.onPrimary,
   },
-});
+}));

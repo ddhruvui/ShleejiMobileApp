@@ -9,7 +9,7 @@ import { ActionSheet, Badge, Checkbox, IconButton } from "./ui";
 import { daysLabel, makeUpDayLabel, makeUpDayPhrase } from "../utils/goalSync";
 import { LEGACY_ORIGIN_NOTE } from "../utils/projectSync";
 import { addDaysToDateKey, isTaskDueToday, todayDateKey } from "../utils/ecd";
-import { colors, radii, spacing, type } from "../theme";
+import { colors, radii, spacing, type, themed } from "../theme";
 
 function getOrdinal(n) {
   const v = n % 100;
@@ -342,7 +342,7 @@ export default function TaskCard({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   card: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -364,7 +364,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     borderTopColor: "transparent",
     borderWidth: 1.5,
-    borderColor: colors.primary,
+    borderColor: colors.primaryText,
     backgroundColor: colors.surface,
   },
   grip: {
@@ -408,4 +408,4 @@ const styles = StyleSheet.create({
   more: {
     marginTop: 6,
   },
-});
+}));

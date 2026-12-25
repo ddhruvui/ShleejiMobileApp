@@ -4,7 +4,7 @@ import * as journalApi from "../api/journal";
 import MonthCalendar, { DayDot } from "./MonthCalendar";
 import { monthBounds } from "../utils/journal";
 import { plural } from "../utils/sunrise";
-import { colors, spacing, type } from "../theme";
+import { colors, spacing, type, themed } from "../theme";
 
 const BAR = 26;
 
@@ -65,7 +65,7 @@ export default function JournalMonth({ dateKey, todayKey, refresh, onPick }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   wrap: {
     marginTop: spacing.lg,
   },
@@ -79,4 +79,4 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
     marginHorizontal: spacing.xs,
   },
-});
+}));

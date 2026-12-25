@@ -4,7 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { Sheet, SheetActions, Button, Chip, FieldLabel } from "./ui";
 import { formatDateToISO, prettyDateKey } from "./EcdPicker";
-import { colors, radii, spacing, type, HIT_TARGET } from "../theme";
+import { colors, radii, spacing, type, HIT_TARGET, themed } from "../theme";
 
 /**
  * Re-date one task out of a vacation (mirrors the web FE's VacationPanel
@@ -98,7 +98,7 @@ export default function RedateModal({
         style={({ pressed }) => [styles.dateBtn, pressed && styles.dateBtnPressed]}
       >
         <Text style={styles.dateText}>{dateLabel}</Text>
-        <Ionicons name="calendar-outline" size={20} color={colors.primary} />
+        <Ionicons name="calendar-outline" size={20} color={colors.primaryText} />
       </Pressable>
       {showPicker && (
         <DateTimePicker
@@ -112,7 +112,7 @@ export default function RedateModal({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   chipRow: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -139,4 +139,4 @@ const styles = StyleSheet.create({
     ...type.body,
     flex: 1,
   },
-});
+}));

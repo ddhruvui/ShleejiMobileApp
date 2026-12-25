@@ -38,7 +38,7 @@ import {
 import JournalScreen from "./JournalScreen";
 import { MAIN_PAGES, pageOf } from "../pages";
 import useAppData from "../state/useAppData";
-import { colors, spacing } from "../theme";
+import { colors, spacing, themed } from "../theme";
 import { isCountable } from "../utils/counts";
 import { addDaysToDateKey } from "../utils/ecd";
 import { makeUpDayPhrase, streakFor } from "../utils/goalSync";
@@ -397,7 +397,7 @@ export default function Shell() {
           away: currentShift
             ? { live: colors.danger, label: "on call now" }
             : trip
-              ? { live: colors.primary, label: "on vacation now" }
+              ? { live: colors.primaryText, label: "on vacation now" }
               : undefined,
         }}
       />
@@ -537,7 +537,7 @@ export default function Shell() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -555,4 +555,4 @@ const styles = StyleSheet.create({
   tabs: {
     marginBottom: spacing.lg,
   },
-});
+}));

@@ -5,7 +5,7 @@ import EcdPicker, { formatDateToISO } from "./EcdPicker";
 import NotesField from "./NotesField";
 import { Sheet, SheetActions, Button, TextField, FieldLabel } from "./ui";
 import { buildEcdFromInputs, isPushedLater } from "../utils/ecd";
-import { colors, radii, spacing, type } from "../theme";
+import { colors, radii, spacing, type, themed } from "../theme";
 
 function formatDate(dateStr) {
   const d = new Date(dateStr);
@@ -260,7 +260,7 @@ export default function EditTaskModal({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   origin: {
     flexDirection: "row",
     alignItems: "center",
@@ -314,4 +314,4 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     marginBottom: spacing.lg,
   },
-});
+}));

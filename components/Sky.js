@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import Pop from "./Pop";
 import { beadPoint, skyWarmth, sunPoint } from "../utils/sunrise";
-import { HIT_TARGET, SKY_DAWN, SKY_WARM, colors, spacing, type } from "../theme";
+import { HIT_TARGET, SKY_DAWN, SKY_WARM, colors, spacing, type, themed } from "../theme";
 
 /** The big sky on Today, and the slim one everywhere else. */
 const FULL = {
@@ -237,7 +237,7 @@ const circle = (size) => ({
   borderRadius: size / 2,
 });
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   sky: {
     overflow: "hidden",
     backgroundColor: colors.skyTop,
@@ -334,4 +334,4 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: colors.onSun,
   },
-});
+}));

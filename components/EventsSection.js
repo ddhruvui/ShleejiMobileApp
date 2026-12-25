@@ -25,7 +25,7 @@ import {
 } from "./ui";
 import { formatDateKey } from "../utils/ecd";
 import { addListToTodo } from "../utils/lists";
-import { colors, radii, spacing, type, HIT_TARGET } from "../theme";
+import { colors, radii, spacing, type, HIT_TARGET, themed } from "../theme";
 
 /**
  * Event tasks are plain strings and may repeat, so each row gets a stable key
@@ -385,7 +385,7 @@ export default function EventsSection({ onTasksAdded, onViewTodo, onDragStateCha
               <IconButton
                 icon="calendar-outline"
                 label={`Add ${event.name} to todo`}
-                color={colors.primary}
+                color={colors.primaryText}
                 disabled={picked.size === 0}
                 onPress={() =>
                   setScheduleState({
@@ -398,7 +398,7 @@ export default function EventsSection({ onTasksAdded, onViewTodo, onDragStateCha
               <IconButton
                 icon="add"
                 label={`Add task to ${event.name}`}
-                color={colors.primary}
+                color={colors.primaryText}
                 onPress={() => setAddTaskTarget(event)}
               />
               <IconButton
@@ -544,7 +544,7 @@ export default function EventsSection({ onTasksAdded, onViewTodo, onDragStateCha
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   // A section name that folds its section on tap: as wide as the text, so
   // the rest of the row doesn't react
   nameToggle: {
@@ -611,7 +611,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     borderTopColor: "transparent",
     borderWidth: 1.5,
-    borderColor: colors.primary,
+    borderColor: colors.primaryText,
     backgroundColor: colors.surface,
   },
   grip: {
@@ -641,4 +641,4 @@ const styles = StyleSheet.create({
     marginBottom: spacing.lg,
     paddingHorizontal: spacing.xs,
   },
-});
+}));

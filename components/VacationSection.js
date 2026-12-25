@@ -24,7 +24,7 @@ import {
   Sheet,
   SheetActions,
 } from "./ui";
-import { colors, radii, spacing, type } from "../theme";
+import { colors, radii, spacing, type, themed } from "../theme";
 
 const SHORT_MONTHS = [
   "Jan",
@@ -599,7 +599,7 @@ export default function VacationSection({ onTasksChanged, onVacationsChanged }) 
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   plan: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -711,4 +711,4 @@ const styles = StyleSheet.create({
     fontWeight: "400",
     marginTop: spacing.xxs,
   },
-});
+}));

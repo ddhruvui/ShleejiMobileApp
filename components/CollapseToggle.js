@@ -1,7 +1,7 @@
 import React, { useCallback, useState } from "react";
 import { Pressable, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { colors, radii, HIT_TARGET } from "../theme";
+import { colors, radii, HIT_TARGET, themed } from "../theme";
 
 /**
  * The expand/collapse button of a collapsible section — Tasks headers,
@@ -54,7 +54,7 @@ export function previewNames(names) {
   return names.join(" · ");
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   button: {
     width: HIT_TARGET,
     height: HIT_TARGET,
@@ -65,4 +65,4 @@ const styles = StyleSheet.create({
   pressed: {
     backgroundColor: colors.surfaceMuted,
   },
-});
+}));

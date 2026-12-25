@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Block, Button, Card, Checkbox, EmptyState } from "./ui";
-import { colors, radii, spacing, type } from "../theme";
+import { colors, radii, spacing, type, themed } from "../theme";
 import { TODAY_QUOTE } from "../utils/restart";
 import { makeUpDayPhrase } from "../utils/goalSync";
 import { isMilestone, liveStreak, nextTargetLabel, withSettling } from "../utils/progress";
@@ -189,7 +189,7 @@ export default function TodayList({
           accessibilityLabel={`Undo "${task.name}"${streak ? `, ${now}-day streak` : ""}`}
           style={({ pressed }) => [styles.doneRow, pressed && styles.doneRowPressed]}
         >
-          <Ionicons name="checkmark" size={22} color={colors.primary} />
+          <Ionicons name="checkmark" size={22} color={colors.primaryText} />
           <Text style={styles.doneName}>
             {task.name}
             {detail ? <Text style={styles.doneDetail}> · {detail}</Text> : null}
@@ -332,7 +332,7 @@ export default function TodayList({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   // In line with the card's own text
   completeQuote: {
     paddingHorizontal: spacing.lg - spacing.xs,
@@ -414,7 +414,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     borderTopColor: "transparent",
     borderWidth: 1.5,
-    borderColor: colors.primary,
+    borderColor: colors.primaryText,
   },
   checkbox: {
     marginLeft: spacing.xs,
@@ -488,4 +488,4 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: colors.primaryText,
   },
-});
+}));

@@ -8,7 +8,7 @@ import {
   View,
 } from "react-native";
 import { useKeyboardOverlap } from "./ui";
-import { colors, spacing, useBottomClearance } from "../theme";
+import { colors, spacing, useBottomClearance, themed } from "../theme";
 
 // A plain View on Android: see useKeyboardOverlap
 const KeyboardShell = Platform.OS === "ios" ? KeyboardAvoidingView : View;
@@ -54,8 +54,8 @@ const PageScroll = forwardRef(function PageScroll(
             <RefreshControl
               refreshing={refreshing}
               onRefresh={refresh}
-              tintColor={colors.primary}
-              colors={[colors.primary]}
+              tintColor={colors.primaryText}
+              colors={[colors.primaryText]}
             />
           ) : undefined
         }
@@ -69,7 +69,7 @@ const PageScroll = forwardRef(function PageScroll(
 
 export default PageScroll;
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   flex: {
     flex: 1,
   },
@@ -77,4 +77,4 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.lg,
   },
-});
+}));

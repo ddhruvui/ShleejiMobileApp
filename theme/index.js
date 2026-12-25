@@ -5,15 +5,15 @@
  *
  * Direction ("one sunrise"): a quiet cool canvas, one deep teal for everything
  * interactive, and saffron and gold only where something was earned — a lit
- * bead, the sun, a kept streak. The same palette as the web app's light theme
- * (TaskAtHandFE `src/index.css`); the app has no dark theme.
+ * bead, the sun, a kept streak. The same light and dark palettes as the web app
+ * (TaskAtHandFE `src/index.css`); `useTheme.js` picks one.
  * Semantic tones (success / danger / warning / info) each come as a strong
  * colour, a soft background and an accessible text colour.
  */
 import { Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-export const colors = {
+const LIGHT = {
   // Brand (Nocturnal teal)
   primary: "#114C5A",
   primaryPressed: "#0D3F4B",
@@ -37,7 +37,9 @@ export const colors = {
   dangerSoft: "#FBE6E0",
   dangerBorder: "#EFC2B6",
   dangerText: "#A02F1A",
+  dangerPressed: "#862513",
   dangerOnDark: "#FF6B6B",
+  onTone: "#FFFFFF", // on a strong success, warning, info or danger
 
   warning: "#B86A00",
   warningSoft: "#FFECCD",
@@ -99,13 +101,99 @@ export const colors = {
   black: "#000000",
 };
 
+/**
+ * The same tokens at night: the web's dark theme. Whatever is not here (the
+ * sunrise, saffron and gold) looks the same in both.
+ */
+const DARK = {
+  ...LIGHT,
+  primary: "#1F6B7C",
+  primaryPressed: "#267C8F",
+  primarySoft: "#1E3643",
+  primaryBorder: "#35535F",
+  primaryText: "#8CCAD2",
+  accentSoft: "#43351B",
+  accentBorder: "#6B5426",
+  accentText: "#FFBD7A",
+  success: "#4FB892",
+  successSoft: "#17382F",
+  successBorder: "#2B5A4B",
+  successText: "#84D3B4",
+  danger: "#C4523B",
+  dangerSoft: "#43241F",
+  dangerBorder: "#6B3A31",
+  dangerText: "#FFB4A2",
+  dangerPressed: "#D1604A",
+  onTone: "#0E1B22",
+  warning: "#FF9932",
+  warningSoft: "#43351B",
+  warningBorder: "#6B5426",
+  warningText: "#FFBD7A",
+  info: "#8CCAD2",
+  infoSoft: "#1E3643",
+  infoBorder: "#35535F",
+  infoText: "#8CCAD2",
+  moment: "#4A3A16",
+  trip: "#2C5148",
+  duty: "#6B4519",
+  bg: "#0E1B22",
+  surface: "#172B36",
+  surfaceMuted: "#1C3440",
+  surfaceSunken: "#254250",
+  border: "#29424E",
+  borderStrong: "#6B878F",
+  divider: "#223B47",
+  text: "#E9F1EF",
+  textSecondary: "#A4B9BD",
+  textTertiary: "#9BB1B6",
+  textDisabled: "#6B878F",
+  paper: "#25221D",
+  paperEdge: "#1B1915",
+  paperBack: "#2B2822",
+  paperRule: "rgba(150, 172, 214, 0.13)",
+  paperMargin: "rgba(232, 104, 104, 0.38)",
+  paperSpine: "rgba(0, 0, 0, 0.35)",
+  ink: "#EBE5D6",
+  inkMuted: "#A8A191",
+  inkSubtle: "#959080",
+  inkStamp: "#F07D7D",
+  overlay: "rgba(4, 12, 16, 0.66)",
+};
+
+/* ── The theme now shown ─────────────────────────────────────────────────
+   Styles are read while rendering, so switching rewrites the tokens and every
+   `themed` sheet in place and the app renders again from the top (`App`):
+   nothing is unmounted, so nothing being typed is lost. Any style or map made
+   from `colors` outside a component must be `themed`. */
+
+/** The colours of the theme now shown. */
+export const colors = { ...LIGHT };
+
+let scheme = "light";
+const rebuilds = [];
+
+/** A module-level object or list made from the tokens, kept up to date. */
+export function themed(make) {
+  const made = make();
+  rebuilds.push(() => Object.assign(made, make()));
+  return made;
+}
+
+/** Show a theme. Called while `App` renders, before anything reads a style. */
+export function applyScheme(next) {
+  if (next === scheme) return;
+  scheme = next;
+  Object.assign(colors, next === "dark" ? DARK : LIGHT);
+  for (const rebuild of rebuilds) rebuild();
+}
+
 /** Soft tints cycled by lists that want a little warmth (affirmations, avatars). */
-export const tints = [
+export const tints = themed(() => [
   { bg: colors.primarySoft, fg: colors.primaryText, border: colors.primaryBorder },
   { bg: colors.accentSoft, fg: colors.accentText, border: colors.accentBorder },
   { bg: colors.successSoft, fg: colors.successText, border: colors.successBorder },
   { bg: colors.infoSoft, fg: colors.infoText, border: colors.infoBorder },
-];
+]);
 
 /** Stable tint for a string (e.g. a person's name) so it never reshuffles. */
 export function tintFor(key = "") {
@@ -163,7 +251,7 @@ export const radii = {
 };
 
 /** Type ramp (system font: SF Pro on iOS, Roboto on Android). */
-export const type = {
+export const type = themed(() => ({
   largeTitle: {
     fontSize: 30,
     lineHeight: 36,
@@ -254,7 +342,7 @@ export const type = {
     fontWeight: "600",
     color: colors.ink,
   },
-};
+}));
 
 export const shadows = {
   card: {

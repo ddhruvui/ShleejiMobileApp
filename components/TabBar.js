@@ -11,7 +11,9 @@ import {
   TAB_BAR_HEIGHT,
   TAB_BAR_SIDE_GAP,
   tabBarBottomOffset,
+  themed,
 } from "../theme";
+import { THEMES, useTheme } from "../theme/useTheme";
 
 const MORE = { key: "more", label: "More", icon: ["ellipsis-horizontal", "ellipsis-horizontal"] };
 
@@ -20,11 +22,14 @@ const MORE = { key: "more", label: "More", icon: ["ellipsis-horizontal", "ellips
  * ones. `page` is the page shown, `onOpen(page)` goes to one.
  * `marks` puts something on a page's icon: { today: { count, complete }, tasks:
  * { count }, away: { live: colour, label } } — a live dot on Time away shows on
- * More, where it is found.
+ * More, where it is found. More also holds the theme choice.
  */
 export default function TabBar({ page, onOpen, marks = {} }) {
   const insets = useSafeAreaInsets();
   const [moreOpen, setMoreOpen] = useState(false);
+  const [themeOpen, setThemeOpen] = useState(false);
+  const { theme, setTheme } = useTheme();
+  const chosen = THEMES.find((t) => t.key === theme);
 
   const renderItem = (item) => {
     const isMore = item === MORE;
@@ -53,7 +58,7 @@ export default function TabBar({ page, onOpen, marks = {} }) {
           <Ionicons
             name={item.icon[focused ? 0 : 1]}
             size={22}
-            color={focused ? colors.primary : colors.textTertiary}
+            color={focused ? colors.primaryText : colors.textTertiary}
           />
           {mark.count > 0 ? (
             <View style={[styles.badge, item.key === "today" && styles.badgeDue]}>
@@ -89,19 +94,39 @@ export default function TabBar({ page, onOpen, marks = {} }) {
         title="More"
         testID="more-sheet"
         onClose={() => setMoreOpen(false)}
-        actions={MORE_PAGES.map((item) => ({
-          key: item.key,
-          label: item.label,
-          icon: item.icon[1],
-          hint: marks[item.key]?.live ? marks[item.key].label : item.description,
-          onPress: () => onOpen(item),
+        actions={[
+          ...MORE_PAGES.map((item) => ({
+            key: item.key,
+            label: item.label,
+            icon: item.icon[1],
+            hint: marks[item.key]?.live ? marks[item.key].label : item.description,
+            onPress: () => onOpen(item),
+          })),
+          {
+            key: "theme",
+            label: `Theme: ${chosen.label}`,
+            icon: chosen.icon,
+            hint: "Light, dark, or the same as your phone.",
+            onPress: () => setThemeOpen(true),
+          },
+        ]}
+      />
+      <ActionSheet
+        visible={themeOpen}
+        title="Theme"
+        testID="theme-sheet"
+        onClose={() => setThemeOpen(false)}
+        actions={THEMES.map((t) => ({
+          ...t,
+          selected: t.key === theme,
+          onPress: () => setTheme(t.key),
         }))}
       />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   wrap: {
     position: "absolute",
     left: TAB_BAR_SIDE_GAP,
@@ -142,7 +167,7 @@ const styles = StyleSheet.create({
   },
   labelFocused: {
     fontWeight: "700",
-    color: colors.primary,
+    color: colors.primaryText,
   },
   badge: {
     position: "absolute",
@@ -177,4 +202,4 @@ const styles = StyleSheet.create({
     height: 9,
     borderRadius: 5,
   },
-});
+}));

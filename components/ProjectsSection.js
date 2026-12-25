@@ -26,7 +26,7 @@ import {
   ProgressBar,
 } from "./ui";
 import { todayDateKey } from "../utils/ecd";
-import { colors, radii, spacing, type } from "../theme";
+import { colors, radii, spacing, type, themed } from "../theme";
 import CollapseToggle, { previewNames } from "./CollapseToggle";
 import AddButton from "./AddButton";
 import ReorderableList from "./ReorderableList";
@@ -871,7 +871,7 @@ function ProjectTaskRow({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   finished: {
     flexDirection: "row",
     alignItems: "center",
@@ -959,7 +959,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     borderTopColor: "transparent",
     borderWidth: 1.5,
-    borderColor: colors.primary,
+    borderColor: colors.primaryText,
   },
   grip: {
     marginRight: -spacing.xs,
@@ -999,4 +999,4 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.divider,
   },
-});
+}));

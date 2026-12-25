@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Pop from "./Pop";
 import { Block, Card } from "./ui";
-import { colors, radii, spacing, type } from "../theme";
+import { colors, radii, spacing, type, themed } from "../theme";
 
 /** "Habits this week": Monday to Sunday, each full, part-kept or still to come. */
 function WeekStrip({ week }) {
@@ -102,7 +102,7 @@ export default function TodayAside({ affirmations, upcoming, onOpen, week, resta
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   affirmation: {
     marginBottom: spacing.xxl,
     padding: spacing.lg,
@@ -190,4 +190,4 @@ const styles = StyleSheet.create({
     ...type.subhead,
     color: colors.accentText,
   },
-});
+}));

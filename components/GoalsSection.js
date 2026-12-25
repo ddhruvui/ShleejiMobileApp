@@ -27,7 +27,7 @@ import {
   LoadingState,
   ProgressBar,
 } from "./ui";
-import { colors, radii, spacing, type } from "../theme";
+import { colors, radii, spacing, type, themed } from "../theme";
 import CollapseToggle, { previewNames } from "./CollapseToggle";
 import ReorderableList from "./ReorderableList";
 import DragGrip from "./DragGrip";
@@ -972,7 +972,7 @@ function StepRow({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   // A section name that folds its section on tap: as wide as the text, so
   // the rest of the row doesn't react
   nameToggle: {
@@ -1087,7 +1087,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     borderTopColor: "transparent",
     borderWidth: 1.5,
-    borderColor: colors.primary,
+    borderColor: colors.primaryText,
   },
   grip: {
     marginRight: -spacing.xs,
@@ -1127,4 +1127,4 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.divider,
   },
-});
+}));

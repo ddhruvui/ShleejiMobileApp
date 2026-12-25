@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Pop from "./Pop";
 import { malaOf } from "../utils/sunrise";
-import { colors } from "../theme";
+import { colors, themed } from "../theme";
 
 const PER_ROW = 27;
 const GAP = 3;
@@ -57,7 +57,7 @@ export default function Mala({ beads, today, waiting }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   mala: {
     gap: GAP,
   },
@@ -84,4 +84,4 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: colors.accent,
   },
-});
+}));

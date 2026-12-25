@@ -1,7 +1,7 @@
 import React from "react";
 import { Modal, View, Text, Pressable, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { colors, radii, shadows, spacing, type } from "../theme";
+import { colors, radii, shadows, spacing, type, themed } from "../theme";
 
 /**
  * Asked when a goal habit is ticked done while its latest missed day can
@@ -89,7 +89,7 @@ function Choice({ label, hint, onPress, primary = false }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   overlay: {
     flex: 1,
     backgroundColor: colors.overlay,
@@ -151,4 +151,4 @@ const styles = StyleSheet.create({
     textAlign: "center",
     marginTop: spacing.sm,
   },
-});
+}));

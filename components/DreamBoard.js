@@ -41,7 +41,7 @@ import {
   Note,
 } from "./ui";
 import { plural } from "../utils/sunrise";
-import { colors, radii, spacing, type } from "../theme";
+import { colors, HIT_TARGET, radii, spacing, type, themed } from "../theme";
 
 const COLUMN_COUNT = 2;
 const GAP = 10;
@@ -58,8 +58,8 @@ const LOCAL_KEY = "dreamPhotos";
  * up) is kept on the phone in AsyncStorage and shown after the others with an
  * "Upload" button; it leaves the phone's list only once its upload succeeded.
  *
- * A tapped picture opens full screen: swipe between them, edit what one stands
- * for, move it or take it off. The screen stays on while the board is open.
+ * A tapped picture opens full screen: swipe or use the arrows at the sides to
+ * turn to another, edit what one stands for, move it or take it off. The screen stays on while the board is open.
  */
 export default function DreamBoard({ goals, onOpenProjects }) {
   const [photos, setPhotos] = useState([]);
@@ -241,6 +241,18 @@ export default function DreamBoard({ goals, onOpenProjects }) {
     setOpenKey(tile.key);
   };
   const closeViewer = () => setOpenKey(null);
+  const turnButton = (step, icon, label) => {
+    const tile = tiles[openIndex + step];
+    return tile ? (
+      <IconButton
+        icon={icon}
+        label={label}
+        variant="inverse"
+        style={[styles.turn, step < 0 ? styles.turnBack : styles.turnOn]}
+        onPress={() => openTile(tile)}
+      />
+    ) : null;
+  };
 
   // Keep the pager on the open picture when it moves under it, or the viewer
   // has just opened.
@@ -510,6 +522,8 @@ export default function DreamBoard({ goals, onOpenProjects }) {
               windowSize={3}
             />
           )}
+          {current ? turnButton(-1, "chevron-back", "Previous picture") : null}
+          {current ? turnButton(1, "chevron-forward", "Next picture") : null}
 
           {current?.photo?.caption ? (
             <Text style={styles.viewerCaption} pointerEvents="none">
@@ -522,8 +536,8 @@ export default function DreamBoard({ goals, onOpenProjects }) {
               style={[styles.photoControls, { paddingBottom: insets.bottom + spacing.lg }]}
             >
               <ViewerAction
-                icon="arrow-back"
-                label="Earlier"
+                icon="return-up-back"
+                label="Move earlier"
                 disabled={current.index === 0}
                 onPress={() => move(current, -1)}
               />
@@ -551,8 +565,8 @@ export default function DreamBoard({ goals, onOpenProjects }) {
                 onPress={() => setRemoving({ tile: current })}
               />
               <ViewerAction
-                icon="arrow-forward"
-                label="Later"
+                icon="return-up-forward"
+                label="Move later"
                 disabled={current.index === current.count - 1}
                 onPress={() => move(current, 1)}
               />
@@ -651,7 +665,7 @@ function ViewerAction({ icon, label, onPress, disabled, destructive }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   words: {
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
@@ -732,6 +746,19 @@ const styles = StyleSheet.create({
   page: {
     justifyContent: "center",
   },
+  // Over the picture's edges; dark enough to show on a bright one
+  turn: {
+    position: "absolute",
+    top: "50%",
+    marginTop: -HIT_TARGET / 2,
+    backgroundColor: "rgba(15, 42, 52, 0.78)",
+  },
+  turnBack: {
+    left: spacing.md,
+  },
+  turnOn: {
+    right: spacing.md,
+  },
   expandedPhoto: {
     flex: 1,
     width: "100%",
@@ -743,10 +770,10 @@ const styles = StyleSheet.create({
     paddingTop: spacing.sm,
   },
   controlButton: {
+    flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    padding: spacing.sm,
-    minWidth: 72,
+    paddingVertical: spacing.sm,
   },
   controlDisabled: {
     opacity: 0.3,
@@ -767,7 +794,9 @@ const styles = StyleSheet.create({
   },
   controlButtonText: {
     ...type.caption,
+    alignSelf: "stretch",
+    textAlign: "center",
     color: colors.white,
     marginTop: spacing.sm,
   },
-});
+}));

@@ -2,7 +2,7 @@ import React from "react";
 import { View, Text, StyleSheet, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Button from "./Button";
-import { colors, radii, spacing, type } from "../../theme";
+import { colors, radii, spacing, type, themed } from "../../theme";
 
 /**
  * Centered spinner with an optional caption. Fills the area by default;
@@ -14,7 +14,7 @@ export function LoadingState({ label = "Loading…", style, compact = false }) {
       style={[styles.center, compact ? styles.compact : styles.fill, style]}
       accessibilityLiveRegion="polite"
     >
-      <ActivityIndicator size="large" color={colors.primary} />
+      <ActivityIndicator size="large" color={colors.primaryText} />
       {label ? <Text style={styles.loadingText}>{label}</Text> : null}
     </View>
   );
@@ -28,7 +28,7 @@ export function ErrorState({ message, hint = "Is the backend running?", onRetry,
   return (
     <View style={[styles.center, styles.fill, style]}>
       <View style={[styles.iconWrap, { backgroundColor: colors.dangerSoft }]}>
-        <Ionicons name="cloud-offline-outline" size={30} color={colors.danger} />
+        <Ionicons name="cloud-offline-outline" size={30} color={colors.dangerText} />
       </View>
       <Text style={styles.title}>Failed to load</Text>
       <Text style={styles.body}>{message}</Text>
@@ -55,7 +55,7 @@ export function EmptyState({
   compact = false,
 }) {
   const bg = tone === "accent" ? colors.accentSoft : colors.primarySoft;
-  const fg = tone === "accent" ? colors.accentText : colors.primary;
+  const fg = tone === "accent" ? colors.accentText : colors.primaryText;
   return (
     // Full-size states fill the screen; a compact one sizes to its content.
     // (Never cancel `flex: 1` with `flex: 0` — on web that collapses the box
@@ -81,7 +81,7 @@ export function EmptyState({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   fill: {
     flex: 1,
   },
@@ -135,4 +135,4 @@ const styles = StyleSheet.create({
     marginTop: spacing.xl,
     minWidth: 160,
   },
-});
+}));

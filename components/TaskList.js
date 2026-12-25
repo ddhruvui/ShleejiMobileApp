@@ -10,7 +10,7 @@ import { formatDateKey, getEcdDateKey } from "../utils/ecd";
 import { streakFor } from "../utils/goalSync";
 import { planAlerts } from "../utils/planner";
 import { targetPriority } from "../utils/reorder";
-import { colors, radii, spacing, type } from "../theme";
+import { colors, radii, spacing, type, themed } from "../theme";
 
 const BY_DATE_SECTION_LABELS = {
   present: "Today",
@@ -229,7 +229,7 @@ export default function TaskList({
                   <IconButton
                     icon="add"
                     label={`Add task to ${header.name}`}
-                    color={colors.primary}
+                    color={colors.primaryText}
                     onPress={() => setAddTask({ headerId: header._id })}
                   />
                   <IconButton
@@ -424,7 +424,7 @@ export default function TaskList({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   toolbar: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -483,7 +483,7 @@ const styles = StyleSheet.create({
   // The header being dragged, outlined in the brand colour
   sectionLifted: {
     borderWidth: 1.5,
-    borderColor: colors.primary,
+    borderColor: colors.primaryText,
   },
   headerRow: {
     flexDirection: "row",
@@ -522,4 +522,4 @@ const styles = StyleSheet.create({
     textAlign: "center",
     paddingVertical: spacing.xl,
   },
-});
+}));

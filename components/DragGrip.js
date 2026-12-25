@@ -1,7 +1,7 @@
 import React from "react";
 import { StyleSheet, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { colors, spacing, HIT_TARGET } from "../theme";
+import { colors, spacing, HIT_TARGET, themed } from "../theme";
 
 /**
  * The grip-vertical drag handle (`drag-vertical`, six dots) of a reorderable
@@ -20,17 +20,17 @@ export default function DragGrip({ handle, testID, style }) {
       <MaterialCommunityIcons
         name="drag-vertical"
         size={22}
-        color={handle.lifted ? colors.primary : colors.textTertiary}
+        color={handle.lifted ? colors.primaryText : colors.textTertiary}
       />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   grip: {
     width: 28,
     height: HIT_TARGET,
     alignItems: "center",
     justifyContent: "center",
   },
-});
+}));

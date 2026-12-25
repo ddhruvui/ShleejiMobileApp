@@ -1,6 +1,6 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { colors, spacing, type } from "../../theme";
+import { colors, spacing, type, themed } from "../../theme";
 
 /**
  * A titled part of a page (the web FE's `.block`): a plain heading, its own
@@ -50,7 +50,7 @@ export function ListRow({ name, detail, first, left, right, children }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   block: {
     marginBottom: spacing.xxl,
   },
@@ -96,4 +96,4 @@ const styles = StyleSheet.create({
     ...type.footnote,
     marginTop: 1,
   },
-});
+}));

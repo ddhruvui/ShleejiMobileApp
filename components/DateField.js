@@ -6,7 +6,7 @@ import { FieldLabel } from "./ui";
 import { prettyDateKey } from "./EcdPicker";
 import { formatTime } from "../utils/oncall";
 import { dateFromKey, journalDateKey } from "../utils/journal";
-import { HIT_TARGET, colors, radii, spacing, type } from "../theme";
+import { HIT_TARGET, colors, radii, spacing, type, themed } from "../theme";
 
 /** A button showing the value, which opens the phone's own picker. */
 function PickerField({ icon, text, name, mode, value, onPick, max, disabled, style }) {
@@ -82,7 +82,7 @@ export function TimeField({ label, value, onChange, disabled }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   field: {
     marginBottom: spacing.lg,
   },
@@ -109,4 +109,4 @@ const styles = StyleSheet.create({
     ...type.callout,
     fontVariant: ["tabular-nums"],
   },
-});
+}));

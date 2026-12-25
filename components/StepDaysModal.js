@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Sheet, SheetActions, Button, Chip, FieldLabel, TextField } from "./ui";
-import { colors, spacing, type, HIT_TARGET } from "../theme";
+import { colors, spacing, type, HIT_TARGET, themed } from "../theme";
 import { WEEK_DAYS } from "../utils/goalSync";
 
 /** Picker order — Mon-first, matching the todo's weekly ECD strip. */
@@ -167,7 +167,7 @@ export default function StepDaysModal({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   dowRow: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -217,4 +217,4 @@ const styles = StyleSheet.create({
   hintWarn: {
     color: colors.warningText,
   },
-});
+}));

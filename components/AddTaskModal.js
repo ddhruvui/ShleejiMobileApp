@@ -4,7 +4,7 @@ import EcdPicker, { formatDateToISO } from "./EcdPicker";
 import NotesField from "./NotesField";
 import { Sheet, SheetActions, Button, Choices, FieldLabel, TextField } from "./ui";
 import { buildEcdFromInputs } from "../utils/ecd";
-import { colors, spacing, type } from "../theme";
+import { colors, spacing, type, themed } from "../theme";
 
 function todayInputVal() {
   // Local calendar date — toISOString() is UTC and reads as tomorrow in the evening
@@ -164,7 +164,7 @@ export default function AddTaskModal({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   choice: {
     marginBottom: spacing.lg,
   },
@@ -177,4 +177,4 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
     overflow: "hidden",
   },
-});
+}));

@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from "react-native";
 import DateField from "./DateField";
 import { Button, TextField } from "./ui";
 import { COUNT_MINUTES, formatNumber, parseCount, totalOn } from "../utils/counts";
-import { colors, spacing, type } from "../theme";
+import { colors, spacing, type, themed } from "../theme";
 
 /**
  * The day's two numbers for one habit, both optional and kept apart: the total
@@ -94,7 +94,7 @@ export default function CountForm({ habitName, counts, today, pickDay, onSave, o
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   field: {
     marginBottom: spacing.xs,
   },
@@ -118,4 +118,4 @@ const styles = StyleSheet.create({
   save: {
     flex: 2,
   },
-});
+}));

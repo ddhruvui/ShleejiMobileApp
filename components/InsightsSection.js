@@ -21,7 +21,7 @@ import {
   SectionHeader,
   TextField,
 } from "./ui";
-import { HIT_TARGET, colors, spacing, type } from "../theme";
+import { HIT_TARGET, colors, spacing, type, themed } from "../theme";
 import { todayDateKey } from "../utils/ecd";
 import { copyText } from "../utils/clipboard";
 import { journalGroups, journalText } from "../utils/daySummary";
@@ -910,11 +910,11 @@ function KeptReport({ insight, first }) {
   );
 }
 
-const STAT_TONES = {
+const STAT_TONES = themed(() => ({
   neutral: colors.text,
   success: colors.successText,
   danger: colors.dangerText,
-};
+}));
 
 /** Big number on the left, what it counts on the right; optional ratio bar. */
 function StatRow({ value, label, tone = "neutral", ratio = null, testID }) {
@@ -936,11 +936,11 @@ function StatRow({ value, label, tone = "neutral", ratio = null, testID }) {
   );
 }
 
-const REPORT_TONES = {
+const REPORT_TONES = themed(() => ({
   success: { edge: colors.success, fg: colors.successText },
   danger: { edge: colors.danger, fg: colors.dangerText },
   neutral: { edge: colors.borderStrong, fg: colors.textSecondary },
-};
+}));
 
 function ReportBlock({ title, items, tone, icon }) {
   if (!items || items.length === 0) return null;
@@ -960,7 +960,7 @@ function ReportBlock({ title, items, tone, icon }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   /* One small change */
   tryCard: {
     marginBottom: spacing.xxl,
@@ -1229,4 +1229,4 @@ const styles = StyleSheet.create({
     color: colors.text,
     flex: 1,
   },
-});
+}));

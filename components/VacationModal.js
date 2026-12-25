@@ -4,7 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { Sheet, SheetActions, Button, TextField, FieldLabel } from "./ui";
 import { prettyDateKey } from "./EcdPicker";
-import { colors, radii, spacing, type } from "../theme";
+import { colors, radii, spacing, type, themed } from "../theme";
 
 /** "YYYY-MM-DD" for a JS Date, built by component (never via toISOString, which shifts). */
 function dateKey(date) {
@@ -154,12 +154,12 @@ function DateButton({ label, accessibilityLabel, onPress }) {
       style={({ pressed }) => [styles.dateBtn, pressed && styles.dateBtnPressed]}
     >
       <Text style={styles.dateText}>{label}</Text>
-      <Ionicons name="calendar-outline" size={20} color={colors.primary} />
+      <Ionicons name="calendar-outline" size={20} color={colors.primaryText} />
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   cancel: { flex: 1 },
   primary: { flex: 2 },
   hint: {
@@ -209,4 +209,4 @@ const styles = StyleSheet.create({
   summaryTextError: {
     color: colors.dangerText,
   },
-});
+}));

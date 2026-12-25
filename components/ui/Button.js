@@ -1,7 +1,7 @@
 import React from "react";
 import { Pressable, Text, StyleSheet, View, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { colors, radii, spacing, HIT_TARGET } from "../../theme";
+import { colors, radii, spacing, HIT_TARGET, themed } from "../../theme";
 
 /**
  * Text button. Variants:
@@ -13,14 +13,14 @@ import { colors, radii, spacing, HIT_TARGET } from "../../theme";
  *  - ghost     text only
  * Sizes: md (44pt, default) and lg (52pt, sheet footers / empty-state CTAs).
  */
-const VARIANTS = {
+const VARIANTS = themed(() => ({
   primary: { bg: colors.primary, pressed: colors.primaryPressed, fg: colors.onPrimary },
   secondary: { bg: colors.surfaceMuted, pressed: colors.surfaceSunken, fg: colors.text },
   tonal: { bg: colors.primarySoft, pressed: colors.primaryBorder, fg: colors.primaryText },
-  danger: { bg: colors.danger, pressed: colors.dangerText, fg: colors.white },
+  danger: { bg: colors.danger, pressed: colors.dangerPressed, fg: colors.white },
   dangerTonal: { bg: colors.dangerSoft, pressed: colors.dangerBorder, fg: colors.dangerText },
   ghost: { bg: "transparent", pressed: colors.surfaceMuted, fg: colors.primaryText },
-};
+}));
 
 export default function Button({
   title,
@@ -74,7 +74,7 @@ export default function Button({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   base: {
     minHeight: HIT_TARGET,
     paddingHorizontal: spacing.lg,
@@ -110,4 +110,4 @@ const styles = StyleSheet.create({
   disabled: {
     opacity: 0.45,
   },
-});
+}));

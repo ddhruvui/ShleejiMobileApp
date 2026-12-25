@@ -5,7 +5,7 @@ import { getEcdDateKey } from "../utils/ecd";
 import { formatTime } from "../utils/oncall";
 import { longDate, shiftOn, tripOn } from "../utils/planner";
 import { plural } from "../utils/sunrise";
-import { colors, radii, spacing, type } from "../theme";
+import { colors, radii, spacing, type, themed } from "../theme";
 
 /**
  * Trips, on-call and what is due, on one month; a tapped day says what is on
@@ -80,7 +80,7 @@ const Key = ({ mark, label }) => (
   </View>
 );
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   wrap: {
     marginBottom: spacing.xxl,
   },
@@ -113,4 +113,4 @@ const styles = StyleSheet.create({
   line: {
     ...type.subhead,
   },
-});
+}));

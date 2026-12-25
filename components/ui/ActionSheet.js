@@ -3,7 +3,7 @@ import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Sheet from "./Sheet";
 import Button from "./Button";
-import { colors, radii, spacing, type } from "../../theme";
+import { colors, radii, spacing, type, themed } from "../../theme";
 
 /**
  * Overflow menu ("⋯") as a bottom sheet. Replaces rows of tiny inline icons:
@@ -56,7 +56,7 @@ export default function ActionSheet({ visible, title, subtitle, actions = [], on
     >
       <View style={styles.list}>
         {actions.map((a, i) => {
-          const tint = a.destructive ? colors.danger : colors.text;
+          const tint = a.destructive ? colors.dangerText : colors.text;
           return (
             <Pressable
               key={a.key || a.label}
@@ -89,7 +89,7 @@ export default function ActionSheet({ visible, title, subtitle, actions = [], on
                 {a.hint ? <Text style={styles.hint}>{a.hint}</Text> : null}
               </View>
               {a.selected ? (
-                <Ionicons name="checkmark" size={20} color={colors.primary} />
+                <Ionicons name="checkmark" size={20} color={colors.primaryText} />
               ) : null}
             </Pressable>
           );
@@ -99,7 +99,7 @@ export default function ActionSheet({ visible, title, subtitle, actions = [], on
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   list: {
     backgroundColor: colors.surface,
     borderWidth: StyleSheet.hairlineWidth,
@@ -114,6 +114,7 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     minHeight: 56,
     paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
     backgroundColor: colors.surface,
   },
   rowDivider: {
@@ -144,4 +145,4 @@ const styles = StyleSheet.create({
     ...type.footnote,
     marginTop: 1,
   },
-});
+}));

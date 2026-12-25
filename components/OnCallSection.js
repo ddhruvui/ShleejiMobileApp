@@ -30,7 +30,7 @@ import {
   shiftEndDate,
   shiftMinutes,
 } from "../utils/oncall";
-import { colors, radii, shadows, spacing, type } from "../theme";
+import { colors, radii, shadows, spacing, type, themed } from "../theme";
 
 /**
  * On-call view (mirrors the web FE's OnCallPanel): one agenda of upcoming
@@ -334,7 +334,7 @@ function GapRow({ gap, now }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   agenda: {
     marginBottom: spacing.xxl,
     gap: spacing.sm,
@@ -437,4 +437,4 @@ const styles = StyleSheet.create({
     ...type.footnote,
     color: colors.textTertiary,
   },
-});
+}));

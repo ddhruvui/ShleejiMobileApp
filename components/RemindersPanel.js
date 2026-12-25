@@ -4,7 +4,7 @@ import * as remindersApi from "../api/reminders";
 import { TimeField } from "./DateField";
 import { Banner, Card, ListRow, Note } from "./ui";
 import { cacheReminderSettings } from "../utils/reminders";
-import { colors, spacing, type } from "../theme";
+import { colors, spacing, type, themed } from "../theme";
 
 const REMINDERS = [
   {
@@ -82,7 +82,7 @@ export default function RemindersPanel({ settings, onChange }) {
                 onValueChange={(on) => change(key, { on })}
                 accessibilityLabel={`${name} reminder`}
                 trackColor={{ false: colors.borderStrong, true: colors.primary }}
-                thumbColor={colors.surface}
+                thumbColor={colors.white}
               />
             }
           >
@@ -102,7 +102,7 @@ export default function RemindersPanel({ settings, onChange }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   lead: {
     ...type.body,
     marginBottom: spacing.lg,
@@ -112,4 +112,4 @@ const styles = StyleSheet.create({
     alignSelf: "flex-start",
     marginTop: spacing.sm,
   },
-});
+}));

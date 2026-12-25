@@ -2,7 +2,7 @@ import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Card, IconButton } from "./ui";
 import { longDate, monthGrid, monthTitle, shiftMonth } from "../utils/planner";
-import { HIT_TARGET, colors, radii, spacing, type } from "../theme";
+import { HIT_TARGET, colors, radii, spacing, type, themed } from "../theme";
 
 /**
  * One month, Monday first (mirrors web FE `MonthCalendar`). What each day
@@ -82,7 +82,7 @@ export default function MonthCalendar({ month, today, label, day, onMonth, onPic
 /** The dot under a day that has something on it. */
 export const DayDot = () => <View style={styles.dot} />;
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   card: {
     paddingHorizontal: spacing.md,
     paddingTop: spacing.xs,
@@ -117,7 +117,7 @@ const styles = StyleSheet.create({
     borderColor: "transparent",
   },
   today: {
-    borderColor: colors.primary,
+    borderColor: colors.primaryText,
   },
   picked: {
     borderColor: colors.accent,
@@ -138,6 +138,6 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.primaryText,
   },
-});
+}));

@@ -16,7 +16,7 @@ import {
   IconButton,
   LoadingState,
 } from "./ui";
-import { HIT_TARGET, colors, radii, spacing, type } from "../theme";
+import { HIT_TARGET, colors, radii, spacing, type, themed } from "../theme";
 import { todayDateKey } from "../utils/ecd";
 import { daysAway, longDate, shortDate, soonestFirst } from "../utils/planner";
 
@@ -275,7 +275,7 @@ export default function LifeEventsSection({ onTasksChanged }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   list: {
     marginBottom: spacing.xxl,
   },
@@ -337,4 +337,4 @@ const styles = StyleSheet.create({
     gap: 6,
     marginTop: 6,
   },
-});
+}));

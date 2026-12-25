@@ -15,7 +15,7 @@ import {
   totalOn,
 } from "../utils/counts";
 import { longDate } from "../utils/planner";
-import { colors, spacing, type } from "../theme";
+import { colors, spacing, type, themed } from "../theme";
 
 /** Rows shown before "Show all" */
 const RECENT = 8;
@@ -279,7 +279,7 @@ export default function CounterPanel({ counts, habits, today, onSave, onCountsCh
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   old: {
     gap: spacing.sm,
     marginBottom: spacing.xl,
@@ -321,7 +321,7 @@ const styles = StyleSheet.create({
     height: DOT,
     marginLeft: -DOT / 2,
     borderRadius: DOT / 2,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.primaryText,
   },
   axis: {
     flexDirection: "row",
@@ -343,4 +343,4 @@ const styles = StyleSheet.create({
     ...type.title,
     fontVariant: ["tabular-nums"],
   },
-});
+}));

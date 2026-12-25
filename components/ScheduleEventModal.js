@@ -11,7 +11,7 @@ import {
 } from "./ui";
 import { formatDateToISO, prettyDateKey } from "./EcdPicker";
 import { addDaysToDateKey, formatDateKey } from "../utils/ecd";
-import { colors, radii, spacing, type, HIT_TARGET } from "../theme";
+import { colors, radii, spacing, type, HIT_TARGET, themed } from "../theme";
 
 /** Quick date picks: today, tomorrow and the next Saturday that is not
  * already one of those two. Mirrors the web FE's ScheduleEventModal. */
@@ -138,7 +138,7 @@ export default function ScheduleEventModal({
         ]}
       >
         <Text style={styles.dateText}>{dateLabel}</Text>
-        <Ionicons name="calendar-outline" size={20} color={colors.primary} />
+        <Ionicons name="calendar-outline" size={20} color={colors.primaryText} />
       </Pressable>
       {showDatePicker && (
         <DateTimePicker
@@ -158,7 +158,7 @@ export default function ScheduleEventModal({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   shortcutRow: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -189,4 +189,4 @@ const styles = StyleSheet.create({
     ...type.footnote,
     marginBottom: spacing.sm,
   },
-});
+}));
