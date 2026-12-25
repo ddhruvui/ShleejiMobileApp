@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, fireEvent, waitFor, act } from "@testing-library/react-native";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react-native";
 import OnCallSection from "../components/OnCallSection";
 import * as onCallApi from "../api/oncall";
 
@@ -49,7 +49,7 @@ describe("OnCallSection", () => {
   it("shows the agenda with a Not on call gap between two shifts", async () => {
     // Wed, not Tue: a gap for the night between consecutive dates is hidden
     onCallApi.getAll.mockResolvedValue([MORNING, { ...TOMORROW, date: "2026-11-11" }]);
-    render(<OnCallSection addRef={React.createRef()} />);
+    render(<OnCallSection />);
     expect(screen.getByText("Loading on-call shifts…")).toBeTruthy();
 
     expect(await screen.findByText("Upcoming")).toBeTruthy();
@@ -79,7 +79,7 @@ describe("OnCallSection", () => {
   });
 
   it("shows no Not on call row for the night between consecutive dates", async () => {
-    render(<OnCallSection addRef={React.createRef()} />);
+    render(<OnCallSection />);
     await screen.findByText("Upcoming");
     // Mon 17:00 → Tue 09:00 is hidden; only the "now" gap opens the agenda
     expect(screen.queryByText("Not on call")).toBeNull();
@@ -91,7 +91,7 @@ describe("OnCallSection", () => {
 
   it("shows the empty state when nothing is upcoming", async () => {
     onCallApi.getAll.mockResolvedValue([]);
-    render(<OnCallSection addRef={React.createRef()} />);
+    render(<OnCallSection />);
     expect(
       await screen.findByText("No upcoming on-call shifts — add one!"),
     ).toBeTruthy();
@@ -99,7 +99,7 @@ describe("OnCallSection", () => {
 
   it("deletes a shift from its ⋯ menu after confirmation", async () => {
     const onShiftsChanged = jest.fn(() => Promise.resolve());
-    render(<OnCallSection addRef={React.createRef()} onShiftsChanged={onShiftsChanged} />);
+    render(<OnCallSection onShiftsChanged={onShiftsChanged} />);
 
     fireEvent.press(await screen.findByLabelText("More actions for on-call shift 2026-11-09"));
     fireEvent.press(screen.getByRole("button", { name: "Delete shift" }));
@@ -119,7 +119,7 @@ describe("OnCallSection", () => {
 
   it("keeps the delete confirm open, with the error inside it, when the delete fails", async () => {
     onCallApi.remove.mockRejectedValueOnce(new Error("Server down"));
-    render(<OnCallSection addRef={React.createRef()} onShiftsChanged={jest.fn()} />);
+    render(<OnCallSection onShiftsChanged={jest.fn()} />);
     fireEvent.press(await screen.findByLabelText("More actions for on-call shift 2026-11-09"));
     fireEvent.press(screen.getByRole("button", { name: "Delete shift" }));
     fireEvent.press(await screen.findByRole("button", { name: "Delete" }));
@@ -131,7 +131,7 @@ describe("OnCallSection", () => {
 
   it("copies a shift's hours, type and note to the next day from its ⋯ menu", async () => {
     const onShiftsChanged = jest.fn(() => Promise.resolve());
-    render(<OnCallSection addRef={React.createRef()} onShiftsChanged={onShiftsChanged} />);
+    render(<OnCallSection onShiftsChanged={onShiftsChanged} />);
 
     fireEvent.press(await screen.findByLabelText("More actions for on-call shift 2026-11-10"));
     fireEvent.press(screen.getByRole("button", { name: "Copy shift" }));
@@ -162,13 +162,12 @@ describe("OnCallSection", () => {
     await waitFor(() => expect(onShiftsChanged).toHaveBeenCalledTimes(1));
   });
 
-  it("adds a shift from the quick-add shorthand via addRef.openAdd()", async () => {
-    const addRef = React.createRef();
+  it("adds a shift from the quick-add shorthand with its Add button", async () => {
     const onShiftsChanged = jest.fn(() => Promise.resolve());
-    render(<OnCallSection addRef={addRef} onShiftsChanged={onShiftsChanged} />);
+    render(<OnCallSection onShiftsChanged={onShiftsChanged} />);
     await screen.findByText("Upcoming");
 
-    act(() => addRef.current.openAdd());
+    fireEvent.press(screen.getByRole("button", { name: "Add on-call shift" }));
     expect(screen.getByText("Add on-call shift")).toBeTruthy();
 
     fireEvent.changeText(screen.getByLabelText("Quick add on-call shift"), "11/16 9-22 s");
@@ -190,10 +189,9 @@ describe("OnCallSection", () => {
   });
 
   it("starts a new shift at 10 AM–10 PM and reads typed AM/PM times", async () => {
-    const addRef = React.createRef();
-    render(<OnCallSection addRef={addRef} />);
+    render(<OnCallSection />);
     await screen.findByText("Upcoming");
-    act(() => addRef.current.openAdd());
+    fireEvent.press(screen.getByRole("button", { name: "Add on-call shift" }));
     expect(screen.getByLabelText("Start").props.value).toBe("10 AM");
     expect(screen.getByLabelText("End").props.value).toBe("10 PM");
 
@@ -214,10 +212,9 @@ describe("OnCallSection", () => {
   });
 
   it("refuses a time it can't read", async () => {
-    const addRef = React.createRef();
-    render(<OnCallSection addRef={addRef} />);
+    render(<OnCallSection />);
     await screen.findByText("Upcoming");
-    act(() => addRef.current.openAdd());
+    fireEvent.press(screen.getByRole("button", { name: "Add on-call shift" }));
     fireEvent.changeText(screen.getByLabelText("Start"), "13 pm");
     fireEvent.press(screen.getByRole("button", { name: "Add" }));
     expect(screen.getByText("Times look like 10 AM or 9:30 PM.")).toBeTruthy();
@@ -225,10 +222,9 @@ describe("OnCallSection", () => {
   });
 
   it("adds one multi-day shift from a range typed in quick add", async () => {
-    const addRef = React.createRef();
-    render(<OnCallSection addRef={addRef} />);
+    render(<OnCallSection />);
     await screen.findByText("Upcoming");
-    act(() => addRef.current.openAdd());
+    fireEvent.press(screen.getByRole("button", { name: "Add on-call shift" }));
 
     fireEvent.changeText(
       screen.getByLabelText("Quick add on-call shift"),
@@ -254,10 +250,9 @@ describe("OnCallSection", () => {
   });
 
   it("picks the end day with Ends, and moving Starts keeps the length", async () => {
-    const addRef = React.createRef();
-    render(<OnCallSection addRef={addRef} />);
+    render(<OnCallSection />);
     await screen.findByText("Upcoming");
-    act(() => addRef.current.openAdd());
+    fireEvent.press(screen.getByRole("button", { name: "Add on-call shift" }));
 
     // Ends: Thu Nov 12 → a Mon 09:00 → Thu 22:00 shift
     fireEvent.press(screen.getByLabelText("Ends, same day"));
@@ -300,7 +295,7 @@ describe("OnCallSection", () => {
         note: "",
       },
     ]);
-    render(<OnCallSection addRef={React.createRef()} />);
+    render(<OnCallSection />);
     expect(await screen.findByText("+3")).toBeTruthy();
     expect(
       screen.getByText("Fri, Nov 13, 2026 → Mon, Nov 16, 2026 · 2d 15h"),
@@ -309,10 +304,9 @@ describe("OnCallSection", () => {
   });
 
   it("explains the quick-add shorthand while the field is empty", async () => {
-    const addRef = React.createRef();
-    render(<OnCallSection addRef={addRef} />);
+    render(<OnCallSection />);
     await screen.findByText("Upcoming");
-    act(() => addRef.current.openAdd());
+    fireEvent.press(screen.getByRole("button", { name: "Add on-call shift" }));
     expect(
       screen.getByText(
         "Month/day and hours (10am-10pm, or 10-22) fill the fields below — end with 's' for a secondary shift, or give two days (12/18-12/21 6pm-9am) for several days.",
@@ -322,10 +316,9 @@ describe("OnCallSection", () => {
 
   it("keeps the sheet open when the save fails", async () => {
     onCallApi.create.mockRejectedValueOnce(new Error("Server down"));
-    const addRef = React.createRef();
-    render(<OnCallSection addRef={addRef} />);
+    render(<OnCallSection />);
     await screen.findByText("Upcoming");
-    act(() => addRef.current.openAdd());
+    fireEvent.press(screen.getByRole("button", { name: "Add on-call shift" }));
     fireEvent.changeText(screen.getByLabelText("Quick add on-call shift"), "11/16 9-22");
     fireEvent.press(screen.getByRole("button", { name: "Add" }));
     expect(await screen.findAllByText("Action failed: Server down")).toHaveLength(2);
@@ -333,10 +326,9 @@ describe("OnCallSection", () => {
   });
 
   it("rejects quick-add text that doesn't parse", async () => {
-    const addRef = React.createRef();
-    render(<OnCallSection addRef={addRef} />);
+    render(<OnCallSection />);
     await screen.findByText("Upcoming");
-    act(() => addRef.current.openAdd());
+    fireEvent.press(screen.getByRole("button", { name: "Add on-call shift" }));
 
     fireEvent.changeText(screen.getByLabelText("Quick add on-call shift"), "tomorrow-ish");
     expect(

@@ -1,7 +1,7 @@
 import React from "react";
 import { Pressable, Text, View, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { colors, radii, shadows } from "../../theme";
+import { colors, radii, shadows, themed } from "../../theme";
 
 /**
  * iOS-style segmented control for 2–4 closely related choices that change how
@@ -37,7 +37,7 @@ export default function SegmentedControl({ options, value, onChange, testID, sty
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   track: {
     flexDirection: "row",
     backgroundColor: colors.surfaceSunken,
@@ -65,4 +65,4 @@ const styles = StyleSheet.create({
   textActive: {
     color: colors.text,
   },
-});
+}));

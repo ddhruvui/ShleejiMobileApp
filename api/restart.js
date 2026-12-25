@@ -1,23 +1,21 @@
 /**
- * API service for restarts — the "start fresh" wipe (mirrors web FE
- * `src/api/restart.ts`).
+ * API service for a fresh start (mirrors web FE `src/api/restart.ts`).
  *
- * A restart empties the history (TaskArchive, ArchiveSummary, Insights,
- * InsightStats) so streaks, rates and reports start over from zero. Tasks,
- * headers, goals, projects and everything else are untouched. The Today view
- * reads the latest restart to show "Restarted from …".
+ * It records a date from which current streaks count again. Nothing is
+ * deleted: beads, best streaks, counts, finished work and reports all stay.
+ * Today reads the latest one to show "Restarted from …".
  *
  * Endpoints:
  *   GET  /restart  – the latest restart, or null if there has never been one
- *   POST /restart  – wipe the history ({ confirm: true } required; irreversible)
+ *   POST /restart  – start fresh from today ({ confirm: true } required)
  */
 
 import { apiFetch } from "./client";
 
-/** GET /restart — the latest restart, or null when the history was never wiped */
+/** GET /restart — the latest restart, or null when there has never been one */
 export const getLatest = () => apiFetch("/restart");
 
-/** POST /restart — wipes the history and records today as the restart date. Irreversible. */
+/** POST /restart — current streaks begin again from today; deletes nothing */
 export const restart = () =>
   apiFetch("/restart", {
     method: "POST",

@@ -2,20 +2,20 @@ import React from "react";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import IconButton from "./IconButton";
-import { colors, radii, spacing } from "../../theme";
+import { colors, radii, spacing, themed } from "../../theme";
 
 /**
  * Inline status strip. Tones: danger (failed actions), info (vacation),
  * alert (on call — info surface with a red edge), warning, success.
  * `onPress` makes it a shortcut; `onDismiss` adds a close button.
  */
-const TONES = {
+const TONES = themed(() => ({
   danger: { bg: colors.dangerSoft, border: colors.dangerBorder, edge: colors.danger, fg: colors.dangerText },
   info: { bg: colors.infoSoft, border: colors.infoBorder, edge: colors.info, fg: colors.infoText },
   alert: { bg: colors.surface, border: colors.dangerBorder, edge: colors.danger, fg: colors.dangerText },
   warning: { bg: colors.warningSoft, border: colors.warningBorder, edge: colors.warning, fg: colors.warningText },
   success: { bg: colors.successSoft, border: colors.successBorder, edge: colors.success, fg: colors.successText },
-};
+}));
 
 export default function Banner({
   tone = "info",
@@ -34,7 +34,7 @@ export default function Banner({
     <>
       {icon ? (
         <View style={[styles.iconWrap, { backgroundColor: t.edge }]}>
-          <Ionicons name={icon} size={15} color={colors.white} />
+          <Ionicons name={icon} size={15} color={colors.onTone} />
         </View>
       ) : null}
       <View style={styles.textWrap}>
@@ -82,7 +82,7 @@ export function BannerText({ children, style }) {
   return <Text style={[styles.text, style]}>{children}</Text>;
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   banner: {
     flexDirection: "row",
     alignItems: "center",
@@ -117,4 +117,4 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     color: colors.text,
   },
-});
+}));

@@ -1,13 +1,7 @@
-import React, {
-  useState,
-  useEffect,
-  useCallback,
-  useImperativeHandle,
-} from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { StyleSheet, View, Text, Pressable } from "react-native";
 import * as eventsApi from "../api/events";
-import * as headersApi from "../api/headers";
-import * as tasksApi from "../api/tasks";
+import AddButton from "./AddButton";
 import EventModal from "./EventModal";
 import ScheduleEventModal from "./ScheduleEventModal";
 import AddEventTaskModal from "./AddEventTaskModal";
@@ -20,6 +14,7 @@ import {
   ActionSheet,
   Banner,
   BannerText,
+  BlockHead,
   Button,
   Card,
   Checkbox,
@@ -29,7 +24,8 @@ import {
   LoadingState,
 } from "./ui";
 import { formatDateKey } from "../utils/ecd";
-import { colors, radii, spacing, type, HIT_TARGET } from "../theme";
+import { addListToTodo } from "../utils/lists";
+import { colors, radii, spacing, type, HIT_TARGET, themed } from "../theme";
 
 /**
  * Event tasks are plain strings and may repeat, so each row gets a stable key
@@ -47,7 +43,8 @@ function keyedTasks(tasks) {
 
 const EMPTY = new Set();
 
-export default function EventsSection({ onTasksAdded, onViewTodo, addRef, onDragStateChange }) {
+/** Reusable lists of tasks (stored as events; mirrors web FE `EventsPanel`). */
+export default function EventsSection({ onTasksAdded, onViewTodo, onDragStateChange }) {
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -70,12 +67,6 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef, onDrag
   // doesn't blank out mid-dismiss.
   const [menuId, setMenuId] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
-
-  // This panel has no toolbar of its own: TodoScreen's title-bar "+" opens the
-  // add-event modal through this handle while the Events view is showing.
-  useImperativeHandle(addRef, () => ({
-    openAdd: () => setEventModalState({ mode: "add" }),
-  }));
 
   const loadEvents = useCallback(async () => {
     try {
@@ -258,21 +249,7 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef, onDrag
     if (!scheduleState) return;
     const { event } = scheduleState;
     try {
-      const eventKey = event.name.trim().toLowerCase();
-      const existing = (await headersApi.getAll()).find(
-        (h) => h.name.trim().toLowerCase() === eventKey,
-      );
-      const header =
-        existing || (await headersApi.create({ name: event.name }));
-      // Create sequentially so tasks keep the event's order
-      for (const taskName of draft.tasks) {
-        await tasksApi.create({
-          name: taskName,
-          headerId: header._id,
-          notes: "",
-          ecd: { type: "date", value: draft.date },
-        });
-      }
+      await addListToTodo(event.name, draft.tasks, draft.date);
       setScheduleState(null);
       clearSelected(event._id);
       setError(null);
@@ -315,6 +292,9 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef, onDrag
 
   return (
     <View>
+      <BlockHead title="Lists">
+        <AddButton label="Add event" onPress={() => setEventModalState({ mode: "add" })} />
+      </BlockHead>
       {error && (
         <Banner tone="danger" onDismiss={() => setError(null)}>
           {`Action failed: ${error}`}
@@ -405,7 +385,7 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef, onDrag
               <IconButton
                 icon="calendar-outline"
                 label={`Add ${event.name} to todo`}
-                color={colors.primary}
+                color={colors.primaryText}
                 disabled={picked.size === 0}
                 onPress={() =>
                   setScheduleState({
@@ -418,7 +398,7 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef, onDrag
               <IconButton
                 icon="add"
                 label={`Add task to ${event.name}`}
-                color={colors.primary}
+                color={colors.primaryText}
                 onPress={() => setAddTaskTarget(event)}
               />
               <IconButton
@@ -564,7 +544,7 @@ export default function EventsSection({ onTasksAdded, onViewTodo, addRef, onDrag
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   // A section name that folds its section on tap: as wide as the text, so
   // the rest of the row doesn't react
   nameToggle: {
@@ -631,7 +611,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     borderTopColor: "transparent",
     borderWidth: 1.5,
-    borderColor: colors.primary,
+    borderColor: colors.primaryText,
     backgroundColor: colors.surface,
   },
   grip: {
@@ -661,4 +641,4 @@ const styles = StyleSheet.create({
     marginBottom: spacing.lg,
     paddingHorizontal: spacing.xs,
   },
-});
+}));

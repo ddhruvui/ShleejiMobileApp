@@ -41,28 +41,23 @@ afterEach(() => {
 
 describe("VacationSection", () => {
   it("shows the empty state with its original text", async () => {
-    render(<VacationSection addRef={React.createRef()} />);
+    render(<VacationSection />);
     expect(screen.getByText("Loading vacations…")).toBeTruthy();
     expect(await screen.findByText("No vacations yet — add one!")).toBeTruthy();
     expect(screen.getByText(/won't count as procrastination/)).toBeTruthy();
   });
 
-  it("books a vacation through addRef.openAdd() and reports the new status", async () => {
-    const addRef = React.createRef();
-    const onStatusChanged = jest.fn();
+  it("books a vacation with its Add button and tells the shell", async () => {
     const onVacationsChanged = jest.fn();
     render(
-      <VacationSection
-        addRef={addRef}
-        onStatusChanged={onStatusChanged}
-        onVacationsChanged={onVacationsChanged}
-      />,
+      <VacationSection onVacationsChanged={onVacationsChanged} />,
     );
 
-    await waitFor(() => expect(onStatusChanged).toHaveBeenCalledWith(IDLE_STATUS));
+    await screen.findByText("No vacations yet — add one!");
+    expect(onVacationsChanged).not.toHaveBeenCalled();
     expect(vacationsApi.getAll).toHaveBeenCalledTimes(1);
 
-    act(() => addRef.current.openAdd());
+    fireEvent.press(screen.getByRole("button", { name: "Add vacation" }));
     expect(screen.getByText("Book vacation")).toBeTruthy();
 
     fireEvent.changeText(screen.getByLabelText("Note"), "  Kerala trip  ");
@@ -73,6 +68,8 @@ describe("VacationSection", () => {
     expect(screen.getByRole("button", { name: /^Last day, Sun, 20 December 2026/ })).toBeTruthy();
 
     fireEvent.press(screen.getByRole("button", { name: /^Last day/ }));
+    // Nothing before the first day is on offer
+    expect(screen.getByTestId("datetimepicker").props.minimumDate).toEqual(new Date(2026, 11, 20));
     fireEvent(screen.getByTestId("datetimepicker"), "onChange", { type: "set" }, new Date(2026, 11, 27));
     expect(screen.getByText("8 days off")).toBeTruthy();
 
@@ -89,19 +86,16 @@ describe("VacationSection", () => {
         note: "Kerala trip",
       }),
     );
-    // Mutate, then refetch: the list and status reload and the parent hears.
-    await waitFor(() => expect(onStatusChanged).toHaveBeenCalledTimes(2));
+    // Mutate, then refetch; the shell hears, to silence reminders on booked days
+    await waitFor(() => expect(onVacationsChanged).toHaveBeenCalledTimes(1));
     expect(vacationsApi.getAll).toHaveBeenCalledTimes(2);
-    // …and the new list, which TodoScreen uses to silence reminders on booked days
-    expect(onVacationsChanged).toHaveBeenLastCalledWith([trip]);
     await waitFor(() => expect(screen.queryByText("Book vacation")).toBeNull());
   });
 
   it("keeps Book disabled while the last day is before the first", async () => {
-    const addRef = React.createRef();
-    render(<VacationSection addRef={addRef} />);
+    render(<VacationSection />);
     await screen.findByText("No vacations yet — add one!");
-    act(() => addRef.current.openAdd());
+    fireEvent.press(screen.getByRole("button", { name: "Add vacation" }));
 
     fireEvent.press(screen.getByRole("button", { name: /^Last day/ }));
     fireEvent(screen.getByTestId("datetimepicker"), "onChange", { type: "set" }, new Date(2026, 10, 1));
@@ -117,7 +111,7 @@ describe("VacationSection", () => {
       today: "2026-11-09",
       active: { ...ACTIVE, dayOfVacation: 2, totalDays: 5 },
     });
-    render(<VacationSection addRef={React.createRef()} />);
+    render(<VacationSection />);
 
     expect(await screen.findByText("1 Aug 2026 → 3 Aug 2026")).toBeTruthy();
     expect(screen.getByText("past")).toBeTruthy();
@@ -130,7 +124,7 @@ describe("VacationSection", () => {
 
   it("deletes a range from its ⋯ menu after confirmation", async () => {
     vacationsApi.getAll.mockResolvedValue([UPCOMING]);
-    render(<VacationSection addRef={React.createRef()} />);
+    render(<VacationSection />);
 
     fireEvent.press(
       await screen.findByLabelText("More actions for vacation 10 Jan 2027 → 10 Jan 2027"),
@@ -153,7 +147,7 @@ describe("VacationSection", () => {
   it("keeps the delete confirm open, with the error inside it, when the delete fails", async () => {
     vacationsApi.getAll.mockResolvedValue([UPCOMING]);
     vacationsApi.remove.mockRejectedValueOnce(new Error("Server down"));
-    render(<VacationSection addRef={React.createRef()} />);
+    render(<VacationSection />);
     fireEvent.press(
       await screen.findByLabelText("More actions for vacation 10 Jan 2027 → 10 Jan 2027"),
     );
@@ -174,7 +168,7 @@ describe("VacationSection", () => {
       { _id: "t1", name: "Pay rent", headerName: "Home", ecd: { type: "date", value: "2027-01-10" } },
     ]);
     tasksApi.update.mockResolvedValue({});
-    render(<VacationSection addRef={React.createRef()} onTasksChanged={onTasksChanged} />);
+    render(<VacationSection onTasksChanged={onTasksChanged} />);
 
     fireEvent.press(await screen.findByLabelText("Tasks inside 10 Jan 2027 → 10 Jan 2027"));
     fireEvent.press(await screen.findByRole("button", { name: "Pick a new date for Pay rent" }));
@@ -199,7 +193,7 @@ describe("VacationSection", () => {
       { _id: "t1", name: "Pay rent", headerName: "Home", ecd: { type: "date", value: "2027-01-10" } },
     ]);
     tasksApi.update.mockResolvedValue({});
-    render(<VacationSection addRef={React.createRef()} onTasksChanged={jest.fn()} />);
+    render(<VacationSection onTasksChanged={jest.fn()} />);
 
     fireEvent.press(await screen.findByLabelText("Tasks inside 10 Jan 2027 → 10 Jan 2027"));
     fireEvent.press(await screen.findByRole("button", { name: "Pick a new date for Pay rent" }));
@@ -224,7 +218,7 @@ describe("VacationSection", () => {
       { _id: "t1", name: "Pay rent", headerName: "Home", ecd: { type: "date", value: "2027-01-10" } },
     ]);
     tasksApi.update.mockRejectedValue(new Error("boom"));
-    render(<VacationSection addRef={React.createRef()} onTasksChanged={jest.fn()} />);
+    render(<VacationSection onTasksChanged={jest.fn()} />);
 
     fireEvent.press(await screen.findByLabelText("Tasks inside 10 Jan 2027 → 10 Jan 2027"));
     fireEvent.press(await screen.findByRole("button", { name: "Pick a new date for Pay rent" }));

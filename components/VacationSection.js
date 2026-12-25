@@ -1,12 +1,11 @@
-import React, {
-  useState,
-  useEffect,
-  useCallback,
-  useImperativeHandle,
-} from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { StyleSheet, View, Text, Pressable } from "react-native";
 import * as vacationsApi from "../api/vacations";
+import * as eventsApi from "../api/events";
 import * as tasksApi from "../api/tasks";
+import { addListToTodo } from "../utils/lists";
+import { plural } from "../utils/sunrise";
+import AddButton from "./AddButton";
 import VacationModal from "./VacationModal";
 import RedateModal from "./RedateModal";
 import ConfirmModal from "./ConfirmModal";
@@ -15,13 +14,17 @@ import {
   Badge,
   Banner,
   BannerText,
+  BlockHead,
   Button,
   Card,
+  Choices,
   EmptyState,
   IconButton,
   LoadingState,
+  Sheet,
+  SheetActions,
 } from "./ui";
-import { colors, radii, spacing, type } from "../theme";
+import { colors, radii, spacing, type, themed } from "../theme";
 
 const SHORT_MONTHS = [
   "Jan",
@@ -59,6 +62,12 @@ function lengthOf(vacation) {
   );
 }
 
+function dayBefore(day) {
+  return new Date(Date.parse(`${day}T00:00:00Z`) - 86400000)
+    .toISOString()
+    .slice(0, 10);
+}
+
 /** The day after a vacation ends — the sensible default when re-dating out of it. */
 function dayAfter(day) {
   return new Date(Date.parse(`${day}T00:00:00Z`) + 86400000)
@@ -84,7 +93,7 @@ const STATUS = {
  * stops a trip booked in advance being read as procrastination: the reschedule
  * happens before the vacation starts, so its timestamp alone proves nothing.
  */
-export default function VacationSection({ onTasksChanged, addRef, onStatusChanged, onVacationsChanged }) {
+export default function VacationSection({ onTasksChanged, onVacationsChanged }) {
   const [vacations, setVacations] = useState([]);
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -103,11 +112,10 @@ export default function VacationSection({ onTasksChanged, addRef, onStatusChange
   const [redating, setRedating] = useState(null);
   const [redateBusy, setRedateBusy] = useState(false);
 
-  // This panel has no toolbar of its own: TodoScreen's title-bar "+" opens the
-  // book-vacation modal through this handle while the Vacation view shows.
-  useImperativeHandle(addRef, () => ({
-    openAdd: () => setModalState({ mode: "add" }),
-  }));
+  // The reusable lists, for packing, and the trip being packed for
+  const [lists, setLists] = useState([]);
+  const [packing, setPacking] = useState(null); // { vacation, picked, error? }
+  const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -118,15 +126,17 @@ export default function VacationSection({ onTasksChanged, addRef, onStatusChange
       setVacations(all);
       setStatus(current);
       setLoading(false);
-      if (onStatusChanged) onStatusChanged(current);
-      // The full list too: TodoScreen silences reminders on booked days, so a
-      // trip booked, moved or cancelled here must reach it straight away.
-      if (onVacationsChanged) onVacationsChanged(all);
     } catch (err) {
       setError(err.message);
       setLoading(false);
     }
-  }, [onStatusChanged, onVacationsChanged]);
+  }, []);
+
+  /** After a change: the calendar, the banner and the reminders follow too. */
+  const reload = async () => {
+    await load();
+    await onVacationsChanged?.();
+  };
 
   useEffect(() => {
     load();
@@ -142,7 +152,7 @@ export default function VacationSection({ onTasksChanged, addRef, onStatusChange
       } else {
         await vacationsApi.update(modalState.vacation._id, draft);
       }
-      await load();
+      await reload();
       setModalState(null);
       setError(null);
     } catch (err) {
@@ -156,7 +166,7 @@ export default function VacationSection({ onTasksChanged, addRef, onStatusChange
     try {
       await vacationsApi.remove(deleteTarget._id);
       if (openTasksFor === deleteTarget._id) setOpenTasksFor(null);
-      await load();
+      await reload();
       setDeleteTarget(null);
       setError(null);
     } catch (err) {
@@ -164,6 +174,74 @@ export default function VacationSection({ onTasksChanged, addRef, onStatusChange
       // The confirm stays open; show the failure inside it too
       setDeleteTarget((t) => (t ? { ...t, error: err.message } : t));
     }
+  };
+
+  /** Run one change to a trip, then show everything as it now is. */
+  const change = async (work) => {
+    setBusy(true);
+    try {
+      await work();
+      await reload();
+      if (openTasksFor) setTasks(await vacationsApi.getTasks(openTasksFor));
+      setError(null);
+      await onTasksChanged();
+      return true;
+    } catch (err) {
+      setError(err.message);
+      setPacking((p) => (p ? { ...p, error: err.message } : p));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Everything dated inside the trip goes to the first day back. */
+  const handleMoveAllAfter = (vacation) =>
+    change(async () => {
+      const inside = await vacationsApi.getTasks(vacation._id);
+      for (const task of inside) {
+        await tasksApi.update(task._id, {
+          ecd: { type: "date", value: dayAfter(vacation.endDate) },
+          vacationMove: true,
+        });
+      }
+    });
+
+  const openPacking = async (vacation) => {
+    try {
+      const all = await eventsApi.getAll();
+      setLists(all);
+      setPacking({
+        vacation,
+        picked: (vacation.packLists ?? []).filter((id) =>
+          all.some((l) => l._id === id),
+        ),
+      });
+      setError(null);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const togglePacked = (id) =>
+    setPacking((p) => ({
+      ...p,
+      picked: p.picked.includes(id)
+        ? p.picked.filter((other) => other !== id)
+        : [...p.picked, id],
+    }));
+
+  /** The chosen lists become tasks for the day before the trip. */
+  const handlePack = async () => {
+    const { vacation, picked } = packing;
+    const eve = dayBefore(vacation.startDate);
+    const packed = await change(async () => {
+      for (const list of lists.filter((l) => picked.includes(l._id))) {
+        await addListToTodo(list.name, list.tasks, eve < today ? today : eve);
+      }
+      await vacationsApi.update(vacation._id, { packLists: picked, packed: true });
+    });
+    if (packed) setPacking(null);
   };
 
   /* ── The re-date list ── */
@@ -209,14 +287,14 @@ export default function VacationSection({ onTasksChanged, addRef, onStatusChange
     }
   };
 
+  const today = status?.today ?? "";
+  const activeId = status?.active?._id ?? null;
+
   /* ── Render ── */
 
   if (loading) {
     return <LoadingState compact label="Loading vacations…" />;
   }
-
-  const today = status?.today ?? "";
-  const activeId = status?.active?._id ?? null;
 
   const rangeLabel = (v) => `${formatDay(v.startDate)} → ${formatDay(v.endDate)}`;
   const statusOf = (v) =>
@@ -242,6 +320,9 @@ export default function VacationSection({ onTasksChanged, addRef, onStatusChange
 
   return (
     <View>
+      <BlockHead title="Trips">
+        <AddButton label="Add vacation" onPress={() => setModalState({ mode: "add" })} />
+      </BlockHead>
       {error && (
         <Banner tone="danger" icon="alert" onDismiss={() => setError(null)}>
           {`Action failed: ${error}`}
@@ -342,8 +423,59 @@ export default function VacationSection({ onTasksChanged, addRef, onStatusChange
                   />
                 </View>
 
+                {!isPast && (
+                  <View style={styles.plan}>
+                    <Button
+                      title={vacation.packedAt ? "Pack another list" : "Add packing list"}
+                      variant="secondary"
+                      size="sm"
+                      disabled={busy}
+                      onPress={() => openPacking(vacation)}
+                    />
+                    {/* Going early or coming home early: both correct the
+                        booked dates, so nothing else has to know */}
+                    {st === STATUS.active && vacation.startDate < today ? (
+                      <Button
+                        title="I'm back"
+                        variant="secondary"
+                        size="sm"
+                        disabled={busy}
+                        onPress={() =>
+                          change(() =>
+                            vacationsApi.update(vacation._id, { endDate: dayBefore(today) }),
+                          )
+                        }
+                      />
+                    ) : null}
+                    {!activeId ? (
+                      <Button
+                        title="Leave now"
+                        variant="ghost"
+                        size="sm"
+                        disabled={busy}
+                        onPress={() =>
+                          change(() => vacationsApi.update(vacation._id, { startDate: today }))
+                        }
+                      />
+                    ) : null}
+                    {vacation.packedAt ? (
+                      <Text style={type.footnote}>Packing is in Tasks</Text>
+                    ) : null}
+                  </View>
+                )}
+
                 {isOpen && (
                   <View style={styles.tasksBox}>
+                    {!tasksLoading && tasks.length > 1 ? (
+                      <Button
+                        title={`Move all ${tasks.length} to ${formatDay(dayAfter(vacation.endDate))}`}
+                        variant="secondary"
+                        size="sm"
+                        disabled={busy}
+                        onPress={() => handleMoveAllAfter(vacation)}
+                        style={styles.moveAll}
+                      />
+                    ) : null}
                     {tasksLoading ? (
                       <Text style={styles.tasksEmpty}>Loading…</Text>
                     ) : tasks.length === 0 ? (
@@ -391,6 +523,48 @@ export default function VacationSection({ onTasksChanged, addRef, onStatusChange
         testID="vacation-menu"
       />
 
+      <Sheet
+        visible={!!packing}
+        onClose={() => setPacking(null)}
+        error={packing?.error}
+        title="What do you need to pack?"
+        testID="packing-sheet"
+        footer={
+          <SheetActions>
+            <Button
+              title="Cancel"
+              variant="secondary"
+              size="lg"
+              onPress={() => setPacking(null)}
+              style={styles.sheetCancel}
+            />
+            <Button
+              title="Add to Tasks"
+              size="lg"
+              onPress={handlePack}
+              disabled={!packing || packing.picked.length === 0}
+              loading={busy}
+              style={styles.sheetSave}
+            />
+          </SheetActions>
+        }
+      >
+        <Text style={styles.packHint}>
+          {lists.length > 0
+            ? "Pick from your lists. Everything on them becomes a task for the day before you leave."
+            : "Make a list in Tasks, under Lists, and it can be packed from here."}
+        </Text>
+        <Choices
+          label="Lists to pack"
+          options={lists.map((l) => ({
+            value: l._id,
+            label: `${l.name}, ${plural(l.tasks.length, "item")}`,
+          }))}
+          value={packing?.picked ?? []}
+          onPick={togglePacked}
+        />
+      </Sheet>
+
       <RedateModal
         visible={!!redating}
         taskName={redating?.task.name}
@@ -425,7 +599,29 @@ export default function VacationSection({ onTasksChanged, addRef, onStatusChange
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
+  plan: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.md,
+  },
+  moveAll: {
+    alignSelf: "flex-start",
+    marginVertical: spacing.sm,
+  },
+  packHint: {
+    ...type.subhead,
+    marginBottom: spacing.lg,
+  },
+  sheetCancel: {
+    flex: 1,
+  },
+  sheetSave: {
+    flex: 2,
+  },
   strong: {
     fontWeight: "700",
   },
@@ -515,4 +711,4 @@ const styles = StyleSheet.create({
     fontWeight: "400",
     marginTop: spacing.xxs,
   },
-});
+}));

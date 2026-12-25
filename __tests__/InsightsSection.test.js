@@ -1,7 +1,8 @@
 import React from "react";
-import { render, screen, fireEvent, waitFor, act } from "@testing-library/react-native";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react-native";
 import InsightsSection from "../components/InsightsSection";
 import * as insightsApi from "../api/insights";
+import * as goalsApi from "../api/goals";
 import * as restartApi from "../api/restart";
 import { copyText } from "../utils/clipboard";
 
@@ -11,7 +12,11 @@ jest.mock("../api/insights", () => ({
   generate: jest.fn(),
   getJournal: jest.fn(),
   generateJournal: jest.fn(),
+  getAllTime: jest.fn(),
+  getHistory: jest.fn(),
 }));
+
+jest.mock("../api/goals", () => ({ update: jest.fn() }));
 
 jest.mock("../utils/clipboard", () => ({ copyText: jest.fn() }));
 
@@ -66,6 +71,9 @@ const STATS = {
       currentStreak: 5,
       longestStreak: 9,
       lifetimeCompleted: 40,
+      beads: 43,
+      bestStreak: 12,
+      missedByDow: { Tue: 3, Fri: 1 },
       pausedDays: 2,
       recentResults: [
         { dueDate: "2026-11-01", completed: true },
@@ -75,9 +83,6 @@ const STATS = {
     },
   ],
   oneTimeTasks: { completedCount: 7, onTimeCount: 5, avgSlippageDays: 2 },
-  reschedules: [
-    { taskName: "File taxes", headerName: "Admin", total: 4, pushedLater: 3 },
-  ],
   vacation: { onVacation: false, vacationDaysInWindow: 2 },
 };
 
@@ -94,6 +99,42 @@ const LATEST = {
   },
 };
 
+const ALL_TIME = {
+  months: [
+    { month: "2026-11", habitDays: 40, tasksFinished: 7, onTime: 5, late: 1, callsMade: 1 },
+    { month: "2026-10", habitDays: 1, tasksFinished: 1, onTime: 0, late: 0, callsMade: 0 },
+  ],
+  mostMoved: [
+    { taskId: "t9", taskName: "File taxes", times: 4, reason: "Waiting for papers" },
+    { taskId: "gone", taskName: "Old chore", times: 3, reason: "" },
+  ],
+  reasons: [{ reason: "Waiting for papers", count: 3 }],
+  repeating: [{ taskName: "Water plants", completed: 8, scheduled: 10 }],
+  calls: [{ callName: "Dad", completed: 2, scheduled: 3 }],
+};
+
+const GOAL = {
+  _id: "g1",
+  name: "Health",
+  steps: [
+    { name: "Meditate", status: "under_progress", days: ["Tue"] },
+    { name: "Swim", status: "pending" },
+  ],
+};
+
+const renderView = (view, props = {}) =>
+  render(
+    <InsightsSection
+      view={view}
+      goals={[GOAL]}
+      onGoalsChanged={jest.fn()}
+      onDecide={jest.fn()}
+      isOpenTask={(id) => id === "t9"}
+      onRestarted={jest.fn()}
+      {...props}
+    />,
+  );
+
 beforeEach(() => {
   jest.useFakeTimers({ now: new Date(2026, 10, 9, 8, 0, 0) });
   insightsApi.getStats.mockResolvedValue(STATS);
@@ -101,6 +142,9 @@ beforeEach(() => {
   insightsApi.generate.mockResolvedValue(LATEST);
   insightsApi.getJournal.mockResolvedValue(EMPTY_DAY);
   insightsApi.generateJournal.mockResolvedValue(SUMMARIZED_DAY);
+  insightsApi.getAllTime.mockResolvedValue(ALL_TIME);
+  insightsApi.getHistory.mockResolvedValue([]);
+  goalsApi.update.mockResolvedValue({});
   restartApi.restart.mockResolvedValue({ _id: "r1", date: "2026-11-09" });
 });
 
@@ -110,51 +154,115 @@ afterEach(() => {
 });
 
 describe("InsightsSection", () => {
-  it("shows the loading text, then the key numbers from the stats", async () => {
-    render(<InsightsSection />);
+  it("shows each habit's numbers under Patterns", async () => {
+    renderView("patterns");
     expect(screen.getByText("Loading insights…")).toBeTruthy();
-
-    // Habit card
     expect(await screen.findByText("86%")).toBeTruthy();
     expect(screen.getByText("Meditate")).toBeTruthy();
     expect(screen.getByText("12/14")).toBeTruthy();
-    expect(screen.getByText("streak 5 (best 9)")).toBeTruthy();
-    expect(screen.getByText("Done 40 times all-time")).toBeTruthy();
+    // The best ever, not only since the last fresh start
+    expect(screen.getByText("streak 5 (best 12)")).toBeTruthy();
+    expect(screen.getByText("43 kept all-time")).toBeTruthy();
     expect(screen.getByText("2 vacation days excluded")).toBeTruthy();
+    expect(screen.getByText("Last 28 days: 12 of 14 kept")).toBeTruthy();
     expect(screen.getByText(/in this period are excluded from the rates below/)).toBeTruthy();
+    expect(screen.getByTestId("habit-rate-Meditate").props.accessibilityValue.now).toBe(86);
+    expect(screen.getByLabelText("Tuesday: 3 misses")).toBeTruthy();
+    expect(screen.getByLabelText("Friday: 1 miss")).toBeTruthy();
+    // The other two views keep their own
+    expect(screen.queryByText("Tasks")).toBeNull();
+    expect(screen.queryByText("Coach")).toBeNull();
+  });
 
-    // Tasks card
-    expect(screen.getByText("7")).toBeTruthy();
+  it("offers one smaller version of the day that slips, and undoes one", async () => {
+    const onGoalsChanged = jest.fn();
+    const { rerender } = renderView("patterns", { onGoalsChanged });
+    const card = await screen.findByTestId("small-change");
+    expect(within(card).getByText("Tuesdays are where “Meditate” slips")).toBeTruthy();
+    fireEvent.changeText(
+      screen.getByLabelText("What would be enough on a Tuesday?"),
+      " 5 minutes ",
+    );
+    fireEvent.press(screen.getByRole("button", { name: "Make Tuesdays smaller" }));
+    const steps = [
+      { ...GOAL.steps[0], smaller: [{ day: "Tue", text: "5 minutes" }] },
+      GOAL.steps[1],
+    ];
+    await waitFor(() => expect(goalsApi.update).toHaveBeenCalledWith("g1", { steps }));
+    await waitFor(() => expect(onGoalsChanged).toHaveBeenCalled());
+
+    rerender(
+      <InsightsSection
+        view="patterns"
+        goals={[{ ...GOAL, steps }]}
+        onGoalsChanged={onGoalsChanged}
+        isOpenTask={() => true}
+      />,
+    );
+    expect(screen.queryByTestId("small-change")).toBeNull();
+    expect(screen.getByText("Tuesdays: 5 minutes")).toBeTruthy();
+    fireEvent.press(
+      screen.getByRole("button", { name: "Undo the smaller Tuesday for Meditate" }),
+    );
+    await waitFor(() => expect(goalsApi.update).toHaveBeenCalledTimes(2));
+    expect(goalsApi.update.mock.calls[1][1].steps[0].smaller ?? []).toEqual([]);
+  });
+
+  it("adds everything up under All time", async () => {
+    const onDecide = jest.fn();
+    renderView("alltime", { onDecide });
+    expect(await screen.findByText(/Nothing here ever goes back to zero/)).toBeTruthy();
+    expect(await screen.findByText("November 2026")).toBeTruthy();
+    expect(
+      screen.getByText("40 habit days, 7 tasks finished, 5 of 6 on time or early, 1 call made"),
+    ).toBeTruthy();
+    // Nothing dated finished: no "0 of 0"
+    expect(screen.getByText("1 habit day, 1 task finished, 0 calls made")).toBeTruthy();
+
     expect(screen.getByText("one-time tasks completed in the last 28 days")).toBeTruthy();
-    expect(screen.getByText("5")).toBeTruthy();
     expect(screen.getByText("on or before the planned date")).toBeTruthy();
     expect(screen.getByText("2 days")).toBeTruthy();
-    expect(screen.getByText("Most rescheduled:")).toBeTruthy();
-    expect(screen.getByText("File taxes")).toBeTruthy();
-    expect(screen.getByText("moved 4× (3× pushed later)")).toBeTruthy();
+    expect(screen.getByTestId("insights-on-time-bar").props.accessibilityValue.now).toBe(71);
 
-    // Ratios become progress bars: habit rate 86%, on-time 5/7 ≈ 71%
-    const pct = (id) => screen.getByTestId(id).props.accessibilityValue.now;
-    expect(pct("habit-rate-Meditate")).toBe(86);
-    expect(pct("insights-on-time-bar")).toBe(71);
+    expect(screen.getByText("Moved 4 times, mostly “Waiting for papers”")).toBeTruthy();
+    expect(screen.queryByText("Old chore")).toBeNull(); // settled since
+    fireEvent.press(screen.getByRole("button", { name: "Decide about File taxes" }));
+    expect(onDecide).toHaveBeenCalledWith(ALL_TIME.mostMoved[0]);
 
-    // Coach report
-    expect(screen.getByText("Solid week overall.")).toBeTruthy();
+    expect(screen.getByText("Done 8 of 10 times")).toBeTruthy();
+    expect(screen.getByText("Called in 2 of 3 stretches")).toBeTruthy();
+  });
+
+  it("keeps every coach report, a tap away", async () => {
+    insightsApi.getHistory.mockResolvedValue([
+      { _id: "i1", ...LATEST },
+      {
+        _id: "i2",
+        generatedAt: "2026-11-01T12:00:00Z",
+        report: { ...LATEST.report, summary: "A slow start.", suggestions: ["Sleep first"] },
+      },
+    ]);
+    renderView("coach");
+    expect(await screen.findByText("Solid week overall.")).toBeTruthy();
     expect(screen.getByText("• Taxes keep moving")).toBeTruthy();
-
-    // Same order as the web FE: Habits, Tasks, Coach, Journal
-    const headers = screen.getAllByRole("header").map((h) => h.props.children);
-    expect(headers).toEqual(["Habits", "Tasks", "Coach", "Journal"]);
+    expect(screen.getAllByRole("header").map((h) => h.props.children)).toEqual([
+      "Today in words",
+      "Coach",
+      "Every report, kept",
+    ]);
+    fireEvent.press(screen.getByText("Sunday, November 1"));
+    expect(screen.getByText("A slow start.")).toBeTruthy();
+    expect(screen.getByText("• Sleep first")).toBeTruthy();
   });
 
   it("generates a fresh report on demand", async () => {
-    render(<InsightsSection />);
-    fireEvent.press(await screen.findByRole("button", { name: "Generate now" }));
+    renderView("coach");
+    fireEvent.press(await screen.findByRole("button", { name: "Write a new report" }));
     await waitFor(() => expect(insightsApi.generate).toHaveBeenCalledTimes(1));
   });
 
   it("says each habit dot's day and status, and lists them on tap", async () => {
-    render(<InsightsSection />);
+    renderView("patterns");
     const row = await screen.findByRole("button", {
       name: "Recent scheduled days, oldest to newest: Sun 1 Nov: done, Mon 2 Nov: on vacation — not counted, Tue 3 Nov: missed",
     });
@@ -168,19 +276,13 @@ describe("InsightsSection", () => {
     expect(screen.queryByText("Sun 1 Nov")).toBeNull();
   });
 
-  it("shows the habit count and the window the rates cover", async () => {
-    render(<InsightsSection />);
-    expect(await screen.findByText("Last 28 days")).toBeTruthy();
-    expect(screen.getByText("1")).toBeTruthy();
-  });
-
-  it("pauses Generate now while on vacation (web parity: backend 409s)", async () => {
+  it("pauses Write a new report while on vacation (web parity: backend 409s)", async () => {
     insightsApi.getStats.mockResolvedValue({
       ...STATS,
       vacation: { onVacation: true, vacationDaysInWindow: 2, active: null },
     });
-    render(<InsightsSection />);
-    const btn = await screen.findByRole("button", { name: "Generate now" });
+    renderView("coach");
+    const btn = await screen.findByRole("button", { name: "Write a new report" });
     expect(btn.props.accessibilityState.disabled).toBe(true);
     expect(screen.getByText("Paused while you're on vacation")).toBeTruthy();
     fireEvent.press(btn);
@@ -190,58 +292,56 @@ describe("InsightsSection", () => {
   it("surfaces a stats failure as a dismissible error banner", async () => {
     insightsApi.getStats.mockRejectedValue(new Error("boom"));
     insightsApi.getLatest.mockRejectedValue(new Error("none"));
-    render(<InsightsSection />);
+    renderView("patterns");
     expect(await screen.findByText("Insights error: boom")).toBeTruthy();
     expect(screen.getByText("No habit history yet")).toBeTruthy();
-    expect(screen.getByText("No task history yet")).toBeTruthy();
     fireEvent.press(screen.getByLabelText("Dismiss"));
     expect(screen.queryByText("Insights error: boom")).toBeNull();
   });
 
-  describe("Restart", () => {
-    const TITLE = "Restart and wipe your history?";
-    // TodoScreen's title-bar "Restart" opens the dialog through restartRef;
-    // the dialog's own "Restart" confirms
-    const renderSection = (onRestarted) => {
-      const restartRef = React.createRef();
-      render(<InsightsSection restartRef={restartRef} onRestarted={onRestarted} />);
-      return restartRef;
-    };
-    const openDialog = async (restartRef) => {
-      await screen.findByText("Habits");
-      act(() => restartRef.current.openRestart());
+  describe("A fresh start", () => {
+    const TITLE = "Start fresh from today?";
+    // The section's button opens the dialog; the dialog's own one confirms
+    const openDialog = async (onRestarted) => {
+      renderView("patterns", { onRestarted });
+      fireEvent.press(await screen.findByRole("button", { name: "Start fresh" }));
       expect(await screen.findByText(TITLE)).toBeTruthy();
     };
     const confirm = () =>
-      fireEvent.press(screen.getByRole("button", { name: "Restart" }));
+      fireEvent.press(screen.getAllByRole("button", { name: "Start fresh" }).at(-1));
 
-    it("asks first, then wipes the history, tells the screen and reloads the stats", async () => {
+    it("says that everything stays, then starts over and tells the shell", async () => {
       const onRestarted = jest.fn();
-      await openDialog(renderSection(onRestarted));
-      expect(screen.getByText("This can't be undone.")).toBeTruthy();
+      await openDialog(onRestarted);
+      expect(
+        screen.getByText(/Your beads, best streaks, counts, finished work and reports all stay/),
+      ).toBeTruthy();
+      // Nothing is deleted, so nothing "can't be undone"
+      expect(screen.queryByText("This can't be undone.")).toBeNull();
       expect(restartApi.restart).not.toHaveBeenCalled();
 
       confirm();
       await waitFor(() => expect(restartApi.restart).toHaveBeenCalledTimes(1));
       await waitFor(() => expect(onRestarted).toHaveBeenCalledTimes(1));
-      // Once on load, once after the wipe
+      // Once on load, once after
       await waitFor(() => expect(insightsApi.getStats).toHaveBeenCalledTimes(2));
       await waitFor(() => expect(screen.queryByText(TITLE)).toBeNull());
+      expect(screen.getByText("43 kept all-time")).toBeTruthy();
     });
 
-    it("wipes nothing when the dialog is cancelled", async () => {
+    it("changes nothing when the dialog is cancelled", async () => {
       const onRestarted = jest.fn();
-      await openDialog(renderSection(onRestarted));
-      fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+      await openDialog(onRestarted);
+      fireEvent.press(screen.getAllByRole("button", { name: "Cancel" }).at(-1));
       await waitFor(() => expect(screen.queryByText(TITLE)).toBeNull());
       expect(restartApi.restart).not.toHaveBeenCalled();
       expect(onRestarted).not.toHaveBeenCalled();
     });
 
-    it("keeps the dialog open and says why when the restart fails", async () => {
+    it("keeps the dialog open and says why when it fails", async () => {
       restartApi.restart.mockRejectedValue(new Error("Failed to restart"));
       const onRestarted = jest.fn();
-      await openDialog(renderSection(onRestarted));
+      await openDialog(onRestarted);
       confirm();
       expect(await screen.findByText("Action failed: Failed to restart")).toBeTruthy();
       expect(screen.getByText(TITLE)).toBeTruthy();
@@ -250,9 +350,9 @@ describe("InsightsSection", () => {
     });
   });
 
-  describe("Journal", () => {
+  describe("Today in words", () => {
     it("asks for today in the phone's time zone and shows the empty state", async () => {
-      render(<InsightsSection />);
+      renderView("coach");
       expect(
         await screen.findByText(/Nothing ticked off yet today/),
       ).toBeTruthy();
@@ -267,7 +367,7 @@ describe("InsightsSection", () => {
     it("lists today's done tasks under their project headings while the summary is written", async () => {
       insightsApi.getJournal.mockResolvedValue(BUSY_DAY);
       insightsApi.generateJournal.mockReturnValue(new Promise(() => {}));
-      render(<InsightsSection />);
+      renderView("coach");
       expect(await screen.findByText("Email BAL")).toBeTruthy();
       expect(screen.getByText("Task At Hand")).toBeTruthy();
       expect(screen.getByText("I-140")).toBeTruthy();
@@ -277,7 +377,7 @@ describe("InsightsSection", () => {
 
     it("writes the summary on its own and shows its lines", async () => {
       insightsApi.getJournal.mockResolvedValue(BUSY_DAY);
-      render(<InsightsSection />);
+      renderView("coach");
       expect(
         await screen.findByText("Contacted BAL about premium processing."),
       ).toBeTruthy();
@@ -292,7 +392,7 @@ describe("InsightsSection", () => {
 
     it("shows a stored summary without writing a new one, and rewrites on Refresh", async () => {
       insightsApi.getJournal.mockResolvedValue(SUMMARIZED_DAY);
-      render(<InsightsSection />);
+      renderView("coach");
       expect(
         await screen.findByText("Contacted BAL about premium processing."),
       ).toBeTruthy();
@@ -305,8 +405,8 @@ describe("InsightsSection", () => {
 
     it("copies the shown journal as plain text", async () => {
       insightsApi.getJournal.mockResolvedValue(SUMMARIZED_DAY);
-      render(<InsightsSection />);
-      fireEvent.press(await screen.findByRole("button", { name: "Copy journal" }));
+      renderView("coach");
+      fireEvent.press(await screen.findByRole("button", { name: "Copy today in words" }));
       expect(copyText).toHaveBeenCalledWith(
         "Task At Hand:\n- Dates are easier to read, and any task can be duplicated.\n\nI-140:\n- Contacted BAL about premium processing.",
       );
@@ -315,7 +415,7 @@ describe("InsightsSection", () => {
 
     it("rewrites a summary that is out of date", async () => {
       insightsApi.getJournal.mockResolvedValue({ ...SUMMARIZED_DAY, stale: true });
-      render(<InsightsSection />);
+      renderView("coach");
       await waitFor(() =>
         expect(insightsApi.generateJournal).toHaveBeenCalledTimes(1),
       );
@@ -327,9 +427,9 @@ describe("InsightsSection", () => {
     it("shows why the summary failed and keeps the task list", async () => {
       insightsApi.getJournal.mockResolvedValue(BUSY_DAY);
       insightsApi.generateJournal.mockRejectedValue(new Error("The AI model is busy right now."));
-      render(<InsightsSection />);
+      renderView("coach");
       expect(
-        await screen.findByText("Journal error: The AI model is busy right now."),
+        await screen.findByText("Today in words: The AI model is busy right now."),
       ).toBeTruthy();
       expect(screen.getByText("Email BAL")).toBeTruthy();
       expect(screen.getByText(/not summarized yet/)).toBeTruthy();

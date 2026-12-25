@@ -1,56 +1,55 @@
 # Shleeji
 
-Expo / React Native mobile app for TaskAtHand, with five tabs:
+Expo / React Native mobile app for TaskAtHand. It has the same pages as the web
+app, in a tab bar at the bottom:
 
-| Tab       | What it does                                                                 |
-| --------- | ---------------------------------------------------------------------------- |
-| **Dream** | The vision board first — inspiration images from the photo library (masonry grid; tap one to view it full screen, swipe left/right to move between photos, reorder or remove it) — followed by your **daily affirmations**, short lines to read every day (add, edit, delete — the edit sheet's trash icon asks in a confirm dialog; synced with the web app via the backend). The header "+" asks whether to add photos or an affirmation, and each section has its own "+". The screen stays awake while this tab is open, including with a photo expanded |
-| **Todo**  | Full TaskAtHand client — headers, tasks, ECDs, filters, and Insights. Opens on **Today**, headed by the quote "If you want to be a lawn mower, be the best lawn mower" and — after the history has been wiped with the backend's `POST /restart` — a **Restarted from <date>** line (date in bold) with a day count and a new line of encouragement each day |
-| **Journal** | One page per day, written by hand: **Habits** and **Achieved Today** as "–" pointers, plus free-form **Notes**. Every page starts blank (nothing carries over). Tap a line to edit it; Return adds the next pointer (at the same level), backspace on an empty one removes it (an empty nested one moves out first), and the **×** beside a written line deletes it in one tap. **Lines nest like a book's outline**: while editing a line, the toolbar's move-in / move-out arrows put it under the line above, numbered "1.", "2.", and one more level lettered "a.", "b." (numbering restarts under each parent; the same outline as the web app's Tab / Shift+Tab). Select text and use the **B / U / S** toolbar for bold, underline and strikethrough. Arrows, **Today** or a swipe turn the page with a page-flip; tapping the date on the page (**Pick a page**, the calendar glyph beside the weekday) opens a month with a dot under every day you wrote on, to jump to any page. The next page is loaded before the page turns, so the old day's lines never show under the new date. Saves automatically, one save at a time in the order written, with **Saving… / Saved** in the header subtitle (beside Today / Yesterday or the weekday) (synced with the web app via the backend). **Habits you tick done** (here or on the web) are added to that day's Habits. **Everything else arrives as a summary**: overnight the backend adds the day's Insights write-up to Achieved Today, grouped by project, below your own lines — it never changes them or repeats what they say. Pages written before this kept their short/long task lines — the server folds them into Achieved Today. The page refreshes whenever you open the tab or come back to the app |
-| **Calls** | People to ring — Biweekly and Monthly sections; check off who you've called and drag a person's grip to reorder them within their section (the backend cron unchecks biweekly people on the 15th and everyone on the last day of the month); add, edit, delete — the form says what each cycle means (Biweekly "Twice a month.", Monthly "Once a month.") (synced with the web app via the backend) |
-| **Counter** | Mada counter — taps accumulate; every 108 clicks converts to 1 mada        |
+| Page | Its job | What is on it |
+| --- | --- | --- |
+| **Today** | Do | What is due today, what is done, and what is coming up |
+| **Tasks** | Choose | **To do** (headers and tasks), **Projects**, **Lists** (reusable bundles, stored as events) |
+| **Goals** | See why | **Goals** (habits, 108 beads, finished projects), **Dream Board** (pictures, affirmations, dreams to try), **Counter** |
+| **Insights** | Learn | **Patterns**, **All time**, **Coach** |
+| **Journal** | Close the day | One page per day, tomorrow's first task, and the month |
+| **More → People** | | Birthdays and anniversaries, and people to call |
+| **More → Time away** | | Trips and on-call on one calendar |
+| **More → Reminders** | | When the phone reminds you, and how |
 
-Tapping a tab switches to it; re-tapping the already-active tab returns to
-**Todo** (mirrors the web app, where re-clicking an active view button toggles
-back to the todo view).
+**One sunrise runs through every page.** Each thing due today is a bead on an
+arc; doing it lights the bead and lifts the sun. Away from Today, a **Next** bar
+under the sunrise ticks the next task without going back. The tab bar shows how
+much is open, a check when the day is complete, and a dot on **More** while you
+are on call or on vacation.
 
-Every tab's add action is a single filled **"+" button beside the large
-screen title** — there are no labelled "+ Add X" buttons. On **Todo** that one
-button follows the view that is showing: it adds a header in the Lists and By
-date views, a project in Projects, a goal in Goals, an event in Events, a life
-event in Life Events, a vacation in Vacation, an on-call shift in On-call,
-and is hidden in Today and Insights
-(nothing to add there) — Insights shows its **Restart** button in that spot
-instead.
-**Journal** has no screen "+" — each section of the page has its own
-"+ Add …" row, and the header holds the previous/next day arrows and **Today**.
-**Counter** is the other exception — it keeps a pair of labelled buttons,
-**Reset** and **+ Add**, at the right of its header (a bare "+" next to a
-tap-to-count pad would read as "count one").
+**Nothing you finished is ever lost.** Every day a habit was kept is a bead that
+stays, finished projects move to a shelf in Goals, and **Start fresh** in
+Insights only starts new streaks.
+
+On Android the back button goes to Today first, then leaves the app.
 
 ## Design
 
 The app shares one design system (`theme/` tokens + the `components/ui/`
 kit), so every tab looks and behaves the same way:
 
-- **Look** — a calm off-white canvas with white rounded cards, one indigo brand
-  colour for everything you can tap, and a warm saffron accent reserved for
-  practice and progress (the mada beads, habit streaks). Semantic colours mark
+- **Look** — a calm canvas with rounded cards, off-white by day and deep blue by
+  night, one deep teal
+  brand colour for everything you can tap, and saffron and gold kept for
+  progress (the sun, beads, streaks). **More → Theme** picks
+  System (the same as your phone), Light or Dark, in the web app's colours; the
+  choice stays on this phone. Semantic colours mark
   meaning: red for overdue/destructive, green for done/called, blue for info
   (vacation).
-- **Headers** — an iOS-style large title on the page background with a
-  one-line summary above it ("Monday, 9 November · 4 due today",
-  "1 of 3 called"), sized to the phone's notch via safe-area insets.
-- **Tab bar** — a floating pill bar; only the active tab shows its name
-  (keeps the bar calm), every tab keeps its full name for
-  screen readers.
+- **Sunrise** — heads every page with its name and one line about the day; tall
+  on Today, slim elsewhere. Handwritten words use the phone's own handwriting
+  font.
+- **Tab bar** — a floating pill bar; every tab shows its name.
 - **Rows** — tap a row to open it (edit), tick its checkbox to complete it,
   and use its **"⋯" button (or a long press)** for everything else: move up /
   down, rename, set days, delete. Disabled moves stay visible but greyed out,
   so the started/pending and dated/undated barriers are still explained in
   place. **Everything that can be reordered moves by its grip instead** —
   tasks, headers, Today rows, By date rows, goal steps, project tasks, event
-  tasks, life events, calls, and the goal, project and event cards (⋮⋮, `drag-vertical`, left
+  tasks, calls, and the goal, project and event cards (⋮⋮, `drag-vertical`, left
   of the checkbox): press it and drag; the other tasks slide out of the way,
   the list stops scrolling while you drag, and the drop saves once. A drag
   stops at the done/undone line. Screen readers get **Move up** / **Move
@@ -64,8 +63,8 @@ kit), so every tab looks and behaves the same way:
   Next Mon* shortcuts.
 - **Loading, empty and error states** — skeleton placeholders while loading,
   an empty state with a one-tap call to action, and a Retry on load failure.
-  A Todo load failure only blocks Today and Tasks — the view chips, banners
-  and every other panel keep working. Failed actions show a dismissible
+  A load failure only blocks Today and To do — the tab bar, banners and every
+  other page keep working. Failed actions show a dismissible
   "Action failed: …" banner; a form sheet whose save fails stays open with
   your draft and shows the error inside it, so you can retry — every form,
   Todo, Goals, Projects, Events and Life Events included. Delete
@@ -78,12 +77,9 @@ kit), so every tab looks and behaves the same way:
 - Touch targets are at least 44pt and icon-only controls carry accessible
   labels.
 
-This look is **mobile-only**: TaskAtHandFE keeps its own design. The small
-behaviours that came with it (tap a row to edit, the date shortcuts, the
-"N due today" summary, the Today/Tomorrow/Overdue chips) are not in the web
-app, and neither is the layout of tabs: the mobile app shows the dream board
-and the affirmations together on one **Dream** tab, while the web app keeps
-Affirmations as a view of its own.
+Colours, pages and wording match the web app. Only on the phone: the tab bar
+with **More**, bottom sheets, tapping a row to edit it, the date shortcuts, and
+the Today / Tomorrow / Overdue chips.
 
 Talks to the TaskAtHandBE API. **Which backend is decided by the bundle, never
 by editing a file** (`api/config.js`):
@@ -97,7 +93,7 @@ The switch is React Native's `__DEV__` flag, so a published bundle cannot point
 at a local backend and the dev server cannot point at production — there is
 nothing to change before a commit or a publish.
 
-## Todo tab features
+## Features
 
 - **Headers & Tasks** — create, rename, reorder (drag the grip), delete headers; add tasks with
   notes and an optional ECD (one-time date, or recurring by day of week /
@@ -133,24 +129,32 @@ nothing to change before a commit or a publish.
   Step At A Time" has no Copy task (its goal links to it by name). A header's "+" adds a task (so does
   tapping an empty header's "No tasks yet — add one!") and its
   "⋯" menu has Rename and Delete (moving is the grip's job)
-- **Views**: a swipeable chip row under the title — **Today**, **Tasks**,
-  **Insights**, **Events**, **Life Events**, **Goals**, **Projects**,
-  **Vacation**, **On-call** (each described below). The panels are mutually
-  exclusive: tapping a chip opens that view, and tapping the active chip (or
-  Tasks) returns to the task list; tapping Today always shows Today.
-- **Today** (the view the Todo tab opens on; mirrors the web app's landing
-  page) — one flat list of the open tasks that need doing today or earlier:
-  undone tasks dated today or in the past, plus recurring tasks due today.
-  No headers, dates, menus, edit, delete or sorting — each row is just a
-  grip, a checkbox and the task name, in the todo's own order (header order,
-  then task order); the grip moves a task among its own header's tasks. Ticking one marks it done (same project / life-event sync as
-  the task list) and drops it from the list Inside Tasks, a **Lists / By date** toggle
-  switches between the header lists and **By date** (open tasks grouped by
-  calendar date under *Today*, *Overdue* and *Upcoming* labels, recurring
-  tasks surfacing under today when due, "No date" last; each card is tagged
-  with its header's name, since the groups mix headers). By date is
-  independent of the panels and applies again when a panel closes.
-- **Events** — reusable task bundles (e.g. "Burger Night" with its shopping
+- **To do** has a **View by** dropdown: **Headers** (the default) or **Date**
+  (open tasks grouped by calendar date under *Today*, *Overdue* and *Upcoming*
+  labels, recurring tasks surfacing under today when due, "No date" last; each
+  card is tagged with its header's name, since the groups mix headers). Above
+  the list, **alerts** speak up when four or more steps are due on one day
+  (**Spread them out** gives them days up to it) or office work is due while
+  you are on call.
+- **Today** (the page the app opens on) — one flat list of the open tasks that
+  need doing today or earlier: undone tasks dated today or in the past, plus
+  recurring tasks due today. Each row is just a grip, a checkbox and the task
+  name, in the todo's own order. Ticking one marks it done at once (put back if
+  the save fails): the row stays checked for a moment, then moves to **Done
+  today**, where a tap undoes it. Work finished early shows there too. A done
+  habit offers **a detail** ("apple", "chapter 4") that goes beside it in the
+  Journal, and Dhun offers its **count**. A habit's row shows its streak, unlit
+  until it is ticked, with the next target ("3 days to 7"). Ticking the last
+  one turns the page into the day's summary, with every streak that grew and
+  the way to Goals and the Journal. **+** adds a task for today under a header
+  you pick. Below the list: an affirmation (tap for another), **Coming up**,
+  the habits kept this week (a made-up day counts as kept; vacation days are
+  left out), your quote, and the "Restarted from <date>" line after a fresh
+  start. If last night's Journal picked a first task, Today starts with it.
+- **Moments** — a streak reaching 7, 14, 21, 30, 66 or 108 days, or a finished
+  project, shows one card at the top of the page with the way to its beads or
+  the shelf. Smaller ticks stay quiet, so these keep their meaning.
+- **Lists** (Events) — reusable task bundles (e.g. "Burger Night" with its shopping
   list), shown as an expandable list in your own order (same as the web app;
   drag a card's grip to move it): each card has the
   grip, a select-all checkbox for its tasks (a dash while only some are
@@ -167,16 +171,16 @@ nothing to change before a commit or a publish.
   Saturday shortcuts and a date picker, with the ticked tasks on one line);
   confirming adds them, dated for the chosen day, under a header named after the event (reused if it already exists, so
   later additions join it). The success notice has a "View in todo" link that
-  closes the Events panel, and the ticks clear once added. (The web app can
+  opens To do, and the ticks clear once added. (The web app can
   also tick a run of rows by press-and-drag with a mouse; on the phone a drag
   would fight scrolling, so rows tick by tap.)
   Templates are never consumed, so an event can be scheduled again and again
-- **Life Events** — annually recurring dates (e.g. "Wife's birthday" on
-  7 Mar), listed in priority order, moved by dragging each row's grip (a
-  server-side contiguous priority, like headers and projects). Each
-  row shows a done checkbox, the name, the annual date as a repeat badge
-  ("7 Mar") and an "in todo" badge while this year's task is linked; tapping
-  a row edits it. Every year on the event's day, the
+- **People: dates to remember** (Life Events) — annually recurring dates (e.g.
+  "Wife's birthday" on 7 Mar), **soonest first**, with how long is left. Each
+  row shows its day, the name and an "in todo" badge while this year's task is
+  linked; tapping a row edits it. The day becomes a checkbox only while that
+  task is linked or on the date itself: last year's tick says nothing about the
+  next one. Every year on the event's day, the
   **backend cron** adds a one-time date task named after the event to the
   todo under an "Events" header (reused if it already exists) and links it.
   The two views stay in sync both ways: toggling done on either side flips
@@ -188,7 +192,11 @@ nothing to change before a commit or a publish.
   Deleting a life event keeps this year's todo task; when the nightly cron
   deletes the done todo task it marks the event done and clears the link —
   the event itself is never deleted and fires again next year
-- **Goals** — long-term aims (e.g. "Improve Health") broken into small
+- **Goals** — each goal says **why** you do it: a picture from the Dream Board
+  that belongs to it, its habits with their **108 beads** (each kept day lights
+  one; none is ever taken back), and once a month the question "is the goal
+  itself closer?". Finished projects stand on a shelf below, where one can be
+  opened again. Goals are long-term aims (e.g. "Improve Health") broken into small
   steps/habits ("Wake up at 6", "Have 1 fruit a day"), listed in the order you
   want to build them. Steps render as todo task rows and are added the same
   way: a `+` on the goal heading opens an add-step dialog that appends one
@@ -206,11 +214,11 @@ nothing to change before a commit or a publish.
   (a saffron flame with the count) read from
   `GET /insights/stats`. The nightly archive only records a result on days the
   habit is due, so the streak counts scheduled days only: an untouched Tuesday
-  can't break a Mon/Wed/Fri habit. **The habit's task in the Todo tab shows
+  can't break a Mon/Wed/Fri habit. **The habit's task under Tasks shows
   the same badge** (in the header list and in By Date), so the streak is
   visible where the habit is actually ticked off, not only in the Goals view.
-  Only the nightly run moves the number — ticking a habit off today shows up
-  tomorrow. **Missed a day?** While the habit's latest day is a miss, its todo
+  A streak of zero shows no flame. The nightly run scores a day after it ends; until then the app adds today's
+  tick itself, so the number grows the moment the habit is ticked. **Missed a day?** While the habit's latest day is a miss, its todo
   row shows a "Missed Mon · make up to keep 🔥 N" hint and its "⋯" menu
   starts with **Make up Mon**: do an extra session, confirm, and the streak
   keeps going (`POST /tasks/:id/makeup`, same rules as the web app — only the
@@ -219,7 +227,7 @@ nothing to change before a commit or a publish.
   a plain question first: **Did you do yesterday's too?** — **Yes, I did
   both** keeps the streak, **No, just today** only ticks it (the miss can only
   be covered until midnight). On **Today** a habit's row also shows its 🔥
-  streak and a **Missed yesterday** tag while that day is open. A progress line and bar under the goal name (e.g. "1 of 4 under
+  streak and, while that day is open, **Do it twice today to save this streak**. A progress line and bar under the goal name (e.g. "1 of 4 under
   progress") track how many steps are running. Goals are ordered by dragging
   the grip in the goal's title row (a server-side contiguous priority, like
   headers and projects), each step has a grip to reorder it and its "⋯" menu
@@ -235,7 +243,8 @@ nothing to change before a commit or a publish.
   done stay editable) so the link can't drift. A goal's name and its initial
   step list are set when it is created; there is no goal-level edit, so
   steps are managed individually afterwards
-- **Projects** — long term projects (e.g. "Automated Stock Market") broken
+- **Projects** — a card shows the **next step** first, with the rest one tap
+  away; finishing the last one offers to put it on the shelf. Long term projects (e.g. "Automated Stock Market") broken
   into ordered tasks/steps ("get data from EODHD", "get data from Nasdaq",
   "deploy to cpu"). Projects are ordered by dragging the grip in the
   project's title row (header-style priority) and each project's tasks are added, edited,
@@ -268,6 +277,40 @@ nothing to change before a commit or a publish.
   When the todo task is done and the backend's nightly cron deletes it, the
   project task is marked done and **retained in the project** as a
   completed step (its date is kept for the record)
+- **Counter** — for numbers another program counted; nothing is tapped or timed
+  here. A day takes two separate, optional numbers: the **total** you counted,
+  however long it took, and your **10-minute average**. Only the second goes
+  into the overall average, so a long day never changes it, and days without a
+  count never pull it down. Totals add up per month and for all time, and every
+  count is listed and can be deleted. Saved in the backend, shared with the web,
+  and untouched by a fresh start. If the old tap counter left a total on the
+  phone, the page offers to save it.
+- **Dream Board** — pictures of where your goals lead, the same board as on the
+  web. A picture goes straight from the phone to ImageKit. Tap one for the full
+  screen: swipe or use the arrows at the sides to turn to another, write what it
+  stands for, link it to a goal, move it earlier or later on the board, or take
+  it off. **Pictures that are not uploaded yet stay on the phone**,
+  are marked "Only on this phone", and upload when you ask; one leaves the
+  phone's own list only after its upload worked. Under it, your **affirmations**
+  and **dreams to try**, which can become a project. The screen stays awake here.
+- **People: calls** — who to ring twice a month or monthly; check off who you've
+  called and drag a grip to reorder within a section. The backend unchecks
+  biweekly people on the 15th and everyone on the last day of the month.
+- **Journal** — one page per day, written by hand: **Habits** and **Achieved
+  Today** as "–" pointers, plus free-form **Notes**. Every page starts blank. Tap
+  a line to edit it; Return adds the next pointer, backspace on an empty one
+  removes it, and the **×** deletes a written line. While editing, the toolbar
+  moves a line in under the one above ("1.", then "a.") or out again, and styles
+  selected text with **B / U / S**. Arrows, **Today** or a swipe turn the page;
+  tapping the date goes to the month below, where a longer bar means more habits
+  kept, and any day opens its page. It saves by itself, one save at a time
+  (**Saving… / Saved** beside the day); **a page that could not be saved is kept
+  and sent again** when you next open its day. Habits you tick are added to that
+  day's Habits, and overnight the backend adds a summary of everything else to
+  Achieved Today. At the end: **what made today work**, and what **tomorrow
+  starts with** and when, which tops Today in the morning.
+- **Time away: the calendar** — trips, on-call days and due tasks on one month;
+  tap a day to see what is on it.
 - **Vacation** — periods you booked off. Each vacation is a start and an end
   date, **both inclusive** (the day you leave and the day you get back are both
   vacation days) and both required, which is what lets a trip be booked months
@@ -281,15 +324,13 @@ nothing to change before a commit or a publish.
   counted as postponement — needed because a trip booked in advance is re-dated
   before it starts. Repeating tasks aren't listed: they can't be moved without
   changing their schedule, so the backend excuses those days instead. **An
-  active vacation shows a banner above every Todo view** (except the Vacation view itself, which has its own fuller one) (booking time off and
+  active vacation shows a banner on every page** (except Time away, which has its own fuller one) (booking time off and
   forgetting is the failure mode this feature actually has), and **daily
   reminders are silenced** for booked days — straight away for a trip booked,
-  moved or cancelled in the Vacation view, and pull-to-refresh on the Todo tab
-  picks up vacations and on-call shifts changed on the web
+  moved or cancelled here, and pull-to-refresh picks up vacations and on-call shifts changed on the web
 - **On-call** — your on-call shifts (date, start–end, primary or secondary),
   **kept separate: they never change a task**. While a shift is running the
-  **On-call chip carries a red live dot** (the Vacation chip a blue one while
-  you're on vacation), like the web app's sidebar. One agenda of the upcoming
+  **More tab carries a red live dot** (a blue one while you're on vacation). One agenda of the upcoming
   shifts (tap to edit, "⋯" for Edit/Copy/Delete, **primary with a solid red edge,
   secondary a dashed one**, shifts that end on a later day marked "+1", "+3" …) with the **off-call gaps spelled out
   between them** — "Not on call from Mon 11/16 10 PM to Tue 11/24 9 AM ·
@@ -303,7 +344,7 @@ nothing to change before a commit or a publish.
   shift such as Fri 6 PM → Mon 9 AM: the sheet has **Starts** and **Ends** date rows (a new
   start moves the whole shift and keeps its length; a later end makes it
   multi-day), and the card reads "Fri, Dec 18 → Mon, Dec 21 · 2d 15h". The
-  title-bar "+" opens a bottom sheet
+  "+" opens a bottom sheet
   whose quick-add field (with a hint while empty) takes the shorthand `11/16 10am-10pm` or `11/16 10-22` (add `s` for
   secondary; `10pm-6am` runs past midnight; `24` is a legal 24-hour end;
   `12/18-12/21 6pm-9am` for several days) and fills the type, date and time
@@ -314,7 +355,7 @@ nothing to change before a commit or a publish.
   length) — pick the new date and Add to replicate it. Ended shifts disappear
   the minute they end and the backend deletes them overnight — there is no
   past list (a multi-day shift is kept while it runs). **A running shift shows an "on call now · until … · Xh left" banner above every
-  Todo view.** Same behaviour as the web app's On-call view
+  page.** Same behaviour as on the web
 - **What vacation changes** — it's a lens on the history, not a pause button:
   the backend cron runs unchanged, and anything ticked off while away still
   counts. What changes is how the archive is read — a missed day on vacation is
@@ -325,7 +366,12 @@ nothing to change before a commit or a publish.
   break.** While away, the Insights numbers freeze at the day before departure
   and coach reports are skipped entirely; the first report back opens with a
   restart plan
-- **Insights** — habit stats and AI coaching from the backend archive:
+- **Insights** — habit stats and AI coaching from the backend archive, in three
+  views. **Patterns**: which weekdays slip, one small change to try (a smaller
+  version of a habit on its hard day), tasks that keep moving (**Decide**: do it
+  today, give it a real date, or let it go), the habit cards and today in words.
+  **All time**: everything ever kept, by month and by habit. **Coach**: the
+  latest report and every earlier one. In detail:
   - Habits heading: how many habits, and the window the rates cover
     ("Last 28 days")
   - Habit cards: completion %, current/best streak, the **all-time** number of
@@ -357,36 +403,32 @@ nothing to change before a commit or a publish.
     since, and **Refresh** rewrites it on demand. The copy button puts what is
     shown on the clipboard as plain text ("Name:" with "- " lines). Once the day is over the nightly run
     adds it to that day's Journal page, under Achieved Today
-  - **Restart** (title bar, top right — where the other views have their
-    "+", as on the web FE): wipes the history behind the whole view — the
-    task archive, its monthly summaries, the coach reports and the cached
-    stats (`POST /restart`) — so streaks, rates and reports start over from
-    zero. It asks first ("Restart and wipe your history?" — the wipe can't be
-    undone, and a failed one keeps the dialog open with the reason); tasks,
-    goals, projects and the journal are untouched, and Today then shows the
-    "Restarted from <date>" line
+  - **Start fresh** (Patterns): starts new current streaks from today and
+    **deletes nothing** — beads, counts, history, reports and the Journal all
+    stay (`POST /restart`). It asks first, and Today then shows the "Restarted
+    from <date>" line
   - A vacation notice when relevant: that the numbers are frozen and as of which
     day, a welcome-back line after a trip, or how many vacation days in the
     period were excluded from the rates
-- **Daily reminders** — local notifications at **8:30 AM** and **4:00 PM**
-  (device local time) listing the day's pending tasks and an overdue count.
-  Slots with nothing pending are skipped, and **days inside a booked vacation
-  are skipped entirely**.
+- **Reminders** — up to three local notifications a day, worded by what you would
+  gain: **morning** ("5 small wins today", starting with what last night's
+  Journal picked), **afternoon** ("2 left, and the sun is up") and **evening**
+  ("One more keeps your 12-day streak"), the last only while a streak is still
+  open. Each has a switch and a time on the Reminders page, shared with the web
+  app (8:30 AM, 4 PM and 8 PM to start with, the phone's local time). Nothing is
+  sent when nothing is left, or on a booked vacation day.
 
-### How reminders work (`utils/notifications.js`)
+### How reminders work (`utils/reminders.js`, `utils/notifications.js`)
 
 - Notification content is fixed at scheduling time, so the schedule is
-  refreshed (next 3 days) every time task data loads or changes — each app
-  open updates the content, and so does any change to the booked vacations
-  (the Vacation view reports its list back to the Todo tab; pull-to-refresh
-  re-reads it). If the app isn't opened for 3+ days, reminders pause until
-  the next open.
-- A task counts as pending for a day when its ECD makes it due that day and it
-  isn't done; overdue one-time tasks are counted separately.
-- `syncDailyReminders(headers, vacations)` skips any day inside a booked
-  vacation — being nagged by your todo app on holiday rather defeats the point.
-  The check compares the device's **local** day against the range, while the
-  backend measures the same range in UTC; they can disagree by a few hours at a
+  refreshed (next 3 days) every time tasks, streaks, vacations or the settings
+  change. If the app isn't opened for 3+ days, reminders pause until the next
+  open. The evening one is planned for today and tomorrow only: later streaks
+  can't be known yet.
+- The last settings read are kept on the phone, so a start without a connection
+  still reminds you at your times.
+- A booked day is skipped by the device's **local** day, while the backend
+  measures the same range in UTC; they can disagree by a few hours at a
   boundary, which is the right trade for a reminder (better to fall silent an
   hour early than to nag on holiday).
 - **Expo Go on Android does not support notifications (SDK 53+)** — the app
@@ -398,42 +440,58 @@ nothing to change before a commit or a publish.
 
 ```
 Shleeji/
-├── App.js                     # Bottom-tab navigation (Dream / Todo / Journal / Calls / Counter)
-├── theme/index.js             # Design tokens: colours, type ramp, spacing, radii, shadows, tab-bar clearance
+├── App.js                     # Safe area + Shell
+├── pages.js                   # The pages and the views inside each (mirrors web src/pages.ts)
+├── state/useAppData.js        # Shared data and every change to a todo task, with its syncs
+├── theme/useTheme.js          # System, light or dark: the choice and where it is kept
+├── theme/index.js             # Design tokens: light and dark colours, type ramp, spacing, radii, shadows, tab-bar clearance
 ├── screens/
-│   ├── TodoScreen.js          # Todo tab incl. view chips + reminder sync
-│   ├── DreamScreen.js         # Dream tab: the board, then the affirmations
-│   ├── JournalScreen.js       # One journal page per day: pointers + notes, B/U/S, page turns
-│   ├── CallsScreen.js         # Biweekly/Monthly call list (backend-synced)
-│   └── CounterScreen.js       # Mada counter with the 108-bead ring
+│   ├── Shell.js               # Sky, tab bar, banners, moments, pages and dialogs
+│   └── JournalScreen.js       # One journal page per day: pointers + notes, B/U/S, page turns
 ├── components/
 │   ├── ui/                    # UI kit: Sheet, ActionSheet, Button, IconButton, Checkbox, Chip,
-│   │                          #   SegmentedControl, Badge, Card, ScreenHeader, TextField, Banner,
+│   │                          #   SegmentedControl, Dropdown, Badge, Card, Block, Choices, TextField, Banner,
 │   │                          #   Skeleton, Empty/Loading/Error states, ProgressBar, Avatar,
 │   │                          #   useKeyboardOverlap (Android keyboard padding, see Notes)
-│   ├── TabBar.js              # Floating tab bar (active tab labelled)
+│   ├── TabBar.js              # Floating tab bar: five pages and More
+│   ├── PageScroll.js          # The scrolling body of every page (pull to refresh, keyboard)
+│   ├── Sky.js  Pop.js         # The sunrise with its beads and the Next bar
+│   ├── Moment.js              # A milestone or a finished project, shown once
+│   ├── Mala.js                # A habit's 108 beads
+│   ├── MonthCalendar.js       # The month grid of the Journal and Time away
 │   ├── NotesField.js          # Task notes field: B / U toolbar (toggleMarker) + formatted preview
 │   ├── FormattedText.js       # **bold** / __underline__ / ~~strike~~ markup as nested <Text> (notes, journal)
-│   ├── JournalCalendar.js     # Journal "Pick a page" month sheet; dots mark written days (GET /journal range)
+│   ├── JournalMonth.js        # The month under the page: a bar per day, longer the more was kept
+│   ├── JournalEvening.js      # What made today work, and tomorrow's first task
 │   ├── TaskCard.js  AddTaskModal.js  EditTaskModal.js
 │   ├── ReorderableList.js     # Any list that reorders by row grips, rows kept within their group (PanResponder + Animated; mirrors web ReorderableList)
 │   ├── CollapseToggle.js      # Expand/collapse chevron at the far right of a section (Tasks, By date, Goals, Projects, Events) + useCollapsedSections; mirrors web SectionToggle
 │   ├── DragGrip.js            # The drag-vertical grip every reorderable row starts with
-│   ├── TodayList.js           # Today view: grip + checkbox + name rows of tasks due today/overdue
-│   ├── AddButton.js           # Shared icon-only "+" (sits beside the screen title)
+│   ├── TodayList.js           # Today view: task rows of what is due today/overdue, then Done today
+│   ├── TodayAside.js          # Affirmation, coming up, habit week, fresh-start line
+│   ├── TaskList.js            # To do: headers or dates, and the plan alerts
+│   ├── HabitSheets.js         # A detail or a count beside a habit done today
+│   ├── CountForm.js  CounterPanel.js  # The two numbers of a day; average, totals, history
+│   ├── DateField.js           # Date and time rows with a picker
+│   ├── NameSheet.js  PhotoSheet.js  # Small sheets: one name; what a picture stands for
+│   ├── AwayCalendar.js        # Trips, on-call and due tasks on one month
+│   ├── RemindersPanel.js      # Reminder switches and times
+│   ├── MakeUpTickModal.js     # "Did you do yesterday's too?"
+│   ├── CallsSection.js        # Biweekly/Monthly call list
+│   ├── AddButton.js           # Shared icon-only "+" (right of the part it adds to)
 │   ├── HeaderModal.js  ConfirmModal.js  EcdPicker.js
-│   ├── DreamBoard.js          # Vision board grid + swipeable full-screen photo viewer (AsyncStorage)
+│   ├── DreamBoard.js          # Pictures (ImageKit, or still on the phone), affirmations, dreams to try
 │   ├── AffirmationsList.js    # Daily affirmations list (backend-synced)
 │   ├── AffirmationModal.js    # Add/edit (+ delete) affirmation sheet
 │   ├── CallModal.js           # Add/edit call modal (name + biweekly/monthly)
-│   ├── InsightsSection.js     # Insights view (stats + AI report + today's Journal)
+│   ├── InsightsSection.js     # Patterns, All time and Coach
 │   ├── VacationSection.js     # Vacation view (ranges + the re-date list)
 │   ├── VacationModal.js       # Book/edit a vacation (two inclusive dates)
 │   ├── RedateModal.js         # Move one task out of a vacation to a picked day
 │   ├── OnCallSection.js       # On-call view (agenda of shifts + off-call gaps)
 │   ├── OnCallModal.js         # Add/edit shift bottom sheet (quick add, type, times)
-│   ├── EventsSection.js  EventModal.js  ScheduleEventModal.js   # Events view
-│   ├── LifeEventsSection.js  LifeEventModal.js                   # Life Events view
+│   ├── EventsSection.js  EventModal.js  ScheduleEventModal.js   # Lists view
+│   ├── LifeEventsSection.js  LifeEventModal.js                   # Dates to remember
 │   ├── GoalsSection.js  GoalModal.js  AddStepModal.js            # Goals view
 │   ├── StepDaysModal.js                                         # habit weekday picker
 │   └── ProjectsSection.js  ProjectModal.js  ProjectTaskModal.js # Projects view
@@ -449,12 +507,22 @@ Shleeji/
 │   ├── projects.js            # /projects CRUD (long term projects)
 │   ├── vacations.js           # /vacations CRUD + /status + the re-date task list
 │   ├── oncall.js              # /oncall CRUD (on-call shifts; never affects tasks)
-│   ├── restart.js             # GET /restart (latest history wipe) + POST /restart
+│   ├── restart.js             # GET /restart (latest fresh start) + POST /restart
+│   ├── counts.js              # /counts CRUD (day totals and 10-minute averages)
+│   ├── photos.js              # /photos, and the direct upload to ImageKit
+│   ├── dreams.js              # /dreams CRUD (dreams to try)
+│   ├── reminders.js           # /reminders (switches and times)
 │   ├── journal.js             # /journal/:date get/save/delete, range list
-│   └── insights.js            # /insights/stats, /insights/latest, /insights/generate
+│   └── insights.js            # /insights/stats, /latest, /generate, /alltime, /history
 └── utils/
     ├── ecd.js                 # ECD due-today/date-key helpers
-    ├── today.js               # todayTasks — which tasks Today lists (mirrors web utils/today.ts)
+    ├── today.js               # todayTasks / doneTodayTasks — which tasks Today lists (mirrors web utils/today.ts)
+    ├── progress.js            # live streaks and beads, milestones, habit week (mirrors web utils/progress.ts)
+    ├── sunrise.js             # where the sun and beads stand, the day's line, moments (mirrors web)
+    ├── counts.js              # averages, totals, the words beside a habit (mirrors web)
+    ├── patterns.js            # misses by weekday, the small change, smaller days (mirrors web)
+    ├── planner.js             # calendar, coming up, plan alerts, spreading (mirrors web)
+    ├── lists.js               # put a list's items in the todo under its header
     ├── reorder.js             # drag-to-reorder arithmetic: done/undone bounds, drop index, row shifts (mirrors web utils/reorder.ts)
     ├── restart.js             # Today's quote + "Restarted from …" line: date label, day count, encouragement (mirrors web utils/restart.ts)
     ├── daySummary.js          # Insights Journal groups and their plain text for Copy (mirrors web utils/daySummary.ts)
@@ -465,7 +533,8 @@ Shleeji/
     ├── journal.js             # journal date keys, day/week numbers, save body (mirrors web utils/journal.ts)
     ├── journalMarkup.js       # **bold** / __underline__ / ~~strike~~ markers + toggleMarker, for journal + task notes (mirrors web utils/journalMarkup.ts)
     ├── oncall.js              # on-call shift maths, quick-add parser, agenda + gap wording (mirrors web utils/oncall.ts)
-    └── notifications.js       # 8:30 AM / 4:00 PM daily reminders (silent on vacation days)
+    ├── reminders.js           # what each reminder says and when; cached settings
+    └── notifications.js       # schedules them as local notifications
 ├── __tests__/                 # Jest + React Native Testing Library suites
 └── jest.setup.js              # Global test mocks (AsyncStorage, safe area, icons, keep-awake…)
 ```
@@ -500,10 +569,10 @@ npm run test:watch   # re-run on save
 ```
 
 Tests use `jest-expo` and React Native Testing Library and live in
-`__tests__/`: the UI kit, the ECD/date helpers, the drag-to-reorder arithmetic (`reorder`) and list (`ReorderableList`, incl. drops after a reorder), the Today task filter (`today`), the restart line helpers and API (`restart`, `api/restart`), the habit-streak lookup (`goalSync`), the journal markers, date helpers and API modules (`journalMarkup`, `journal`, `api/journal`, and `api/tasks`' journal date on done), TaskCard, TodayList and the task forms,
-every screen (Todo, Dream with its board and affirmations, Journal, Calls, Counter), every Todo panel
-(Insights, Events, Life Events, Goals, Projects, Vacation, On-call) and tab
-navigation. All API modules are mocked per test file, so **tests never
+`__tests__/`: the UI kit, the ECD/date helpers, the drag-to-reorder arithmetic (`reorder`) and list (`ReorderableList`, incl. drops after a reorder), the Today task filter (`today`), its progress and streak helpers (`progress`, `sunrise`), counts, patterns, the planner, reminders and their scheduling (`reminders`, `notifications`), the newer API modules (`api/board`, incl. the ImageKit upload), the restart line helpers and API (`restart`, `api/restart`), the habit-streak lookup (`goalSync`), the journal markers, date helpers and API modules (`journalMarkup`, `journal`, `api/journal`, and `api/tasks`' journal date on done), TaskCard, TodayList and the task forms,
+the Dream Board, Counter, Reminders, Calls, the sunrise, beads, calendars and
+tab bar (`SkyAndBeads`), every other panel, the Journal, and the shell with its
+pages, Next bar, moments and dialogs (`screens/Shell`). All API modules are mocked per test file, so **tests never
 touch a backend**. They query by role and accessible label, the way a
 screen reader would, so a control without a label fails its test.
 
@@ -520,7 +589,7 @@ Builds and OTA updates always use the production backend and data
 
 ## Notes
 
-- The Journal tab requires the backend to be deployed with the `/journal`
+- The Journal requires the backend to be deployed with the `/journal`
   endpoints (pages with `habits` / `achieved` / `notes`, and `journalDate` on
   `PUT /tasks/:id`); until then it shows "Failed to load" with Retry. A
   backend still on the old `shortTasks` / `longTasks` shape would show those
@@ -528,9 +597,13 @@ Builds and OTA updates always use the production backend and data
 - Ticking a task done sends the phone's local date as `journalDate`, so the
   task lands on the page for the day you ticked it.
 
-- The Insights tab requires the backend to be deployed with the `/archive` and
+- Insights requires the backend to be deployed with the `/archive` and
   `/insights` endpoints; "Generate now" additionally needs `GEMINI_API_KEY`
   configured on the server.
+- The Counter, dreams, pictures, reminders, All time and earlier coach reports
+  need the backend version that serves `/counts`, `/dreams`, `/photos`,
+  `/reminders`, `/insights/alltime` and `/insights/history`. Pictures also need
+  the ImageKit keys on the backend; without them new ones stay on the phone.
 - The Goals view requires the backend to be deployed with the `/goals`
   endpoints (it shows an error banner until then).
 - The Projects view requires the backend to be deployed with the `/projects`
@@ -541,16 +614,12 @@ Builds and OTA updates always use the production backend and data
   `/lifeevents` endpoints (it shows an error banner until then). The yearly
   todo task is created by the backend's cron on the event's day, and the
   cron marks the event done when it deletes the finished todo task.
-- The Dream tab's affirmations require the backend to be deployed with the
-  `/affirmations` endpoints (that section shows an inline error with Retry
-  until then; the board above keeps working, since photos are local).
-- The Calls tab requires the backend to be deployed with the `/calls`
-  endpoints (it shows an error state with Retry until then). The "called"
-  checkmarks are reset by the backend's nightly cron — biweekly people on
-  the 15th, everyone on the last day of the month.
-- Counter and Dream data persist locally in AsyncStorage (not synced to the
-  backend); Affirmations and Calls are stored in the backend and sync with
-  the web app.
+- Affirmations and Calls need the `/affirmations` and `/calls` endpoints; each
+  shows its own inline error until then, and the rest of the page keeps working.
+- Kept in AsyncStorage: pictures not uploaded yet (`dreamPhotos`), the last
+  reminder settings, the theme choice (`tah-theme`), and the old tap counter's
+  total until you save or drop it.
+  Everything else lives in the backend and syncs with the web app.
 - **Keyboard on Android (edge-to-edge)**: the window isn't resized for the
   keyboard, and RN's `KeyboardAvoidingView` misbehaves there (after the
   keyboard hid it kept the navigation bar's height as padding, so a sheet
@@ -566,8 +635,8 @@ Builds and OTA updates always use the production backend and data
   on-screen keyboard appears (with `yes` the Mac keyboard counts as a physical
   one and Gboard hides). Typing through `adb shell input` can also flip Gboard
   into its physical-keyboard toolbar until it restarts.
-- The Dream tab (board and affirmations) prevents the phone from auto-locking while it is the active
-  tab (`expo-keep-awake`); normal auto-lock resumes as soon as you switch to
-  another tab or leave the app.
-- The redesign added no native modules (no new Expo packages), so it ships as
+- The Dream Board keeps the phone from auto-locking while it is open
+  (`expo-keep-awake`); normal auto-lock resumes as soon as you leave it.
+- The redesign added no native modules (no new Expo packages), so it can ship as
   an OTA update (`npm run publish`) — no new native build is needed.
+  `@react-navigation/*` is no longer used and can go with the next native build.

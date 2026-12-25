@@ -3,7 +3,7 @@ import { View, Text, Pressable, StyleSheet } from "react-native";
 import { TextField, FieldLabel } from "./ui";
 import FormattedText from "./FormattedText";
 import { plainText, toggleMarker } from "../utils/journalMarkup";
-import { colors, radii, spacing, type, HIT_TARGET } from "../theme";
+import { colors, radii, spacing, type, HIT_TARGET, themed } from "../theme";
 
 const STYLE_BUTTONS = [
   { style: "b", label: "B", name: "Bold" },
@@ -94,7 +94,7 @@ const NotesField = forwardRef(function NotesField(
 
 export default NotesField;
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   wrap: { marginBottom: spacing.lg },
   header: {
     flexDirection: "row",
@@ -131,4 +131,4 @@ const styles = StyleSheet.create({
   },
   previewLabel: { ...type.caption, color: colors.textSecondary, marginBottom: 2 },
   previewText: { ...type.body, color: colors.text },
-});
+}));

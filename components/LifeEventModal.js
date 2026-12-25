@@ -8,7 +8,7 @@ import {
   TextField,
   FieldLabel,
 } from "./ui";
-import { colors, radii, spacing, type, HIT_TARGET } from "../theme";
+import { colors, radii, spacing, type, HIT_TARGET, themed } from "../theme";
 
 // Max day per month (1-indexed); Feb 29 is allowed — the backend cron fires
 // it on Feb 28 in non-leap years.
@@ -174,7 +174,7 @@ export default function LifeEventModal({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   monthRow: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -217,4 +217,4 @@ const styles = StyleSheet.create({
     ...type.footnote,
     marginBottom: spacing.sm,
   },
-});
+}));

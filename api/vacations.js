@@ -49,7 +49,10 @@ export const create = (body) =>
     body: JSON.stringify(body),
   });
 
-/** PUT /vacations/:id — corrects a vacation's dates or note */
+/**
+ * PUT /vacations/:id — corrects dates or note; `packLists` (event ids) and
+ * `packed: true` record that its packing lists are in the todo
+ */
 export const update = (id, body) =>
   apiFetch(`/vacations/${id}`, {
     method: "PUT",

@@ -133,3 +133,105 @@ export function shiftIndent(levels, i, delta) {
   const ceiling = i === 0 ? 0 : Math.min(MAX_INDENT, levels[i - 1] + 1);
   return Math.max(0, Math.min(levels[i] + delta, ceiling));
 }
+
+/* ── Saving a page that may have changed elsewhere ───────────────────── */
+
+/** A line as the server stores it: its text trimmed, its level kept. */
+const storedLine = (line) => {
+  const { level, text } = splitIndent(line);
+  return joinIndent(level, text.trim());
+};
+
+const sameLines = (a, b) =>
+  a.length === b.length && a.every((l, i) => storedLine(l) === storedLine(b[i]));
+
+/** Whether two page bodies are stored as the same page. */
+export function samePage(a, b) {
+  return (
+    JOURNAL_SECTIONS.every(({ key }) => sameLines(a[key], b[key])) &&
+    a.notes.trimEnd() === b.notes.trimEnd()
+  );
+}
+
+/**
+ * What to send for a page: only the parts that differ from the page as last
+ * seen on the server, and for a list also what was seen (`base`). The server
+ * then keeps lines added to it since, such as a habit ticked on another
+ * device. Null when there is nothing to save.
+ */
+export function pageChanges(body, seen) {
+  const changes = {};
+  for (const { key } of JOURNAL_SECTIONS) {
+    if (sameLines(body[key], seen[key])) continue;
+    changes[key] = body[key];
+    changes.base = { ...changes.base, [key]: seen[key] };
+  }
+  if (body.notes.trimEnd() !== seen.notes.trimEnd()) changes.notes = body.notes;
+  return Object.keys(changes).length > 0 ? changes : null;
+}
+
+/**
+ * The lines on screen brought up to date with the stored list. Lines that
+ * stay keep their identity, so the caret stays where it is, and so do blank
+ * ones, which are never stored.
+ */
+export function adoptLines(lines, stored, create) {
+  const rest = [...lines];
+  const next = [];
+  for (const line of stored) {
+    const at = rest.findIndex((l) => storedLine(joinIndent(l.level, l.text)) === line);
+    if (at < 0) {
+      const { level, text } = splitIndent(line);
+      next.push(create(text, level));
+      continue;
+    }
+    const passed = rest.splice(0, at + 1);
+    next.push(...passed.filter((l, i) => i === at || isBlankMarkup(l.text)));
+  }
+  next.push(...rest.filter((l) => isBlankMarkup(l.text)));
+  return next.length > 0 ? next : [create("", 0)];
+}
+
+/* ── A detail beside a habit ─────────────────────────────────────────── */
+
+const plainText = (line) =>
+  splitIndent(line)
+    .text.replace(/\*\*|__|~~/g, "")
+    .trim();
+
+/**
+ * What is written beside a habit on its Journal line ("Dhun - 785" → "785"),
+ * "" when the line is the bare name, null when the line is another habit's.
+ * The backend reads the same shape (`utils/journalHabits.js`).
+ */
+export function habitDetail(line, habitName) {
+  const text = plainText(line);
+  const name = habitName.trim();
+  if (text.toLowerCase() === name.toLowerCase()) return "";
+  if (!text.toLowerCase().startsWith(name.toLowerCase())) return null;
+  const rest = /^\s*[-–—:]\s*(.*)$/.exec(text.slice(name.length));
+  return rest ? rest[1].trim() : null;
+}
+
+/** The detail beside a habit anywhere in a day's lines; "" when there is none. */
+export function detailFor(lines, habitName) {
+  for (const line of lines) {
+    const detail = habitDetail(line, habitName);
+    if (detail) return detail;
+  }
+  return "";
+}
+
+/**
+ * A day's habit lines with `detail` beside the habit: its line is rewritten,
+ * or added when the day has none. An empty detail leaves the bare name.
+ */
+export function withHabitDetail(lines, habitName, detail) {
+  const text = detail.trim()
+    ? `${habitName.trim()} - ${detail.trim()}`
+    : habitName.trim();
+  const at = lines.findIndex((l) => habitDetail(l, habitName) !== null);
+  if (at < 0) return [...lines, text];
+  const { level } = splitIndent(lines[at]);
+  return lines.map((l, i) => (i === at ? joinIndent(level, text) : l));
+}

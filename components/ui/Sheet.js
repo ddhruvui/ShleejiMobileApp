@@ -14,7 +14,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Banner from "./Banner";
 import useKeyboardOverlap from "./useKeyboardOverlap";
-import { colors, radii, shadows, spacing, type } from "../../theme";
+import { colors, radii, shadows, spacing, type, themed } from "../../theme";
 
 const OFFSCREEN = 600;
 const DISMISS_DISTANCE = 110;
@@ -199,7 +199,7 @@ export function SheetActions({ children }) {
   return <View style={styles.actions}>{children}</View>;
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   root: {
     flex: 1,
     justifyContent: "flex-end",
@@ -263,4 +263,4 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: spacing.md,
   },
-});
+}));

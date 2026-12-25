@@ -1,7 +1,7 @@
 import React from "react";
 import { Pressable, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { colors, radii, HIT_TARGET, hitSlop } from "../../theme";
+import { colors, radii, HIT_TARGET, hitSlop, themed } from "../../theme";
 
 /**
  * Icon-only button with a guaranteed 44pt touch target. `label` is required —
@@ -10,14 +10,14 @@ import { colors, radii, HIT_TARGET, hitSlop } from "../../theme";
  * Variants: plain (no fill until pressed), tonal (soft brand), filled (brand),
  * danger (red glyph), muted (soft neutral fill), inverse (for dark viewers).
  */
-const VARIANTS = {
+const VARIANTS = themed(() => ({
   plain: { bg: "transparent", pressed: colors.surfaceMuted, fg: colors.textSecondary },
   muted: { bg: colors.surfaceMuted, pressed: colors.surfaceSunken, fg: colors.textSecondary },
   tonal: { bg: colors.primarySoft, pressed: colors.primaryBorder, fg: colors.primaryText },
   filled: { bg: colors.primary, pressed: colors.primaryPressed, fg: colors.onPrimary },
-  danger: { bg: "transparent", pressed: colors.dangerSoft, fg: colors.danger },
+  danger: { bg: "transparent", pressed: colors.dangerSoft, fg: colors.dangerText },
   inverse: { bg: "rgba(255,255,255,0.14)", pressed: "rgba(255,255,255,0.28)", fg: colors.white },
-};
+}));
 
 export default function IconButton({
   icon,
@@ -61,7 +61,7 @@ export default function IconButton({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   base: {
     alignItems: "center",
     justifyContent: "center",
@@ -69,4 +69,4 @@ const styles = StyleSheet.create({
   disabled: {
     opacity: 0.35,
   },
-});
+}));

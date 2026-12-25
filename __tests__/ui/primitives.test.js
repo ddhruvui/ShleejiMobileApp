@@ -9,6 +9,7 @@ import {
   SegmentedControl,
   Sheet,
   ActionSheet,
+  Dropdown,
   EmptyState,
   ErrorState,
   Banner,
@@ -29,7 +30,7 @@ describe("theme", () => {
   });
 
   it("defines one brand colour", () => {
-    expect(colors.primary).toBe("#4F46E5");
+    expect(colors.primary).toBe("#114C5A");
   });
 });
 
@@ -173,6 +174,31 @@ describe("ActionSheet", () => {
     fireEvent.press(screen.getByRole("button", { name: "Move up" }));
     expect(onClose).not.toHaveBeenCalled();
     expect(onMove).not.toHaveBeenCalled();
+  });
+});
+
+describe("Dropdown", () => {
+  it("names the current choice, ticks it in the list, and reports a new one", async () => {
+    const onChange = jest.fn();
+    render(
+      <Dropdown
+        label="View by"
+        testID="dd"
+        value="headers"
+        onChange={onChange}
+        options={[
+          { value: "headers", label: "Headers" },
+          { value: "date", label: "Date" },
+        ]}
+      />,
+    );
+    expect(screen.getByLabelText("View by: Headers")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Date" })).toBeNull();
+
+    fireEvent.press(screen.getByTestId("dd"));
+    expect(screen.getByRole("button", { name: "Headers", selected: true })).toBeTruthy();
+    fireEvent.press(screen.getByRole("button", { name: "Date", selected: false }));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("date"));
   });
 });
 

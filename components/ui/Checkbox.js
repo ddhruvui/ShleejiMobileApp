@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from "react";
 import { Animated, Pressable, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { colors, radii, HIT_TARGET } from "../../theme";
+import { colors, radii, HIT_TARGET, themed } from "../../theme";
 
 /**
  * Square checkbox (24pt box inside a 44pt touch target) with a small "pop"
@@ -10,11 +10,11 @@ import { colors, radii, HIT_TARGET } from "../../theme";
  * `mixed` (a select-all over a partly ticked list) fills the box with a dash
  * and announces "mixed".
  */
-const TONES = {
+const TONES = themed(() => ({
   primary: colors.primary,
   success: colors.success,
   accent: colors.accent,
-};
+}));
 
 export default function Checkbox({
   checked,
@@ -70,16 +70,16 @@ export default function Checkbox({
         ]}
       >
         {checked ? (
-          <Ionicons name="checkmark" size={16} color={colors.white} />
+          <Ionicons name="checkmark" size={16} color={tone === "success" ? colors.onTone : colors.white} />
         ) : mixed ? (
-          <Ionicons name="remove" size={16} color={colors.white} />
+          <Ionicons name="remove" size={16} color={tone === "success" ? colors.onTone : colors.white} />
         ) : null}
       </Animated.View>
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   hit: {
     width: HIT_TARGET,
     height: HIT_TARGET,
@@ -102,4 +102,4 @@ const styles = StyleSheet.create({
   disabled: {
     opacity: 0.4,
   },
-});
+}));

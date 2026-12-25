@@ -32,7 +32,10 @@ export const create = (body) =>
     body: JSON.stringify(body),
   });
 
-/** PUT /projects/:id — updates project name, tasks and/or priority */
+/**
+ * PUT /projects/:id — updates name, tasks and/or priority; `finished` puts the
+ * project on (true) or takes it off (false) the shelf in Goals
+ */
 export const update = (id, body) =>
   apiFetch(`/projects/${id}`, {
     method: "PUT",

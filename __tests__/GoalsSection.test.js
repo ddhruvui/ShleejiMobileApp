@@ -1,11 +1,11 @@
-import React, { createRef } from "react";
+import React from "react";
 import {
   render,
   screen,
   fireEvent,
   waitFor,
-  act,
   within,
+  act,
 } from "@testing-library/react-native";
 import GoalsSection from "../components/GoalsSection";
 import * as goalsApi from "../api/goals";
@@ -61,10 +61,18 @@ const READING = {
 const ONE_STEP = { _id: "h1", name: "One Step At A Time" };
 
 function renderPanel(props = {}) {
-  const addRef = createRef();
   const onTasksChanged = jest.fn();
-  render(<GoalsSection addRef={addRef} onTasksChanged={onTasksChanged} {...props} />);
-  return { addRef, onTasksChanged };
+  render(
+    <GoalsSection
+      onTasksChanged={onTasksChanged}
+      withToday={(_name, streak) => streak}
+      beadsOf={(name) => (name === "Wake up at 6" ? 43 : 0)}
+      isDoneToday={() => false}
+      counts={[]}
+      {...props}
+    />,
+  );
+  return { onTasksChanged };
 }
 
 /** Rows render in sorted (started-first) order; read the step names off them. */
@@ -139,6 +147,25 @@ describe("GoalsSection — rendering", () => {
     expect(screen.queryByText("0 of 0 under progress")).toBeNull();
   });
 
+  it("shows no flame for a streak of nothing", async () => {
+    insightsApi.getStats.mockResolvedValue({
+      habits: [
+        {
+          taskName: "Wake up at 6",
+          headerName: "One Step At A Time",
+          currentStreak: 0,
+          longestStreak: 9,
+          beads: 20,
+        },
+      ],
+    });
+    renderPanel();
+    await screen.findByText(HEALTH.name);
+    await act(async () => {}); // the streaks have arrived
+    expect(insightsApi.getStats).toHaveBeenCalled();
+    expect(screen.queryByLabelText(/Current streak/)).toBeNull();
+  });
+
   it("hides the streak badge silently when stats fail", async () => {
     insightsApi.getStats.mockRejectedValue(new Error("stats down"));
     renderPanel();
@@ -164,11 +191,11 @@ describe("GoalsSection — rendering", () => {
 });
 
 describe("GoalsSection — add goal", () => {
-  it("opens the sheet through addRef and creates the goal with pending steps", async () => {
-    const { addRef } = renderPanel();
+  it("opens the sheet with its Add button and creates the goal with pending steps", async () => {
+    renderPanel();
     await screen.findByText(HEALTH.name);
 
-    act(() => addRef.current.openAdd());
+    fireEvent.press(screen.getByRole("button", { name: "Add goal" }));
     expect(screen.getByText("Add goal")).toBeTruthy();
 
     // Add stays disabled until the goal has a name
@@ -197,10 +224,10 @@ describe("GoalsSection — add goal", () => {
 
   it("surfaces a failed create in a dismissible danger banner", async () => {
     goalsApi.create.mockRejectedValue(new Error("Name taken"));
-    const { addRef } = renderPanel();
+    renderPanel();
     await screen.findByText(HEALTH.name);
 
-    act(() => addRef.current.openAdd());
+    fireEvent.press(screen.getByRole("button", { name: "Add goal" }));
     fireEvent.changeText(screen.getByLabelText("Goal name"), "Read more");
     fireEvent.press(screen.getByRole("button", { name: "Add" }));
 
@@ -288,6 +315,7 @@ describe("GoalsSection — menus", () => {
     expect(screen.queryByRole("button", { name: "Move down" })).toBeNull();
     // Pending steps have no schedule to change yet
     expect(screen.queryByRole("button", { name: "Set days" })).toBeNull();
+    await act(async () => {}); // the streaks may still be on their way
   });
 
   it("never offers a grip move across the started/pending barrier", async () => {
@@ -377,7 +405,7 @@ describe("GoalsSection — step lifecycle", () => {
       expect(goalsApi.update).toHaveBeenCalledWith("g1", {
         steps: [
           HEALTH.steps[1],
-          { ...HEALTH.steps[0], status: "under_progress", days: ["Sun", "Sat"] },
+          { ...HEALTH.steps[0], status: "under_progress", days: ["Sun", "Sat"], cue: "" },
           HEALTH.steps[2],
         ],
       }),

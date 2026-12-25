@@ -3,14 +3,15 @@ import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Sheet from "./Sheet";
 import Button from "./Button";
-import { colors, radii, spacing, type } from "../../theme";
+import { colors, radii, spacing, type, themed } from "../../theme";
 
 /**
  * Overflow menu ("⋯") as a bottom sheet. Replaces rows of tiny inline icons:
  * each row keeps one obvious tap (open/edit) and secondary actions — move,
  * rename, delete — live here at full width.
  *
- * actions: [{ key, label, icon, onPress, destructive?, disabled?, hint? }]
+ * actions: [{ key, label, icon, onPress, destructive?, disabled?, hint?,
+ *   selected? }] — `selected` (a boolean) ticks the current choice in a picker.
  *
  * The chosen action runs *after* the sheet has closed: on iOS a second Modal
  * cannot present while the first is still dismissing, so we wait for the
@@ -55,7 +56,7 @@ export default function ActionSheet({ visible, title, subtitle, actions = [], on
     >
       <View style={styles.list}>
         {actions.map((a, i) => {
-          const tint = a.destructive ? colors.danger : colors.text;
+          const tint = a.destructive ? colors.dangerText : colors.text;
           return (
             <Pressable
               key={a.key || a.label}
@@ -64,7 +65,10 @@ export default function ActionSheet({ visible, title, subtitle, actions = [], on
               disabled={a.disabled}
               accessibilityRole="button"
               accessibilityLabel={a.label}
-              accessibilityState={{ disabled: !!a.disabled }}
+              accessibilityState={{
+                disabled: !!a.disabled,
+                ...(a.selected === undefined ? null : { selected: a.selected }),
+              }}
               style={({ pressed }) => [
                 styles.row,
                 i > 0 && styles.rowDivider,
@@ -84,6 +88,9 @@ export default function ActionSheet({ visible, title, subtitle, actions = [], on
                 <Text style={[styles.label, { color: tint }]}>{a.label}</Text>
                 {a.hint ? <Text style={styles.hint}>{a.hint}</Text> : null}
               </View>
+              {a.selected ? (
+                <Ionicons name="checkmark" size={20} color={colors.primaryText} />
+              ) : null}
             </Pressable>
           );
         })}
@@ -92,7 +99,7 @@ export default function ActionSheet({ visible, title, subtitle, actions = [], on
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   list: {
     backgroundColor: colors.surface,
     borderWidth: StyleSheet.hairlineWidth,
@@ -107,6 +114,7 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     minHeight: 56,
     paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
     backgroundColor: colors.surface,
   },
   rowDivider: {
@@ -137,4 +145,4 @@ const styles = StyleSheet.create({
     ...type.footnote,
     marginTop: 1,
   },
-});
+}));

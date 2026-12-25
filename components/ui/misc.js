@@ -1,11 +1,11 @@
 import React from "react";
 import { View, Text, StyleSheet } from "react-native";
-import { colors, radii, spacing, tintFor, type } from "../../theme";
+import { colors, radii, spacing, tintFor, type, themed } from "../../theme";
 
 /** Thin rounded progress bar (0..1). */
 export function ProgressBar({ value = 0, tone = "primary", height = 6, style, testID }) {
   const fill =
-    tone === "accent" ? colors.accent : tone === "success" ? colors.success : colors.primary;
+    tone === "accent" ? colors.accent : tone === "success" ? colors.success : colors.primaryText;
   const pct = Math.max(0, Math.min(1, value));
   return (
     <View
@@ -75,7 +75,7 @@ export function CountPill({ count, style }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   track: {
     backgroundColor: colors.surfaceSunken,
     overflow: "hidden",
@@ -118,4 +118,4 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: colors.textSecondary,
   },
-});
+}));

@@ -4,7 +4,6 @@ import {
   screen,
   fireEvent,
   waitFor,
-  act,
 } from "@testing-library/react-native";
 import LifeEventsSection from "../components/LifeEventsSection";
 import * as lifeEventsApi from "../api/lifeevents";
@@ -36,31 +35,32 @@ const LIFE_EVENTS = [
 ];
 
 function renderSection() {
-  const addRef = React.createRef();
   const onTasksChanged = jest.fn();
-  render(<LifeEventsSection onTasksChanged={onTasksChanged} addRef={addRef} />);
-  return { addRef, onTasksChanged };
+  render(<LifeEventsSection onTasksChanged={onTasksChanged} />);
+  return { onTasksChanged };
 }
 
 beforeEach(() => {
+  jest.useFakeTimers({ now: new Date(2026, 10, 9, 8, 0, 0) });
   jest.clearAllMocks();
   lifeEventsApi.getAll.mockResolvedValue(LIFE_EVENTS);
   lifeEventsApi.update.mockResolvedValue({});
   tasksApi.update.mockResolvedValue({});
 });
 
+afterEach(() => jest.useRealTimers());
+
 describe("LifeEventsSection", () => {
-  it("renders life events in server order with readable annual dates", async () => {
+  it("puts the next date first, and has something to tick only around its day", async () => {
+    lifeEventsApi.getAll.mockResolvedValue([LIFE_EVENTS[1], LIFE_EVENTS[0]]);
     renderSection();
-    expect(await screen.findByText("Mom's birthday")).toBeTruthy();
-    expect(screen.getByText("Anniversary")).toBeTruthy();
-    // "D/M" shown as "12 Nov" — the stored value is left as is
-    expect(screen.getByText("12 Nov")).toBeTruthy();
-    expect(screen.getByText("7 Mar")).toBeTruthy();
-    expect(screen.getByText("in todo")).toBeTruthy();
-    expect(
-      screen.getByRole("checkbox", { name: 'Mark "Anniversary" as not done' }),
-    ).toBeChecked();
+    await screen.findByText("Mom's birthday");
+    const rows = screen.getAllByTestId(/^lifeevent-l/).map((r) => r.props.accessibilityLabel);
+    expect(rows[0]).toMatch(/^Mom's birthday, In 3 days, Thursday, November 12, in todo$/);
+    // Ticked last March: that says nothing about the one that is coming
+    expect(rows[1]).toMatch(/^Anniversary, In 118 days, Sunday, March 7$/);
+    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+    expect(screen.getByTestId("lifeevent-when-l2")).toHaveTextContent("7Mar");
   });
 
   it("shows the empty state with the original wording", async () => {
@@ -91,33 +91,47 @@ describe("LifeEventsSection", () => {
     expect(onTasksChanged).toHaveBeenCalledTimes(1);
   });
 
+  it("shows a date ticked on its own day as done, without a linked task too", async () => {
+    lifeEventsApi.getAll.mockResolvedValue([
+      { _id: "l2", name: "Anniversary", date: "9/11", done: true, priority: 1 },
+    ]);
+    renderSection();
+    expect(
+      await screen.findByLabelText("Anniversary, done, Today, Monday, November 9"),
+    ).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: 'Mark "Anniversary" as not done' })).toBeChecked();
+  });
+
   it("toggles done without touching the todo when there is no linked task", async () => {
+    lifeEventsApi.getAll.mockResolvedValue([
+      { _id: "l2", name: "Anniversary", date: "9/11", done: false, priority: 1 },
+    ]);
     const { onTasksChanged } = renderSection();
     fireEvent.press(
-      await screen.findByRole("checkbox", { name: 'Mark "Anniversary" as not done' }),
+      await screen.findByRole("checkbox", { name: 'Mark "Anniversary" as done' }),
     );
     await waitFor(() =>
-      expect(lifeEventsApi.update).toHaveBeenCalledWith("l2", { done: false }),
+      expect(lifeEventsApi.update).toHaveBeenCalledWith("l2", { done: true }),
     );
     await waitFor(() => expect(lifeEventsApi.getAll).toHaveBeenCalledTimes(2));
     expect(tasksApi.update).not.toHaveBeenCalled();
     expect(onTasksChanged).not.toHaveBeenCalled();
   });
 
-  it("adds a life event through addRef.openAdd()", async () => {
+  it("adds a life event with its Add button", async () => {
     lifeEventsApi.create.mockResolvedValue({ _id: "l3" });
-    const { addRef } = renderSection();
+    renderSection();
     await screen.findByText("Mom's birthday");
 
-    act(() => addRef.current.openAdd());
+    fireEvent.press(screen.getByRole("button", { name: "Add life event" }));
 
     expect(
-      screen.getByRole("button", { name: "Add life event" }),
+      screen.getAllByRole("button", { name: "Add life event" }).at(-1),
     ).toBeDisabled();
     fireEvent.changeText(screen.getByLabelText("Life event"), " Dad's birthday ");
     fireEvent.press(screen.getByRole("button", { name: "November" }));
     fireEvent.press(screen.getByRole("button", { name: "12 November" }));
-    fireEvent.press(screen.getByRole("button", { name: "Add life event" }));
+    fireEvent.press(screen.getAllByRole("button", { name: "Add life event" }).at(-1));
 
     await waitFor(() =>
       expect(lifeEventsApi.create).toHaveBeenCalledWith({
@@ -130,15 +144,15 @@ describe("LifeEventsSection", () => {
 
   it("clamps the day when switching to a shorter month (Feb 29 allowed)", async () => {
     lifeEventsApi.create.mockResolvedValue({ _id: "l3" });
-    const { addRef } = renderSection();
+    renderSection();
     await screen.findByText("Mom's birthday");
 
-    act(() => addRef.current.openAdd());
+    fireEvent.press(screen.getByRole("button", { name: "Add life event" }));
     fireEvent.changeText(screen.getByLabelText("Life event"), "Leap day");
     fireEvent.press(screen.getByRole("button", { name: "31 January" }));
     fireEvent.press(screen.getByRole("button", { name: "February" }));
     expect(screen.queryByRole("button", { name: "30 February" })).toBeNull();
-    fireEvent.press(screen.getByRole("button", { name: "Add life event" }));
+    fireEvent.press(screen.getAllByRole("button", { name: "Add life event" }).at(-1));
 
     await waitFor(() =>
       expect(lifeEventsApi.create).toHaveBeenCalledWith({
@@ -178,28 +192,6 @@ describe("LifeEventsSection", () => {
       }),
     );
     expect(onTasksChanged).toHaveBeenCalledTimes(1);
-  });
-
-  it("moves a life event down from its grip (screen reader's Move down)", async () => {
-    renderSection();
-    const grip = await screen.findByLabelText("Reorder life event Mom's birthday");
-    // The first row can only go down
-    expect(grip.props.accessibilityActions.map((a) => a.name)).toEqual(["moveDown"]);
-    fireEvent(grip, "accessibilityAction", { nativeEvent: { actionName: "moveDown" } });
-    await waitFor(() =>
-      expect(lifeEventsApi.update).toHaveBeenCalledWith("l1", { priority: 1 }),
-    );
-  });
-
-  it("keeps the error banner after a failed move (the reload must not clear it)", async () => {
-    lifeEventsApi.update.mockRejectedValueOnce(new Error("Server down"));
-    renderSection();
-    const grip = await screen.findByLabelText("Reorder life event Mom's birthday");
-    const loads = lifeEventsApi.getAll.mock.calls.length;
-    fireEvent(grip, "accessibilityAction", { nativeEvent: { actionName: "moveDown" } });
-    expect(await screen.findByText("Action failed: Server down")).toBeTruthy();
-    await waitFor(() => expect(lifeEventsApi.getAll.mock.calls.length).toBe(loads + 1));
-    expect(screen.getByText("Action failed: Server down")).toBeTruthy();
   });
 
   it("opens the edit sheet when a row is tapped", async () => {

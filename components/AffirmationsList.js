@@ -5,7 +5,7 @@ import * as affirmationsApi from "../api/affirmations";
 import AffirmationModal from "./AffirmationModal";
 import ConfirmModal from "./ConfirmModal";
 import { Banner, Button, EmptyState, SkeletonList } from "./ui";
-import { colors, radii, spacing, tints, type } from "../theme";
+import { colors, radii, spacing, tints, type, themed } from "../theme";
 
 /**
  * Daily affirmations (backend `/affirmations`, synced with the web app):
@@ -139,7 +139,7 @@ export default function AffirmationsList({ addRef, onCountChange }) {
       // failure inline instead of taking over the whole tab.
       return (
         <View style={styles.errorCard}>
-          <Ionicons name="cloud-offline-outline" size={22} color={colors.danger} />
+          <Ionicons name="cloud-offline-outline" size={22} color={colors.dangerText} />
           <View style={styles.errorText}>
             <Text style={styles.errorTitle}>Failed to load: {error}</Text>
             <Text style={styles.errorHint}>Is the backend running?</Text>
@@ -218,7 +218,7 @@ export default function AffirmationsList({ addRef, onCountChange }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   empty: {
     backgroundColor: colors.surface,
     borderRadius: radii.lg,
@@ -264,4 +264,4 @@ const styles = StyleSheet.create({
     letterSpacing: -0.2,
     color: colors.text,
   },
-});
+}));

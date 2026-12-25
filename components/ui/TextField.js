@@ -1,6 +1,6 @@
 import React, { forwardRef, useState } from "react";
 import { View, Text, TextInput, StyleSheet, Platform } from "react-native";
-import { colors, radii, spacing, type } from "../../theme";
+import { colors, radii, spacing, type, themed } from "../../theme";
 
 /**
  * Labelled text input: label above, soft filled field, brand-coloured focus
@@ -68,7 +68,7 @@ export function FieldLabel({ children, style }) {
   return <Text style={[styles.label, style]}>{children}</Text>;
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   wrap: {
     marginBottom: spacing.lg,
   },
@@ -92,7 +92,7 @@ const styles = StyleSheet.create({
     ...Platform.select({ web: { outlineStyle: "none" }, default: {} }),
   },
   focused: {
-    borderColor: colors.primary,
+    borderColor: colors.primaryText,
     backgroundColor: colors.surface,
   },
   errored: {
@@ -113,4 +113,4 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs + 2,
     marginLeft: 2,
   },
-});
+}));

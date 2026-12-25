@@ -14,6 +14,12 @@ import {
   joinIndent,
   lineMarkers,
   shiftIndent,
+  habitDetail,
+  detailFor,
+  withHabitDetail,
+  pageChanges,
+  samePage,
+  adoptLines,
 } from "../../utils/journal";
 
 const blank = { habits: [], achieved: [], notes: "" };
@@ -132,5 +138,65 @@ describe("nesting", () => {
       "Project",
       "\t\tDates",
     ]);
+  });
+});
+
+describe("a detail beside a habit", () => {
+  it("is read from the habit's own line, whatever dash or style it has", () => {
+    expect(habitDetail("Dhun - 785", "Dhun")).toBe("785");
+    expect(habitDetail("**Dhun** – 785 in 10 min", "dhun")).toBe("785 in 10 min");
+    expect(habitDetail("Dhun", "Dhun")).toBe("");
+    // Another habit that only starts the same way
+    expect(habitDetail("Dhun evening - 5", "Dhun")).toBeNull();
+    expect(detailFor(["Read", "Eat fruit - apple"], "Eat fruit")).toBe("apple");
+    expect(detailFor(["Read"], "Eat fruit")).toBe("");
+  });
+
+  it("is written on that line, keeping its place, or added when there is none", () => {
+    expect(withHabitDetail(["Read", "\tDhun - 700"], "Dhun", " 785 ")).toEqual([
+      "Read",
+      "\tDhun - 785",
+    ]);
+    expect(withHabitDetail(["Dhun - 700"], "Dhun", "")).toEqual(["Dhun"]);
+    expect(withHabitDetail(["Read"], "Dhun", "785")).toEqual(["Read", "Dhun - 785"]);
+  });
+});
+
+describe("saving a page that may have changed elsewhere", () => {
+  test("sends only the parts that changed, with the list as last seen", () => {
+    const seen = { habits: ["Walk"], achieved: ["Groceries"], notes: "Quiet" };
+    expect(pageChanges({ ...seen, habits: ["Walk", "Dhun"] }, seen)).toEqual({
+      habits: ["Walk", "Dhun"],
+      base: { habits: ["Walk"] },
+    });
+    expect(pageChanges({ ...seen, notes: "Busy" }, seen)).toEqual({ notes: "Busy" });
+    expect(pageChanges({ habits: [], achieved: [], notes: "" }, seen)).toEqual({
+      habits: [],
+      achieved: [],
+      notes: "",
+      base: { habits: ["Walk"], achieved: ["Groceries"] },
+    });
+  });
+
+  test("space the server trims is not a change, a nesting level is", () => {
+    const seen = { habits: ["Walk", "\tfar"], achieved: [], notes: "Quiet" };
+    const spaced = { habits: ["Walk ", "\t far"], achieved: [], notes: "Quiet\n" };
+    expect(pageChanges(spaced, seen)).toBeNull();
+    expect(samePage(spaced, seen)).toBe(true);
+    expect(samePage({ ...seen, habits: ["Walk", "far"] }, seen)).toBe(false);
+  });
+
+  test("lines on screen keep their identity when the stored list is taken over", () => {
+    const line = (id, text, level = 0) => ({ id, text, level });
+    let n = 0;
+    const create = (text, level) => line(`new${++n}`, text, level);
+    const lines = [line("a", "Walk "), line("b", "Read"), line("c", "")];
+    expect(adoptLines(lines, ["Walk", "\tDhun"], create)).toEqual([
+      line("a", "Walk "),
+      line("new1", "Dhun", 1),
+      line("c", ""),
+    ]);
+    // Never without a line to write on
+    expect(adoptLines([line("a", "Walk")], [], create)).toEqual([line("new2", "")]);
   });
 });

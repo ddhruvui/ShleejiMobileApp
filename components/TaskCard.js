@@ -9,7 +9,7 @@ import { ActionSheet, Badge, Checkbox, IconButton } from "./ui";
 import { daysLabel, makeUpDayLabel, makeUpDayPhrase } from "../utils/goalSync";
 import { LEGACY_ORIGIN_NOTE } from "../utils/projectSync";
 import { addDaysToDateKey, isTaskDueToday, todayDateKey } from "../utils/ecd";
-import { colors, radii, spacing, type } from "../theme";
+import { colors, radii, spacing, type, themed } from "../theme";
 
 function getOrdinal(n) {
   const v = n % 100;
@@ -100,7 +100,7 @@ export default function TaskCard({
   onToggleDone,
   onEdit,
   onDelete,
-  // Replicate the task: TodoScreen opens the add-task sheet for the same
+  // Replicate the task: useAppData opens the add-task sheet for the same
   // header prefilled with its name, notes and due date. Offered only when
   // passed and the task isn't goal-managed (a second same-named habit would
   // break the goal's name link). Mirrors the web FE's "Copy task" button.
@@ -230,7 +230,7 @@ export default function TaskCard({
             {/* Habit streak, same badge the Goals view shows on the step this
                 task belongs to — counted over the days the task is due, so an
                 untouched off-day never breaks it. */}
-            {streak ? (
+            {streak && streak.current > 0 ? (
               <Badge
                 label={String(streak.current)}
                 icon="flame"
@@ -342,7 +342,7 @@ export default function TaskCard({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   card: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -364,7 +364,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     borderTopColor: "transparent",
     borderWidth: 1.5,
-    borderColor: colors.primary,
+    borderColor: colors.primaryText,
     backgroundColor: colors.surface,
   },
   grip: {
@@ -408,4 +408,4 @@ const styles = StyleSheet.create({
   more: {
     marginTop: 6,
   },
-});
+}));

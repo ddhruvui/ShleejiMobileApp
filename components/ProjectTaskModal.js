@@ -5,7 +5,7 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import { Sheet, SheetActions, Button, Chip, TextField, FieldLabel } from "./ui";
 import { dateShortcuts, formatDateToISO, prettyDateKey } from "./EcdPicker";
 import NotesField from "./NotesField";
-import { colors, radii, spacing, type, HIT_TARGET } from "../theme";
+import { colors, radii, spacing, type, HIT_TARGET, themed } from "../theme";
 import { todayDateKey } from "../utils/ecd";
 
 // Today's LOCAL date key — never `toISOString()`, which is the UTC date and
@@ -175,7 +175,7 @@ export default function ProjectTaskModal({
               <Ionicons
                 name="calendar-outline"
                 size={20}
-                color={colors.primary}
+                color={colors.primaryText}
               />
             </Pressable>
             {showDatePicker && (
@@ -210,7 +210,7 @@ export default function ProjectTaskModal({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   due: {
     marginBottom: spacing.lg,
   },
@@ -250,4 +250,4 @@ const styles = StyleSheet.create({
     ...type.footnote,
     flex: 1,
   },
-});
+}));

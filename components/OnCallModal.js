@@ -21,7 +21,7 @@ import {
   startMinutes,
 } from "../utils/oncall";
 import { addDaysToDateKey, formatDateKey } from "../utils/ecd";
-import { colors, radii, spacing, type as typography, HIT_TARGET } from "../theme";
+import { colors, radii, spacing, type as typography, HIT_TARGET, themed } from "../theme";
 
 /** "YYYY-MM-DD" → a local Date, parsed by component for timezone safety. */
 function parseKey(key) {
@@ -267,7 +267,7 @@ export default function OnCallModal({
                 <Text style={styles.dateText} numberOfLines={1}>
                   {shown}
                 </Text>
-                <Ionicons name="calendar-outline" size={20} color={colors.primary} />
+                <Ionicons name="calendar-outline" size={20} color={colors.primaryText} />
               </Pressable>
             </View>
           );
@@ -344,7 +344,7 @@ export default function OnCallModal({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   cancel: { flex: 1 },
   primary: { flex: 2 },
   mono: { fontFamily: MONO },
@@ -428,4 +428,4 @@ const styles = StyleSheet.create({
     color: colors.dangerText,
     marginBottom: spacing.sm,
   },
-});
+}));

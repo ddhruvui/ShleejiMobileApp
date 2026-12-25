@@ -181,6 +181,9 @@ describe("TaskCard", () => {
       ),
     ).toBeTruthy();
 
+    // …and a streak of nothing has no flame to show
+    expect(screen.queryByLabelText(/^Current streak/)).toBeNull();
+
     // …and the action itself lives in the menu, first
     fireEvent.press(screen.getByLabelText("More actions for Walk 20 min"));
     fireEvent.press(screen.getByRole("button", { name: "Make up Mon" }));

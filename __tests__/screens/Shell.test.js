@@ -1,14 +1,19 @@
 import React from "react";
 import { render, screen, fireEvent, waitFor, within, act } from "@testing-library/react-native";
-import { ScrollView } from "react-native";
-import TodoScreen, { todayLine } from "../../screens/TodoScreen";
+import { BackHandler, ScrollView } from "react-native";
+import Shell from "../../screens/Shell";
 import * as headersApi from "../../api/headers";
 import * as tasksApi from "../../api/tasks";
 import * as vacationsApi from "../../api/vacations";
 import * as restartApi from "../../api/restart";
 import * as onCallApi from "../../api/oncall";
+import * as countsApi from "../../api/counts";
+import * as goalsApi from "../../api/goals";
+import * as journalApi from "../../api/journal";
+import * as projectsApi from "../../api/projects";
 import { syncDailyReminders } from "../../utils/notifications";
 import { addDaysToDateKey, todayDateKey } from "../../utils/ecd";
+import { longDate } from "../../utils/planner";
 import { fetchOneStepStreaks, pauseAllStartedSteps } from "../../utils/goalSync";
 import {
   syncProjectTasksForTodoDone,
@@ -54,30 +59,55 @@ jest.mock("../../utils/lifeEventSync", () => ({
   unlinkLifeEventsForTodoTasks: jest.fn(() => Promise.resolve()),
 }));
 
-// Panels are tested on their own; here they only need to show up and expose
-// the add hook the title-bar "+" reaches into.
-const mockOpenAdd = jest.fn();
-const mockOpenRestart = jest.fn();
-// Each mocked panel's latest props, so a test can play the panel's callbacks
-const mockPanelProps = {};
-function mockPanel(label) {
+jest.mock("../../api/goals", () => ({ getAll: jest.fn(), update: jest.fn(() => Promise.resolve({})) }));
+jest.mock("../../api/projects", () => ({ update: jest.fn(() => Promise.resolve({})) }));
+jest.mock("../../api/lifeevents", () => ({ getAll: jest.fn(() => Promise.resolve([])) }));
+jest.mock("../../api/affirmations", () => ({ getAll: jest.fn(() => Promise.resolve([])) }));
+jest.mock("../../api/counts", () => ({
+  getAll: jest.fn(() => Promise.resolve([])),
+  create: jest.fn((body) => Promise.resolve({ _id: `c-${body.minutes}`, ...body })),
+  update: jest.fn(),
+}));
+jest.mock("../../api/reminders", () => ({ get: jest.fn(() => Promise.reject(new Error("offline"))) }));
+jest.mock("../../api/journal", () => ({
+  get: jest.fn(),
+  save: jest.fn(() => Promise.resolve({})),
+}));
+
+// Pages are tested on their own; here they only need to show up. Each mocked
+// page's latest props are kept, so a test can play its callbacks.
+const mockPageProps = {};
+function mockPage(label) {
   const React = require("react");
   const { Text } = require("react-native");
-  return function Panel(props) {
-    const { addRef, restartRef } = props;
-    mockPanelProps[label] = props;
-    React.useImperativeHandle(addRef, () => ({ openAdd: () => mockOpenAdd(label) }));
-    React.useImperativeHandle(restartRef, () => ({ openRestart: () => mockOpenRestart(label) }));
-    return <Text>{`${label} panel`}</Text>;
+  return function Page(props) {
+    mockPageProps[label] = props;
+    return <Text>{`${label} page`}</Text>;
   };
 }
-jest.mock("../../components/InsightsSection", () => mockPanel("Insights"));
-jest.mock("../../components/EventsSection", () => mockPanel("Events"));
-jest.mock("../../components/LifeEventsSection", () => mockPanel("Life Events"));
-jest.mock("../../components/GoalsSection", () => mockPanel("Goals"));
-jest.mock("../../components/ProjectsSection", () => mockPanel("Projects"));
-jest.mock("../../components/VacationSection", () => mockPanel("Vacation"));
-jest.mock("../../components/OnCallSection", () => mockPanel("On-call"));
+jest.mock("../../components/InsightsSection", () => mockPage("Insights"));
+jest.mock("../../components/EventsSection", () => mockPage("Lists"));
+jest.mock("../../components/LifeEventsSection", () => mockPage("Dates"));
+jest.mock("../../components/CallsSection", () => mockPage("Calls"));
+jest.mock("../../components/GoalsSection", () => mockPage("Goals"));
+jest.mock("../../components/DreamBoard", () => mockPage("Dream Board"));
+jest.mock("../../components/CounterPanel", () => mockPage("Counter"));
+jest.mock("../../components/ProjectsSection", () => mockPage("Projects"));
+jest.mock("../../components/VacationSection", () => mockPage("Trips"));
+jest.mock("../../components/OnCallSection", () => mockPage("On call"));
+jest.mock("../../components/RemindersPanel", () => mockPage("Reminders"));
+jest.mock("../../screens/JournalScreen", () => {
+  const Page = mockPage("Journal");
+  return function Journal(props) {
+    return (
+      <>
+        {props.top}
+        {props.notices}
+        <Page {...props} />
+      </>
+    );
+  };
+});
 
 const today = todayDateKey();
 const HEADERS = [
@@ -101,24 +131,39 @@ beforeEach(() => {
   tasksApi.getAll.mockImplementation((id) => Promise.resolve(TASKS[id]));
   vacationsApi.getStatus.mockResolvedValue({ onVacation: false });
   restartApi.getLatest.mockResolvedValue(null);
+  fetchOneStepStreaks.mockResolvedValue(null);
+  goalsApi.getAll.mockResolvedValue([]);
+  journalApi.get.mockImplementation((date) => Promise.resolve({ ...PAGE, date }));
 });
 
-// The tab opens on Today; most tests exercise the Tasks view.
+const PAGE = { habits: [], achieved: [], notes: "", worked: "", tomorrow: null };
+const tab = (key) => fireEvent.press(screen.getByTestId(`tab-${key}`));
+const view = (name) => fireEvent.press(screen.getByRole("tab", { name }));
+
+// The app opens on Today; most tests exercise the Tasks view.
 async function renderToday() {
-  render(<TodoScreen />);
+  render(<Shell />);
   await screen.findByText("Review roadmap");
 }
 
 async function renderTodo() {
   await renderToday();
-  fireEvent.press(screen.getByTestId("chip-tasks"));
+  tab("tasks");
   await screen.findByText("Work");
 }
 
-describe("TodoScreen — Today", () => {
+/** Pick a grouping from the Tasks view's "View by" dropdown. */
+async function viewTasksBy(label) {
+  fireEvent.press(screen.getByTestId("view-by"));
+  fireEvent.press(screen.getByRole("button", { name: label }));
+  // On iOS the choice runs once the sheet has closed
+  await screen.findByLabelText(`View by: ${label}`);
+}
+
+describe("Today", () => {
   it("opens on Today: open tasks due today or earlier, names only", async () => {
     await renderToday();
-    expect(screen.getByTestId("chip-today")).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /^Today/ })).toBeSelected();
     const list = screen.getByTestId("today-list");
     // Header order, then task order — the done and undated task stay off.
     expect(within(list).getAllByRole("checkbox").map((c) => c.props.accessibilityLabel)).toEqual([
@@ -127,22 +172,21 @@ describe("TodoScreen — Today", () => {
       'Mark "Walk 20 min" as done',
     ]);
     expect(screen.queryByText("Book flights")).toBeNull();
-    // No headers, dates, menus or add button on Today.
+    // No headers, dates or menus on Today.
     expect(screen.queryByText("Work")).toBeNull();
     expect(screen.queryByText(/^Overdue/)).toBeNull();
     expect(screen.queryByLabelText(/^More actions/)).toBeNull();
-    expect(screen.queryByLabelText(/^Add /)).toBeNull();
   });
 
-  it("shows the quote, and the restart line once the history has been wiped", async () => {
+  it("shows the quote, and the restart line after a fresh start", async () => {
     restartApi.getLatest.mockResolvedValue({ _id: "r1", date: addDaysToDateKey(today, -1) });
     await renderToday();
     expect(screen.getByTestId("today-quote")).toBeTruthy();
     expect(await screen.findByTestId("today-restart")).toBeTruthy();
-    expect(screen.getByText(" · Day 2")).toBeTruthy();
+    expect(screen.getByText(/· Day 2$/)).toBeTruthy();
   });
 
-  it("shows no restart line when there has never been a restart", async () => {
+  it("shows no restart line when there has never been one", async () => {
     await renderToday();
     await waitFor(() => expect(restartApi.getLatest).toHaveBeenCalled());
     expect(screen.queryByTestId("today-restart")).toBeNull();
@@ -152,75 +196,80 @@ describe("TodoScreen — Today", () => {
     await renderToday();
     tasksApi.getAll.mockImplementation((id) =>
       Promise.resolve(
-        id === "w" ? TASKS.w.map((t) => (t._id === "t1" ? { ...t, done: true } : t)) : TASKS[id],
+        id === "w"
+          ? TASKS.w.map((t) =>
+              t._id === "t1" ? { ...t, done: true, doneAt: new Date().toISOString() } : t,
+            )
+          : TASKS[id],
       ),
     );
     fireEvent.press(screen.getByRole("checkbox", { name: 'Mark "Review roadmap" as done' }));
+    // It counts at once, before the save comes back
+    expect(screen.getByLabelText("1 of 3 done today")).toBeTruthy();
     await waitFor(() => expect(tasksApi.update).toHaveBeenCalledWith("t1", { done: true }));
     await waitFor(() => expect(syncProjectTasksForTodoDone).toHaveBeenCalledWith("t1", true));
-    await waitFor(() => expect(screen.queryByText("Review roadmap")).toBeNull());
-    expect(screen.getByText("Fix flaky CI")).toBeTruthy();
+    // …and the row moves to Done today a moment later
+    const done = await screen.findByTestId("today-done");
+    expect(within(done).getByText("Review roadmap")).toBeTruthy();
+    const list = within(screen.getByTestId("today-list"));
+    expect(list.queryByText("Review roadmap")).toBeNull();
+    expect(list.getByText("Fix flaky CI")).toBeTruthy();
   });
 
-  it("stays on Today when its chip is tapped again, and returns from Tasks", async () => {
+  it("puts the row back when the save fails", async () => {
     await renderToday();
-    fireEvent.press(screen.getByTestId("chip-today"));
+    tasksApi.update.mockRejectedValueOnce(new Error("offline"));
+    fireEvent.press(screen.getByRole("checkbox", { name: 'Mark "Review roadmap" as done' }));
+    expect(screen.getByLabelText("1 of 3 done today")).toBeTruthy();
+    expect(await screen.findByText(/Action failed: offline/)).toBeTruthy();
+    expect(screen.getByLabelText("0 of 3 done today")).toBeTruthy();
+    expect(syncProjectTasksForTodoDone).not.toHaveBeenCalled();
+  });
+
+  it("stays on Today when its tab is tapped again, and returns from Tasks", async () => {
+    await renderToday();
+    tab("today");
     expect(screen.getByTestId("today-list")).toBeTruthy();
-    fireEvent.press(screen.getByTestId("chip-tasks"));
+    tab("tasks");
     expect(await screen.findByText("Work")).toBeTruthy();
-    fireEvent.press(screen.getByTestId("chip-today"));
+    tab("today");
     expect(screen.getByTestId("today-list")).toBeTruthy();
     expect(screen.queryByText("Work")).toBeNull();
+    await act(async () => {}); // each page change re-reads the quieter data
   });
 });
 
-describe("TodoScreen", () => {
-  it("shows today's date and how many open tasks are due today", async () => {
+describe("Tasks", () => {
+  it("sums up the list over it", async () => {
     await renderTodo();
-    expect(screen.getByText(`${todayLine()} · 2 due today`)).toBeTruthy();
+    expect(screen.getByTestId("task-summary")).toHaveTextContent("3 open · 3 due");
     expect(screen.getByText("Work")).toBeTruthy();
-    expect(screen.getByText("Overdue · " + addDaysToDateKey(today, -2).slice(5).replace("-", "/"))).toBeTruthy();
+    expect(
+      screen.getByText("Overdue · " + addDaysToDateKey(today, -2).slice(5).replace("-", "/")),
+    ).toBeTruthy();
   });
 
-  it("points the one title-bar + at whichever view is showing", async () => {
+  it("groups by headers by default and switches from the View by dropdown", async () => {
     await renderTodo();
-    expect(screen.getByLabelText("Add header")).toBeTruthy();
+    expect(screen.getByLabelText("View by: Headers")).toBeTruthy();
+    expect(screen.getByLabelText("Collapse Work")).toBeTruthy();
 
-    fireEvent.press(screen.getByTestId("chip-goals"));
-    expect(screen.getByText("Goals panel")).toBeTruthy();
-    fireEvent.press(screen.getByLabelText("Add goal"));
-    expect(mockOpenAdd).toHaveBeenCalledWith("Goals");
+    await viewTasksBy("Date");
+    expect(screen.getByText("Overdue")).toBeTruthy();
+    expect(screen.queryByLabelText("Collapse Work")).toBeNull();
 
-    fireEvent.press(screen.getByTestId("chip-insights"));
-    expect(screen.getByText("Insights panel")).toBeTruthy();
-    expect(screen.queryByLabelText(/^Add /)).toBeNull(); // nothing to add in Insights
+    // The choice survives a visit to Today
+    tab("today");
+    tab("tasks");
+    expect(screen.getByLabelText("View by: Date")).toBeTruthy();
 
-    fireEvent.press(screen.getByTestId("chip-insights")); // tap again → back to tasks
-    expect(screen.getByText("Review roadmap")).toBeTruthy();
-    expect(screen.getByLabelText("Add header")).toBeTruthy();
-  });
-
-  it("puts Restart in the title bar on Insights only, and refreshes after a restart", async () => {
-    render(<TodoScreen />);
-    await screen.findByText("Review roadmap");
-    expect(screen.queryByRole("button", { name: "Restart" })).toBeNull();
-
-    fireEvent.press(screen.getByTestId("chip-insights"));
-    fireEvent.press(screen.getByRole("button", { name: "Restart" }));
-    expect(mockOpenRestart).toHaveBeenCalledWith("Insights");
-
-    // The panel reports the wipe: Today's restart line is fetched again
-    const before = restartApi.getLatest.mock.calls.length;
-    await act(async () => mockPanelProps.Insights.onRestarted());
-    expect(restartApi.getLatest.mock.calls.length).toBe(before + 1);
-
-    fireEvent.press(screen.getByTestId("chip-goals"));
-    expect(screen.queryByRole("button", { name: "Restart" })).toBeNull();
+    await viewTasksBy("Headers");
+    expect(screen.getByLabelText("Collapse Work")).toBeTruthy();
   });
 
   it("groups open tasks by date into Today and Overdue, hiding done ones", async () => {
     await renderTodo();
-    fireEvent.press(screen.getByRole("tab", { name: "By date" }));
+    await viewTasksBy("Date");
     // "Today" is both the section label and the task's due badge
     expect(screen.getAllByText("Today").length).toBeGreaterThan(1);
     expect(screen.getByText("Overdue")).toBeTruthy();
@@ -233,7 +282,7 @@ describe("TodoScreen", () => {
     expect(screen.getByLabelText(/^Review roadmap, in Work/)).toBeTruthy();
   });
 
-  it("names no header on cards in the Lists view", async () => {
+  it("names no header on cards grouped by headers", async () => {
     await renderTodo();
     expect(screen.queryAllByTestId("task-header-tag")).toHaveLength(0);
   });
@@ -344,39 +393,6 @@ describe("TodoScreen", () => {
     expect(screen.queryByRole("button", { name: "Copy task" })).toBeNull();
   });
 
-  it("shows an active vacation and jumps to the Vacation view", async () => {
-    vacationsApi.getStatus.mockResolvedValue({
-      onVacation: true,
-      active: { dayOfVacation: 2, totalDays: 5, note: "Goa" },
-    });
-    await renderTodo();
-    const banner = await screen.findByTestId("vacation-banner");
-    expect(within(banner).getByText(/day 2 of 5 · Goa/)).toBeTruthy();
-    fireEvent.press(banner);
-    expect(screen.getByText("Vacation panel")).toBeTruthy();
-  });
-
-  it("puts a live dot on the Vacation chip while on vacation", async () => {
-    vacationsApi.getStatus.mockResolvedValue({
-      onVacation: true,
-      active: { dayOfVacation: 2, totalDays: 5, note: "Goa" },
-    });
-    await renderTodo();
-    expect(await screen.findByTestId("chip-vacation-dot")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Vacation, on vacation now" })).toBeTruthy();
-    expect(screen.queryByTestId("chip-onCall-dot")).toBeNull();
-  });
-
-  it("puts a live dot on the On-call chip while a shift is running", async () => {
-    onCallApi.getAll.mockResolvedValueOnce([
-      { _id: "s1", type: "primary", date: today, start: "00:00", end: "23:59", note: "" },
-    ]);
-    await renderTodo();
-    expect(await screen.findByTestId("chip-onCall-dot")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "On-call, on call now" })).toBeTruthy();
-    expect(screen.queryByTestId("chip-vacation-dot")).toBeNull();
-  });
-
   it("makes up a missed habit day and refreshes the streaks", async () => {
     fetchOneStepStreaks.mockResolvedValue({
       "walk 20 min": {
@@ -425,25 +441,24 @@ describe("TodoScreen", () => {
 
   it("offers Retry when the list can't load", async () => {
     headersApi.getAll.mockRejectedValueOnce(new Error("Network request failed"));
-    render(<TodoScreen />);
+    render(<Shell />);
     expect(await screen.findByText("Network request failed")).toBeTruthy();
     fireEvent.press(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("Review roadmap")).toBeTruthy();
   });
 
-  it("keeps the view chips and panels usable when the list can't load", async () => {
+  it("keeps the other pages usable when the list can't load", async () => {
     headersApi.getAll.mockRejectedValue(new Error("Network request failed"));
-    render(<TodoScreen />);
+    render(<Shell />);
     expect(await screen.findByText("Network request failed")).toBeTruthy();
-    expect(screen.queryByLabelText("Add header")).toBeNull();
-    fireEvent.press(screen.getByTestId("chip-goals"));
-    expect(screen.getByText("Goals panel")).toBeTruthy();
+    tab("goals");
+    expect(screen.getByText("Goals page")).toBeTruthy();
     expect(screen.queryByText("Network request failed")).toBeNull();
-    expect(screen.getByLabelText("Add goal")).toBeTruthy();
+    await act(async () => {});
   });
 });
 
-describe("TodoScreen — dialogs keep their failures", () => {
+describe("Tasks — dialogs keep their failures", () => {
   it("keeps Add task open with the error inside it", async () => {
     tasksApi.create.mockRejectedValueOnce(new Error("Server down"));
     await renderTodo();
@@ -487,17 +502,22 @@ describe("TodoScreen — dialogs keep their failures", () => {
   });
 });
 
-describe("TodoScreen — vacations and reminders", () => {
-  it("silences reminders for a trip booked in the Vacation view straight away", async () => {
+describe("Tasks — vacations and reminders", () => {
+  it("silences reminders for a trip as soon as it is booked", async () => {
     await renderTodo();
-    fireEvent.press(screen.getByTestId("chip-vacation"));
-    await screen.findByText("Vacation panel");
+    fireEvent.press(screen.getByTestId("tab-more"));
+    fireEvent.press(screen.getByRole("button", { name: "Time away" }));
+    await screen.findByText("Trips page");
     const trip = { _id: "v1", startDate: today, endDate: today, note: "" };
+    vacationsApi.getAll.mockResolvedValue([trip]);
     syncDailyReminders.mockClear();
-    act(() => mockPanelProps.Vacation.onVacationsChanged([trip]));
+    await act(() => mockPageProps.Trips.onVacationsChanged());
     await waitFor(() =>
-      expect(syncDailyReminders).toHaveBeenLastCalledWith(expect.any(Array), [trip]),
+      expect(syncDailyReminders).toHaveBeenLastCalledWith(
+        expect.objectContaining({ headers: expect.any(Array), vacations: [trip] }),
+      ),
     );
+    vacationsApi.getAll.mockResolvedValue([]);
   });
 
   it("pull-to-refresh also refreshes vacations and on-call shifts", async () => {
@@ -511,7 +531,7 @@ describe("TodoScreen — vacations and reminders", () => {
   });
 });
 
-describe("TodoScreen — drag to reorder", () => {
+describe("Tasks — drag to reorder", () => {
   // A one-finger touch at page y, as React Native's responder system reports
   // it (the PanResponder reads the gesture from touchHistory).
   const touch = (y, prevY, t) => ({
@@ -585,7 +605,7 @@ describe("TodoScreen — drag to reorder", () => {
       ),
     );
     await renderTodo();
-    fireEvent.press(screen.getByRole("tab", { name: "By date" }));
+    await viewTasksBy("Date");
     await screen.findByText("Review roadmap");
 
     const actions = (name) =>
@@ -715,7 +735,7 @@ describe("TodoScreen — drag to reorder", () => {
   });
 });
 
-describe("TodoScreen — collapsible sections", () => {
+describe("Tasks — collapsible sections", () => {
   it("starts every header open", async () => {
     await renderTodo();
     expect(screen.getByLabelText("Collapse Work").props.accessibilityState).toEqual({ expanded: true });
@@ -755,7 +775,7 @@ describe("TodoScreen — collapsible sections", () => {
 
   it("collapses and expands a By Date group, starting open", async () => {
     await renderTodo();
-    fireEvent.press(screen.getByRole("tab", { name: "By date" }));
+    await viewTasksBy("Date");
     await screen.findByText("Review roadmap");
     const toggles = screen.getAllByLabelText(/^Collapse /);
     expect(toggles.length).toBeGreaterThan(1);
@@ -768,5 +788,278 @@ describe("TodoScreen — collapsible sections", () => {
 
     fireEvent.press(screen.getByLabelText(`Expand ${label}`));
     expect(screen.getByLabelText(`Collapse ${label}`)).toBeTruthy();
+  });
+});
+
+describe("Pages", () => {
+  it("keeps every page a tap or two away", async () => {
+    await renderToday();
+    expect(screen.getByText(longDate(today))).toBeTruthy();
+
+    tab("tasks");
+    view("Projects");
+    expect(screen.getByText("Projects page")).toBeTruthy();
+    view("Lists");
+    expect(screen.getByText("Lists page")).toBeTruthy();
+    act(() => mockPageProps.Lists.onViewTodo());
+    expect(screen.getByTestId("task-summary")).toBeTruthy();
+
+    tab("goals");
+    expect(screen.getByText("Goals page")).toBeTruthy();
+    view("Dream Board");
+    expect(screen.getByText("Dream Board page")).toBeTruthy();
+    view("Counter");
+    expect(screen.getByText("Counter page")).toBeTruthy();
+
+    tab("insights");
+    expect(mockPageProps.Insights.view).toBe("patterns");
+    view("All time");
+    expect(mockPageProps.Insights.view).toBe("alltime");
+    view("Coach");
+    expect(mockPageProps.Insights.view).toBe("coach");
+
+    tab("journal");
+    expect(screen.getByText("Journal page")).toBeTruthy();
+
+    for (const [name, page] of [
+      ["People", "Calls page"],
+      ["Time away", "Trips page"],
+      ["Reminders", "Reminders page"],
+    ]) {
+      fireEvent.press(screen.getByTestId("tab-more"));
+      fireEvent.press(screen.getByRole("button", { name }));
+      expect(await screen.findByText(page)).toBeTruthy();
+    }
+    await act(async () => {});
+  });
+
+  it("goes back to Today first, and leaves the app from there", async () => {
+    const add = jest.spyOn(BackHandler, "addEventListener");
+    await renderToday();
+    expect(add).not.toHaveBeenCalled();
+    tab("goals");
+    const [, goBack] = add.mock.calls.at(-1);
+    act(() => expect(goBack()).toBe(true));
+    expect(screen.getByTestId("today-list")).toBeTruthy();
+    add.mockRestore();
+    await act(async () => {});
+  });
+
+  it("ticks the next task from any page, and the same sun moves", async () => {
+    await renderToday();
+    expect(screen.queryByTestId("next-bar")).toBeNull();
+    tab("goals");
+    expect(screen.getByLabelText("0 of 3 done today")).toBeTruthy();
+    expect(screen.getByTestId("next-bar")).toHaveTextContent("Next: Review roadmapDone");
+    tasksApi.getAll.mockImplementation((id) =>
+      Promise.resolve(
+        id === "w"
+          ? TASKS.w.map((t) =>
+              t._id === "t1" ? { ...t, done: true, doneAt: new Date().toISOString() } : t,
+            )
+          : TASKS[id],
+      ),
+    );
+    fireEvent.press(screen.getByRole("button", { name: "Done: Review roadmap" }));
+    expect(screen.getByLabelText("1 of 3 done today")).toBeTruthy();
+    expect(screen.getByTestId("next-bar")).toHaveTextContent("Next: Fix flaky CIDone");
+    await waitFor(() => expect(tasksApi.update).toHaveBeenCalledWith("t1", { done: true }));
+  });
+
+  it("asks about yesterday before the bar ticks a habit that can still be saved", async () => {
+    tasksApi.getAll.mockImplementation((id) => Promise.resolve(id === "o" ? TASKS.o : []));
+    fetchOneStepStreaks.mockResolvedValue({
+      "walk 20 min": {
+        current: 0,
+        longest: 4,
+        makeUp: { dueDate: "2026-11-30", restores: 4 },
+      },
+    });
+    render(<Shell />);
+    await screen.findByText("Walk 20 min");
+    tab("goals");
+    fireEvent.press(screen.getByRole("button", { name: "Done: Walk 20 min" }));
+    expect(tasksApi.update).not.toHaveBeenCalled();
+    fireEvent.press(await screen.findByRole("button", { name: "Yes, I did both" }));
+    await waitFor(() => expect(tasksApi.makeUp).toHaveBeenCalledWith("h1"));
+  });
+
+  it("puts what is open on the bar, and a dot on More during a trip or a shift", async () => {
+    await renderToday();
+    expect(screen.getByRole("tab", { name: "Today, 3 open" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Tasks, 3 open" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "More" })).toBeTruthy();
+    screen.unmount();
+
+    onCallApi.getAll.mockResolvedValueOnce([
+      { _id: "s1", type: "primary", date: today, start: "00:00", end: "23:59", note: "" },
+    ]);
+    await renderToday();
+    expect(await screen.findByRole("tab", { name: "More, on call now" })).toBeTruthy();
+    fireEvent.press(screen.getByTestId("oncall-banner"));
+    expect(screen.getByText("On call page")).toBeTruthy();
+    await act(async () => {});
+  });
+
+  it("shows an active trip on every page but Time away, where it leads", async () => {
+    vacationsApi.getStatus.mockResolvedValue({
+      onVacation: true,
+      active: { dayOfVacation: 2, totalDays: 5, note: "Goa" },
+    });
+    await renderToday();
+    const banner = await screen.findByTestId("vacation-banner");
+    expect(within(banner).getByText(/day 2 of 5 · Goa/)).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "More, on vacation now" })).toBeTruthy();
+    fireEvent.press(banner);
+    expect(screen.getByText("Trips page")).toBeTruthy();
+    expect(screen.queryByTestId("vacation-banner")).toBeNull();
+    await act(async () => {});
+  });
+
+  it("tells a fresh start to Today and the streaks", async () => {
+    await renderToday();
+    tab("insights");
+    await act(async () => {});
+    const before = restartApi.getLatest.mock.calls.length;
+    fetchOneStepStreaks.mockClear();
+    await act(async () => mockPageProps.Insights.onRestarted());
+    expect(restartApi.getLatest.mock.calls.length).toBe(before + 1);
+    expect(fetchOneStepStreaks).toHaveBeenCalled();
+  });
+});
+
+describe("Moments", () => {
+  const DHUN = { ...TASKS.o[0], _id: "h2", name: "Dhun" };
+  const doneNow = (t) => ({ ...t, done: true, doneAt: new Date().toISOString() });
+
+  it("stops for a milestone, and leads to its beads", async () => {
+    tasksApi.getAll.mockImplementation((id) => Promise.resolve(id === "o" ? [DHUN] : []));
+    fetchOneStepStreaks.mockResolvedValue({
+      dhun: { current: 6, longest: 6, makeUp: null, results: [], beads: 6 },
+    });
+    render(<Shell />);
+    fireEvent.press(await screen.findByRole("checkbox", { name: 'Mark "Dhun" as done' }));
+    const moment = await screen.findByTestId("moment");
+    expect(within(moment).getByText("7 days of Dhun")).toBeTruthy();
+    fireEvent.press(within(moment).getByRole("button", { name: "See its beads" }));
+    expect(screen.getByText("Goals page")).toBeTruthy();
+    expect(screen.queryByTestId("moment")).toBeNull();
+    await act(async () => {});
+  });
+
+  it("stops for a finished project, which goes on the shelf in Goals", async () => {
+    await renderToday();
+    tab("tasks");
+    view("Projects");
+    const project = {
+      _id: "p1",
+      name: "Kitchen shelves",
+      tasks: [{ name: "Buy wood", done: true }, { name: "Paint", done: true }],
+    };
+    await act(async () => mockPageProps.Projects.onProjectTicked(project));
+    expect(screen.getByText("Kitchen shelves is finished")).toBeTruthy();
+    fireEvent.press(screen.getByRole("button", { name: "Put it on the shelf" }));
+    await waitFor(() =>
+      expect(projectsApi.update).toHaveBeenCalledWith("p1", { finished: true }),
+    );
+    expect(await screen.findByText("Goals page")).toBeTruthy();
+  });
+
+  it("takes both counts of the day beside Dhun, kept apart", async () => {
+    tasksApi.getAll.mockImplementation((id) =>
+      Promise.resolve(id === "o" ? [doneNow(DHUN), TASKS.o[0]] : []),
+    );
+    fetchOneStepStreaks.mockResolvedValue({
+      dhun: { current: 6, longest: 6, makeUp: null, results: [] },
+    });
+    render(<Shell />);
+    fireEvent.press(await screen.findByRole("button", { name: "Add count for Dhun" }));
+    // The list is read again once both are saved
+    countsApi.getAll.mockImplementation(() =>
+      Promise.all(countsApi.create.mock.results.map((r) => r.value)),
+    );
+    const sheet = within(await screen.findByTestId("count-sheet"));
+    fireEvent.changeText(sheet.getByLabelText(/total/i), "2,400");
+    fireEvent.changeText(sheet.getByLabelText(/10-minute average/i), "785");
+    fireEvent.press(sheet.getByRole("button", { name: /^Save/ }));
+    await waitFor(() => expect(countsApi.create).toHaveBeenCalledTimes(2));
+    expect(countsApi.create.mock.calls.map(([c]) => [c.count, c.minutes])).toEqual(
+      expect.arrayContaining([
+        [2400, null],
+        [785, 10],
+      ]),
+    );
+    await waitFor(() => expect(screen.queryByTestId("count-sheet")).toBeNull());
+    expect(journalApi.save).toHaveBeenCalledWith(today, {
+      habits: ["Dhun - 2,400 total · 785 in 10 min"],
+      base: { habits: [] },
+    });
+  });
+});
+
+describe("Settling and adding", () => {
+  it("settles a task that keeps moving: today, a real date, or let go", async () => {
+    await renderToday();
+    tab("insights");
+    const decide = () => act(() => mockPageProps.Insights.onDecide({ taskId: "t2", times: 4 }));
+    decide();
+    const sheet = within(await screen.findByTestId("decide-sheet"));
+    expect(sheet.getByText("Moved 4 times. Time to choose.")).toBeTruthy();
+    fireEvent.press(sheet.getByRole("button", { name: "Do it today" }));
+    await waitFor(() =>
+      expect(tasksApi.update).toHaveBeenCalledWith(
+        "t2",
+        expect.objectContaining({ ecd: { type: "date", value: today } }),
+      ),
+    );
+    expect(await screen.findByTestId("today-list")).toBeTruthy();
+
+    tab("insights");
+    decide();
+    fireEvent.press(await screen.findByRole("button", { name: "Let it go" }));
+    expect(await screen.findByText('Delete task "Fix flaky CI"?')).toBeTruthy();
+    fireEvent.press(screen.getAllByRole("button", { name: "Cancel" }).at(-1));
+
+    decide();
+    fireEvent.press(await screen.findByRole("button", { name: "Give it a real date" }));
+    expect(await screen.findByText("Edit task")).toBeTruthy();
+  });
+
+  it("adds a task for today under a header picked in the sheet, keeping the words", async () => {
+    headersApi.getAll.mockResolvedValue([...HEADERS, { _id: "e", name: "Errands", priority: 2 }]);
+    tasksApi.getAll.mockImplementation((id) => Promise.resolve(TASKS[id] || []));
+    await renderToday();
+    fireEvent.press(screen.getByRole("button", { name: "Add a task for today" }));
+    fireEvent.changeText(screen.getByLabelText("Task name"), "Buy milk");
+    fireEvent.press(screen.getByRole("button", { name: "Errands" }));
+    expect(screen.getByLabelText("Task name").props.value).toBe("Buy milk");
+    // Habits belong to a goal, so their header is not on offer
+    expect(screen.queryByRole("button", { name: "One Step At A Time" })).toBeNull();
+    fireEvent.press(screen.getByRole("button", { name: "Add task" }));
+    await waitFor(() =>
+      expect(tasksApi.create).toHaveBeenCalledWith({
+        name: "Buy milk",
+        headerId: "e",
+        notes: "",
+        ecd: { type: "date", value: today },
+      }),
+    );
+  });
+
+  it("starts the day with what last night's page picked", async () => {
+    journalApi.get.mockImplementation((date) =>
+      Promise.resolve({
+        ...PAGE,
+        date,
+        tomorrow: date < today ? { name: "Walk 20 min", when: "After waking" } : null,
+      }),
+    );
+    await renderToday();
+    expect(await screen.findByTestId("today-first")).toHaveTextContent(
+      "Start with Walk 20 min. You said after waking.",
+    );
+    tab("goals");
+    expect(screen.getByTestId("next-bar")).toHaveTextContent("Next: Walk 20 minDone");
+    await act(async () => {});
   });
 });

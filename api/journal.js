@@ -10,7 +10,10 @@
  * Endpoints:
  *   GET    /journal?from&to   – pages with something written, oldest first
  *   GET    /journal/:date     – the day's page (blank if none)
- *   PUT    /journal/:date     – save { habits?, achieved?, notes? }
+ *   PUT    /journal/:date     – save { habits?, achieved?, notes?, worked?,
+ *                               tomorrow?: { name, when } | null, base? };
+ *                               `base` = the lists as last seen, so lines
+ *                               added since are kept
  *   DELETE /journal/:date     – clear the day's page
  *
  * Habits ticked done are captured server-side (api/tasks.js sends the local

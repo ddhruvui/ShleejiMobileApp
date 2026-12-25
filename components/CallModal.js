@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { StyleSheet, Text } from "react-native";
 import { Sheet, SheetActions, Button, TextField, FieldLabel, SegmentedControl } from "./ui";
-import { spacing, type } from "../theme";
+import { spacing, type, themed } from "../theme";
 
 // Hints match the web FE's CallModal
 const FREQUENCIES = [
@@ -80,6 +80,6 @@ export default function CallModal({ visible, call, onConfirm, onCancel, error })
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   hint: { ...type.footnote, marginTop: spacing.xs, marginBottom: spacing.lg },
-});
+}));

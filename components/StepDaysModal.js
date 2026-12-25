@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from "react";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { Sheet, SheetActions, Button, Chip, FieldLabel } from "./ui";
-import { colors, spacing, type, HIT_TARGET } from "../theme";
+import { Sheet, SheetActions, Button, Chip, FieldLabel, TextField } from "./ui";
+import { colors, spacing, type, HIT_TARGET, themed } from "../theme";
 import { WEEK_DAYS } from "../utils/goalSync";
 
 /** Picker order — Mon-first, matching the todo's weekly ECD strip. */
@@ -39,6 +39,8 @@ export default function StepDaysModal({
   /** "start" picks the schedule for a step about to begin; "edit" changes a
    *  step already under progress. */
   mode,
+  /** What the habit follows now, e.g. "after breakfast" */
+  initialCue = "",
   busy,
   onConfirm,
   onCancel,
@@ -46,12 +48,16 @@ export default function StepDaysModal({
   error,
 }) {
   const [days, setDays] = useState(initialDays || WEEK_DAYS);
+  const [cue, setCue] = useState(initialCue);
 
   // Reset only when the sheet opens: the parent builds `initialDays` afresh on
   // every render, so depending on it would drop the picked days on any
   // re-render (e.g. a failed save clearing the busy flag).
   useEffect(() => {
-    if (visible) setDays(initialDays || WEEK_DAYS);
+    if (visible) {
+      setDays(initialDays || WEEK_DAYS);
+      setCue(initialCue);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
@@ -88,7 +94,7 @@ export default function StepDaysModal({
           <Button
             title={mode === "start" ? "Start step" : "Save days"}
             size="lg"
-            onPress={() => onConfirm(selected)}
+            onPress={() => onConfirm(selected, cue.trim())}
             disabled={selected.length === 0}
             loading={!!busy}
             style={{ flex: 2 }}
@@ -146,11 +152,22 @@ export default function StepDaysModal({
             : `Due every ${selected.join(", ")}${goalName ? ` under "${goalName}"` : ""}. The streak counts only these days.`}
         </Text>
       </View>
+
+      <TextField
+        label="What does it follow? (optional)"
+        placeholder="after breakfast"
+        maxLength={80}
+        value={cue}
+        onChangeText={setCue}
+        returnKeyType="done"
+        helper="A habit tied to something you already do is easier to keep."
+        style={styles.cue}
+      />
     </Sheet>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   dowRow: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -194,7 +211,10 @@ const styles = StyleSheet.create({
     ...type.footnote,
     flex: 1,
   },
+  cue: {
+    marginTop: spacing.md,
+  },
   hintWarn: {
     color: colors.warningText,
   },
-});
+}));
