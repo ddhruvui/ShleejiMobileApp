@@ -53,12 +53,12 @@ export default function MakeUpTickModal({
           <Choice
             primary
             label="Yes, I did both"
-            hint={`Keeps your 🔥 ${restores}-day streak going`}
+            hint={`Keeps your streak and makes it 🔥 ${restores + 1}`}
             onPress={onConfirm}
           />
           <Choice
             label="No, just today"
-            hint="The streak starts again from today"
+            hint="The streak starts again at 1"
             onPress={onDecline}
           />
           <Text style={styles.note}>

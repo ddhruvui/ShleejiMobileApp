@@ -4,7 +4,6 @@ import {
   screen,
   fireEvent,
   waitFor,
-  act,
 } from "@testing-library/react-native";
 import ProjectsSection from "../components/ProjectsSection";
 import * as projectsApi from "../api/projects";
@@ -84,16 +83,16 @@ function pianoProject() {
 
 async function renderSection(props = {}) {
   const onTasksChanged = jest.fn();
-  const addRef = React.createRef();
   render(
     <ProjectsSection
       onTasksChanged={onTasksChanged}
-      addRef={addRef}
+      onProjectTicked={jest.fn()}
+      onShelve={jest.fn()}
       {...props}
     />,
   );
   await screen.findByText("Automated Stock Market");
-  return { onTasksChanged, addRef };
+  return { onTasksChanged };
 }
 
 async function openMenu(label) {
@@ -177,7 +176,7 @@ describe("ProjectsSection rendering", () => {
 
   it("shows the compact empty state with the original guidance", async () => {
     projectsApi.getAll.mockResolvedValue([]);
-    render(<ProjectsSection onTasksChanged={jest.fn()} addRef={React.createRef()} />);
+    render(<ProjectsSection onTasksChanged={jest.fn()} />);
     expect(await screen.findByText("No projects yet — add one!")).toBeTruthy();
     expect(
       screen.getByText(/A long term project \(e\.g\. "Automated Stock Market"\)/),
@@ -185,9 +184,68 @@ describe("ProjectsSection rendering", () => {
   });
 });
 
-describe("adding a project through addRef.openAdd()", () => {
+describe("a project's steps", () => {
+  const MANY = {
+    _id: "p9",
+    name: "Kitchen shelves",
+    priority: 9,
+    tasks: ["One", "Two", "Three", "Four", "Five"].map((name, i) => ({
+      name,
+      done: i === 4,
+      date: null,
+      notes: "",
+      todoTaskId: null,
+    })),
+  };
+  const useOnly = (project) => projectsApi.getAll.mockResolvedValue([project]);
+
+  it("shows only the next step of a long project until asked for all", async () => {
+    useOnly(MANY);
+    render(<ProjectsSection onTasksChanged={jest.fn()} />);
+    await screen.findByText("Kitchen shelves");
+    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+    expect(screen.getByRole("checkbox", { name: 'Mark "One" as done' })).toBeTruthy();
+    fireEvent.press(screen.getByRole("button", { name: "Show all 5 steps" }));
+    expect(screen.getAllByRole("checkbox")).toHaveLength(5);
+    fireEvent.press(screen.getByRole("button", { name: "Show only the next step" }));
+    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+  });
+
+  it("tells the shell about a tick, with the project as saved", async () => {
+    useOnly(MANY);
+    const saved = { ...MANY, tasks: MANY.tasks.map((t) => ({ ...t, done: true })) };
+    projectsApi.update.mockResolvedValue(saved);
+    const onProjectTicked = jest.fn();
+    render(<ProjectsSection onTasksChanged={jest.fn()} onProjectTicked={onProjectTicked} />);
+    fireEvent.press(await screen.findByRole("checkbox", { name: 'Mark "One" as done' }));
+    await waitFor(() => expect(onProjectTicked).toHaveBeenCalledWith(saved));
+  });
+
+  it("offers the shelf when every step is done, and hides shelved projects", async () => {
+    const done = { ...MANY, tasks: MANY.tasks.map((t) => ({ ...t, done: true })) };
+    projectsApi.getAll.mockResolvedValue([
+      done,
+      { ...MANY, _id: "p8", name: "Old project", finishedAt: "2026-11-01T00:00:00Z" },
+    ]);
+    const onShelve = jest.fn();
+    render(<ProjectsSection onTasksChanged={jest.fn()} onShelve={onShelve} />);
+    expect(await screen.findByText("Every step is done.")).toBeTruthy();
+    expect(screen.queryByText("Old project")).toBeNull();
+    // A long one folds, so the offer isn't below every finished step
+    expect(screen.queryByText(done.tasks[0].name)).toBeNull();
+    fireEvent.press(
+      screen.getByRole("button", { name: `Show all ${done.tasks.length} steps` }),
+    );
+    expect(screen.getByText(done.tasks[0].name)).toBeTruthy();
+    fireEvent.press(screen.getByRole("button", { name: "Hide the steps" }));
+    fireEvent.press(screen.getByRole("button", { name: "Put it on the shelf" }));
+    expect(onShelve).toHaveBeenCalledWith(expect.objectContaining({ _id: "p9" }));
+  });
+});
+
+describe("adding a project with its Add button", () => {
   it("opens the sheet, submits the trimmed name and reloads", async () => {
-    const { addRef } = await renderSection();
+    await renderSection();
     projectsApi.getAll.mockImplementation(() =>
       Promise.resolve([
         stockProject(),
@@ -196,7 +254,7 @@ describe("adding a project through addRef.openAdd()", () => {
       ]),
     );
 
-    act(() => addRef.current.openAdd());
+    fireEvent.press(screen.getByRole("button", { name: "Add project" }));
     expect(screen.getByText("Add project")).toBeTruthy();
     const add = screen.getByRole("button", { name: "Add" });
     expect(add).toBeDisabled();
@@ -213,10 +271,10 @@ describe("adding a project through addRef.openAdd()", () => {
   });
 
   it("keeps the sheet open and shows a dismissible banner when the save fails", async () => {
-    const { addRef } = await renderSection();
+    await renderSection();
     projectsApi.create.mockRejectedValueOnce(new Error("Network down"));
 
-    act(() => addRef.current.openAdd());
+    fireEvent.press(screen.getByRole("button", { name: "Add project" }));
     fireEvent.changeText(screen.getByLabelText("Project name"), "Write a novel");
     fireEvent.press(screen.getByRole("button", { name: "Add" }));
 

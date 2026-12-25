@@ -3,7 +3,6 @@ import React, {
   useEffect,
   useCallback,
   useRef,
-  useImperativeHandle,
 } from "react";
 import { StyleSheet, View, Text, Pressable } from "react-native";
 import * as projectsApi from "../api/projects";
@@ -17,6 +16,8 @@ import {
   ActionSheet,
   Badge,
   Banner,
+  BlockHead,
+  Button,
   Card,
   Checkbox,
   EmptyState,
@@ -27,9 +28,13 @@ import {
 import { todayDateKey } from "../utils/ecd";
 import { colors, radii, spacing, type } from "../theme";
 import CollapseToggle, { previewNames } from "./CollapseToggle";
+import AddButton from "./AddButton";
 import ReorderableList from "./ReorderableList";
 import DragGrip from "./DragGrip";
 import { targetPriority } from "../utils/reorder";
+
+/** A longer project opens on its next step only; the rest is a tap away. */
+const SHORT_PROJECT = 4;
 
 /**
  * The group a project task moves within (mirrors the web FE's `moveGroup`).
@@ -68,7 +73,17 @@ function dateBadge(task, today = todayDateKey()) {
   return null;
 }
 
-export default function ProjectsSection({ onTasksChanged, addRef, onDragStateChange }) {
+/**
+ * Long-term projects (mirrors web FE `ProjectsPanel`). `onProjectTicked(project)`
+ * gets the saved project after a step was ticked, `onShelve(project)` puts a
+ * finished one on the shelf in Goals, where finished projects live.
+ */
+export default function ProjectsSection({
+  onTasksChanged,
+  onProjectTicked,
+  onShelve,
+  onDragStateChange,
+}) {
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -85,16 +100,11 @@ export default function ProjectsSection({ onTasksChanged, addRef, onDragStateCha
   const [deleteProjectTarget, setDeleteProjectTarget] = useState(null);
   const [deleteTaskTarget, setDeleteTaskTarget] = useState(null);
 
-  // This panel has no toolbar of its own: TodoScreen's title-bar "+" opens the
-  // add-project modal through this handle while the Projects view is showing.
-  useImperativeHandle(addRef, () => ({
-    openAdd: () => setProjectModalState({ mode: "add" }),
-  }));
-
   const loadProjects = useCallback(async () => {
     try {
       const all = await projectsApi.getAll();
-      setProjects(all);
+      // Finished projects live on the shelf in Goals
+      setProjects(all.filter((p) => !p.finishedAt));
       setError(null);
     } catch (err) {
       setError(err.message);
@@ -212,8 +222,9 @@ export default function ProjectsSection({ onTasksChanged, addRef, onDragStateCha
   /* ── Task CRUD ── */
 
   const replaceTasks = async (project, tasks) => {
-    await projectsApi.update(project._id, { tasks });
+    const saved = await projectsApi.update(project._id, { tasks });
     await loadProjects();
+    return saved;
   };
 
   const handleSaveTask = async (draft) => {
@@ -335,12 +346,13 @@ export default function ProjectsSection({ onTasksChanged, addRef, onDragStateCha
         );
         todoTouched = true;
       }
-      await replaceTasks(
+      const saved = await replaceTasks(
         project,
         project.tasks.map((t, i) =>
           i === taskIndex ? { ...t, done, todoTaskId } : t,
         ),
       );
+      if (done) onProjectTicked(saved);
       setError(null);
       if (todoTouched) onTasksChanged();
     } catch (err) {
@@ -436,6 +448,12 @@ export default function ProjectsSection({ onTasksChanged, addRef, onDragStateCha
 
   return (
     <View>
+      <BlockHead title="Projects">
+        <AddButton
+          label="Add project"
+          onPress={() => setProjectModalState({ mode: "add" })}
+        />
+      </BlockHead>
       {error && (
         <Banner
           tone="danger"
@@ -471,12 +489,15 @@ export default function ProjectsSection({ onTasksChanged, addRef, onDragStateCha
           onAddTask={() => setTaskModalState({ project })}
           onRename={() => setProjectModalState({ mode: "edit", project })}
           onDelete={() => setDeleteProjectTarget(project)}
+          onShelve={() => onShelve(project)}
         >
+          {(tasks) => (
+          <>
           {/* Tasks reorder by their grip, never across the done/undone
               barrier (same as the todo) nor the dated/undated one the
               server enforces among undone tasks */}
           <ReorderableList
-            items={project.tasks}
+            items={tasks}
             getId={(task) => task.name}
             groupOf={moveGroup}
             getLabel={(task) => task.name}
@@ -510,6 +531,8 @@ export default function ProjectsSection({ onTasksChanged, addRef, onDragStateCha
             <Text style={styles.noTasksText}>
               No tasks yet — add the steps that get this project done.
             </Text>
+          )}
+          </>
           )}
         </ProjectCard>
       )}
@@ -591,7 +614,8 @@ export default function ProjectsSection({ onTasksChanged, addRef, onDragStateCha
 /**
  * One project as a card: the full name, a done/total meta line with a
  * progress bar, a grip at the left to reorder it, "+" to add a task and
- * "⋯" for the rest (rename, delete).
+ * "⋯" for the rest (rename, delete). `children(tasks)` renders the steps: a
+ * longer project opens on its next one only.
  */
 function ProjectCard({
   project,
@@ -599,6 +623,7 @@ function ProjectCard({
   onAddTask,
   onRename,
   onDelete,
+  onShelve,
   children,
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -607,6 +632,10 @@ function ProjectCard({
   const total = project.tasks.length;
   const doneCount = project.tasks.filter((t) => t.done).length;
   const progress = total > 0 ? `${doneCount}/${total} done` : null;
+  const finished = total > 0 && doneCount === total;
+  const foldable = total > SHORT_PROJECT;
+  const [expanded, setExpanded] = useState(false);
+  const showAll = !foldable || expanded;
 
   const menuActions = [
     {
@@ -689,7 +718,30 @@ function ProjectCard({
               testID={`toggle-project-${project._id}`}
             />
           </View>
-          {open ? children : null}
+          {/* Undone steps sort first, so the first row is the next step. A
+              long finished project folds to its "Put it on the shelf" alone. */}
+          {open && (showAll || !finished)
+            ? children(showAll ? project.tasks : project.tasks.slice(0, 1))
+            : null}
+          {open && foldable ? (
+            <Button
+              title={
+                !showAll
+                  ? `Show all ${total} steps`
+                  : finished
+                    ? "Hide the steps"
+                    : "Show only the next step"
+              }
+              variant="ghost"
+              onPress={() => setExpanded((all) => !all)}
+            />
+          ) : null}
+          {open && finished ? (
+            <View style={styles.finished}>
+              <Text style={styles.finishedText}>Every step is done.</Text>
+              <Button title="Put it on the shelf" size="sm" onPress={onShelve} />
+            </View>
+          ) : null}
         </View>
       </Card>
 
@@ -820,6 +872,18 @@ function ProjectTaskRow({
 }
 
 const styles = StyleSheet.create({
+  finished: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    padding: spacing.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.divider,
+  },
+  finishedText: {
+    ...type.callout,
+    flex: 1,
+  },
   // A section name that folds its section on tap: as wide as the text, so
   // the rest of the row doesn't react
   nameToggle: {

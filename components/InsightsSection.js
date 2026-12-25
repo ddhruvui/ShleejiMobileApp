@@ -1,12 +1,7 @@
-import React, {
-  useState,
-  useEffect,
-  useCallback,
-  useImperativeHandle,
-  useRef,
-} from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { StyleSheet, View, Text, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import * as goalsApi from "../api/goals";
 import * as insightsApi from "../api/insights";
 import * as restartApi from "../api/restart";
 import ConfirmModal from "./ConfirmModal";
@@ -14,37 +9,57 @@ import {
   Badge,
   Banner,
   BannerText,
+  Block,
   Button,
   Card,
   CountPill,
   EmptyState,
   IconButton,
+  ListRow,
   LoadingState,
   ProgressBar,
   SectionHeader,
+  TextField,
 } from "./ui";
-import { colors, spacing, type } from "../theme";
+import { HIT_TARGET, colors, spacing, type } from "../theme";
 import { todayDateKey } from "../utils/ecd";
 import { copyText } from "../utils/clipboard";
 import { journalGroups, journalText } from "../utils/daySummary";
+import {
+  fullDay,
+  keptTotals,
+  missesByWeekday,
+  smallChange,
+  smallerDays,
+  withSmaller,
+} from "../utils/patterns";
+import { longDate, monthTitle } from "../utils/planner";
+import { journalDateKey } from "../utils/journal";
+import { plural } from "../utils/sunrise";
 
 /**
- * Insights view: exact habit/task stats from the archive, plus the latest
- * AI coaching report with an on-demand "Generate now" button, and the
- * Journal: what got done today, grouped by header/project and written up in
- * plain language on request (mirrors the web FE's InsightsPanel).
- * Rendered inside TodoScreen's ScrollView when the Insights toggle is active.
+ * Insights, in three views (mirrors web FE `InsightsPanel`): Patterns (how each
+ * habit went, where the week slips, one small change to try, a fresh start),
+ * All time (totals that never go back to zero, what keeps moving and why) and
+ * Coach (today in words, written by itself, and every AI report).
  *
- * "Restart" wipes the history behind all of it (`POST /restart`, after a
- * confirmation): streaks, rates and reports start over from zero. Like the
- * web FE, the button sits in the header, top right — TodoScreen's title bar
- * opens the confirmation through `restartRef`. `onRestarted` lets TodoScreen
- * refresh what it reads from that history — Today's "Restarted from …" line
- * and the streak badges.
+ * "Start fresh" (`POST /restart`) begins the current streaks again and deletes
+ * nothing. `onRestarted` lets the shell refresh Today's line and the streak
+ * badges; `onDecide(task)` settles a task that keeps being moved, and
+ * `isOpenTask(id)` takes a settled one off the list.
  */
-export default function InsightsSection({ restartRef, onRestarted }) {
+export default function InsightsSection({
+  view,
+  goals,
+  onGoalsChanged,
+  onDecide,
+  isOpenTask,
+  onRestarted,
+}) {
   const [stats, setStats] = useState(null);
   const [insight, setInsight] = useState(null);
+  const [allTime, setAllTime] = useState(null);
+  const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState(null);
@@ -113,8 +128,9 @@ export default function InsightsSection({ restartRef, onRestarted }) {
   useEffect(() => {
     loadAll();
     loadDay();
+    insightsApi.getAllTime().then(setAllTime, (err) => setError(err.message));
+    insightsApi.getHistory().then(setHistory, () => {});
   }, [loadAll, loadDay]);
-
 
   const handleGenerate = async () => {
     setGenerating(true);
@@ -122,25 +138,36 @@ export default function InsightsSection({ restartRef, onRestarted }) {
     try {
       const fresh = await insightsApi.generate();
       setInsight(fresh);
+      setHistory(await insightsApi.getHistory());
     } catch (err) {
       setError(err.message);
     }
     setGenerating(false);
   };
 
-  // ── Restart: wipe the history and start fresh ──
+  // ── One small change: a lighter version of a habit on its hardest day ──
+  const [smallerText, setSmallerText] = useState("");
+  const saveSmaller = async (goalId, stepName, weekday, text) => {
+    const goal = goals.find((g) => g._id === goalId);
+    if (!goal) return;
+    try {
+      await goalsApi.update(goalId, {
+        steps: goal.steps.map((step) =>
+          step.name === stepName ? withSmaller(step, weekday, text) : step,
+        ),
+      });
+      setSmallerText("");
+      setError(null);
+      await onGoalsChanged();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  // ── A fresh start: streaks begin again, everything done stays ──
   const [confirmingRestart, setConfirmingRestart] = useState(false);
   const [restarting, setRestarting] = useState(false);
   const [restartError, setRestartError] = useState(null);
-
-  // This view has no toolbar of its own: TodoScreen's title-bar "Restart"
-  // opens the confirmation through this handle while Insights shows.
-  useImperativeHandle(restartRef, () => ({
-    openRestart: () => {
-      setRestartError(null);
-      setConfirmingRestart(true);
-    },
-  }));
 
   const handleRestart = async () => {
     if (restarting) return;
@@ -157,9 +184,11 @@ export default function InsightsSection({ restartRef, onRestarted }) {
     setConfirmingRestart(false);
     setRestarting(false);
     onRestarted?.();
-    // The reports went with the history; the stats are refetched so the
-    // page shows what the server now has rather than an assumed zero.
-    await loadAll();
+    try {
+      setStats(await insightsApi.getStats());
+    } catch (err) {
+      setError(err.message);
+    }
   };
 
   if (loading) {
@@ -170,6 +199,14 @@ export default function InsightsSection({ restartRef, onRestarted }) {
   const report = insight?.report;
   const vacation = stats?.vacation;
   const onVacation = vacation?.onVacation === true;
+  const habits = stats?.habits ?? [];
+  const kept = keptTotals(habits);
+  const week = missesByWeekday(habits);
+  const mostMisses = Math.max(1, ...week.map((d) => d.misses));
+  const change = smallChange(habits, goals);
+  const smaller = smallerDays(goals);
+  const moved = (allTime?.mostMoved ?? []).filter((t) => isOpenTask(t.taskId));
+  const mostReasons = Math.max(1, ...(allTime?.reasons ?? []).map((x) => x.count));
 
   return (
     <View>
@@ -212,6 +249,54 @@ export default function InsightsSection({ restartRef, onRestarted }) {
         </Text>
       )}
 
+      {view === "patterns" && (
+        <>
+          {change ? (
+            <Card style={styles.tryCard} testID="small-change">
+              <Text style={styles.tryTitle}>
+                {`${fullDay(change.day)}s are where “${change.stepName}” slips`}
+              </Text>
+              <Text style={styles.tryText}>
+                {`${plural(change.misses, "miss", "misses")} on a ${fullDay(change.day)} in the last ${stats.periodDays} days. A smaller version keeps the streak without needing a good day.`}
+              </Text>
+              <TextField
+                label={`What would be enough on a ${fullDay(change.day)}?`}
+                placeholder="10 minutes is enough"
+                maxLength={120}
+                value={smallerText}
+                onChangeText={setSmallerText}
+              />
+              <Button
+                title={`Make ${fullDay(change.day)}s smaller`}
+                disabled={!smallerText.trim()}
+                onPress={() =>
+                  saveSmaller(change.goalId, change.stepName, change.day, smallerText.trim())
+                }
+              />
+            </Card>
+          ) : null}
+          {smaller.length > 0 ? (
+            <Card padded={false} style={styles.section} testID="smaller-days">
+              {smaller.map((x, i) => (
+                <ListRow
+                  key={`${x.stepName}-${x.day}`}
+                  first={i === 0}
+                  name={x.stepName}
+                  detail={`${fullDay(x.day)}s: ${x.text}`}
+                  right={
+                    <Button
+                      title="Undo"
+                      variant="ghost"
+                      size="sm"
+                      accessibilityLabel={`Undo the smaller ${fullDay(x.day)} for ${x.stepName}`}
+                      onPress={() => saveSmaller(x.goalId, x.stepName, x.day, null)}
+                    />
+                  }
+                />
+              ))}
+            </Card>
+          ) : null}
+
       {/* ── Habits ── */}
       <View style={styles.section}>
         {/* Count + window mirror the web FE's Habits heading, so the rates
@@ -224,7 +309,9 @@ export default function InsightsSection({ restartRef, onRestarted }) {
                 {stats.habits.length > 0 ? (
                   <CountPill count={stats.habits.length} />
                 ) : null}
-                <Text style={styles.periodText}>Last {stats.periodDays} days</Text>
+                <Text style={styles.periodText}>
+                  {`Last ${stats.periodDays} days: ${kept.kept} of ${kept.possible} kept`}
+                </Text>
               </View>
             ) : null
           }
@@ -244,6 +331,70 @@ export default function InsightsSection({ restartRef, onRestarted }) {
           </Card>
         )}
       </View>
+
+          {habits.length > 0 ? (
+            <Block title="Misses by weekday">
+              <Card style={styles.week}>
+                {week.map(({ day: name, misses }) => (
+                  <View
+                    key={name}
+                    style={styles.weekDay}
+                    accessible
+                    accessibilityLabel={`${fullDay(name)}: ${plural(misses, "miss", "misses")}`}
+                  >
+                    <Text style={styles.weekCount}>{misses}</Text>
+                    <View style={[styles.weekBar, { height: 4 + (misses / mostMisses) * 86 }]} />
+                    <Text style={type.footnote}>{name}</Text>
+                  </View>
+                ))}
+              </Card>
+            </Block>
+          ) : null}
+
+          <Block title="Need a fresh start?">
+            <Card style={styles.fresh}>
+              <Text style={type.subhead}>
+                Your current streaks begin again from today. Everything you have
+                already done stays: beads, best streaks, counts and every report.
+              </Text>
+              <Button
+                title="Start fresh"
+                variant="secondary"
+                onPress={() => {
+                  setRestartError(null);
+                  setConfirmingRestart(true);
+                }}
+              />
+            </Card>
+          </Block>
+        </>
+      )}
+
+      {view === "alltime" && (
+        <>
+          <Text style={styles.lead}>
+            Nothing here ever goes back to zero, not even after a fresh start.
+          </Text>
+          {allTime?.months.length > 0 ? (
+            <Card padded={false} style={styles.section} testID="alltime-months">
+              {allTime.months.map((m, i) => (
+                <ListRow
+                  key={m.month}
+                  first={i === 0}
+                  name={monthTitle(m.month)}
+                  detail={[
+                    plural(m.habitDays, "habit day"),
+                    `${plural(m.tasksFinished, "task")} finished`,
+                    m.onTime + m.late > 0 &&
+                      `${m.onTime} of ${m.onTime + m.late} on time or early`,
+                    `${plural(m.callsMade, "call")} made`,
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
+                />
+              ))}
+            </Card>
+          ) : null}
 
       {/* ── Tasks ── */}
       <View style={styles.section}>
@@ -282,27 +433,6 @@ export default function InsightsSection({ restartRef, onRestarted }) {
                   testID="insights-slip"
                 />
               )}
-
-            {stats.reschedules.length > 0 && (
-              <View style={styles.reschedules}>
-                <Text style={styles.subheading}>Most rescheduled:</Text>
-                {stats.reschedules.slice(0, 5).map((r, i) => (
-                  <View
-                    // name + header can repeat in the data, so add the position
-                    key={`${r.taskName}-${r.headerName}-${i}`}
-                    style={styles.rescheduleRow}
-                  >
-                    <Text style={styles.rescheduleName} numberOfLines={2}>
-                      {r.taskName}
-                    </Text>
-                    <Text style={styles.rescheduleMeta}>
-                      moved {r.total}×
-                      {r.pushedLater > 0 ? ` (${r.pushedLater}× pushed later)` : ""}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            )}
           </Card>
         ) : (
           <Card padded={false}>
@@ -310,11 +440,92 @@ export default function InsightsSection({ restartRef, onRestarted }) {
               compact
               icon="archive-outline"
               title="No task history yet"
-              message="Completed tasks are archived by the nightly job."
+              message="Finished tasks are added each night."
             />
           </Card>
         )}
       </View>
+
+          <Block title="Moved most often">
+            <Card padded={false}>
+              {moved.map((t, i) => (
+                <ListRow
+                  key={t.taskId}
+                  first={i === 0}
+                  name={t.taskName}
+                  detail={`Moved ${plural(t.times, "time")}${t.reason ? `, mostly “${t.reason}”` : ""}`}
+                  right={
+                    <Button
+                      title="Decide"
+                      variant="secondary"
+                      size="sm"
+                      accessibilityLabel={`Decide about ${t.taskName}`}
+                      onPress={() => onDecide(t)}
+                    />
+                  }
+                />
+              ))}
+              {moved.length === 0 ? (
+                <Text style={styles.emptyText}>Nothing keeps moving.</Text>
+              ) : null}
+            </Card>
+          </Block>
+          {allTime?.reasons.length > 0 ? (
+            <Block title="Why things get postponed">
+              <Card style={styles.reasons}>
+                {allTime.reasons.map((x) => (
+                  <View key={x.reason}>
+                    <View style={styles.reasonRow}>
+                      <Text style={styles.reasonText}>{x.reason}</Text>
+                      <Text style={type.callout}>{x.count}</Text>
+                    </View>
+                    <ProgressBar value={x.count / mostReasons} tone="accent" />
+                  </View>
+                ))}
+              </Card>
+            </Block>
+          ) : null}
+          {allTime?.repeating.length > 0 ? (
+            <Block title="Repeating tasks">
+              <Card padded={false}>
+                {allTime.repeating.map((t, i) => (
+                  <ListRow
+                    key={t.taskName}
+                    first={i === 0}
+                    name={t.taskName}
+                    detail={`Done ${t.completed} of ${plural(t.scheduled, "time")}`}
+                  />
+                ))}
+              </Card>
+            </Block>
+          ) : null}
+          {allTime?.calls.length > 0 ? (
+            <Block title="Calls">
+              <Card padded={false}>
+                {allTime.calls.map((c, i) => (
+                  <ListRow
+                    key={c.callName}
+                    first={i === 0}
+                    name={c.callName}
+                    detail={`Called in ${c.completed} of ${plural(c.scheduled, "stretch", "stretches")}`}
+                  />
+                ))}
+              </Card>
+            </Block>
+          ) : null}
+        </>
+      )}
+
+      {view === "coach" && (
+        <>
+      {/* ── Journal: what got done today ── */}
+      <JournalBlock
+        day={day}
+        error={dayError}
+        onDismissError={() => setDayError(null)}
+        summarizing={summarizing}
+        onSummarize={handleSummarize}
+      />
 
       {/* ── Coach (AI report) ── */}
       <View style={styles.section}>
@@ -322,7 +533,7 @@ export default function InsightsSection({ restartRef, onRestarted }) {
           title="Coach"
           right={
             <Button
-              title="Generate now"
+              title="Write a new report"
               icon="sparkles"
               variant="tonal"
               onPress={handleGenerate}
@@ -335,7 +546,7 @@ export default function InsightsSection({ restartRef, onRestarted }) {
                 onVacation
                   ? "Paused while you're on vacation"
                   : hasArchiveData
-                    ? "Generate a fresh AI report"
+                    ? "Write a new report now"
                     : "No archive data to analyze yet"
               }
               testID="insights-generate"
@@ -393,28 +604,33 @@ export default function InsightsSection({ restartRef, onRestarted }) {
             <Text style={styles.emptyText}>
               {onVacation
                 ? "Coach reports are paused while you're on vacation — the next one lands after you're back, with a plan for restarting."
-                : 'No AI report yet — one is generated automatically each day, or tap "Generate now".'}
+                : 'No AI report yet — one is generated automatically each day, or tap "Write a new report".'}
             </Text>
           )}
         </Card>
       </View>
 
-      {/* ── Journal: what got done today ── */}
-      <JournalBlock
-        day={day}
-        error={dayError}
-        onDismissError={() => setDayError(null)}
-        summarizing={summarizing}
-        onSummarize={handleSummarize}
-      />
+          {history.length > 0 ? (
+            <Block title="Every report, kept">
+              <Card padded={false}>
+                {history.map((x, i) => (
+                  <KeptReport key={x._id} insight={x} first={i === 0} />
+                ))}
+              </Card>
+            </Block>
+          ) : null}
+        </>
+      )}
 
       {/* Same words as the web FE's dialog */}
       <ConfirmModal
         visible={confirmingRestart}
-        title="Restart and wipe your history?"
-        message="Streaks, completion rates, the task archive and coach reports all start over from zero. Your tasks, goals, projects and journal stay as they are."
+        title="Start fresh from today?"
+        message="Only your current streaks begin again. Your beads, best streaks, counts, finished work and reports all stay."
+        note={null}
+        tone="accent"
         icon="refresh"
-        confirmLabel="Restart"
+        confirmLabel="Start fresh"
         error={restartError}
         onConfirm={handleRestart}
         onCancel={() => setConfirmingRestart(false)}
@@ -460,14 +676,14 @@ function JournalBlock({ day, error, onDismissError, summarizing, onSummarize }) 
   return (
     <View style={styles.section}>
       <SectionHeader
-        title="Journal"
+        title="Today in words"
         right={
           hasTasks ? (
             <View style={styles.headerMeta}>
               <CountPill count={day.taskCount} />
               <IconButton
                 icon={copied ? "checkmark" : "copy-outline"}
-                label={copied ? "Copied" : "Copy journal"}
+                label={copied ? "Copied" : "Copy today in words"}
                 variant="tonal"
                 onPress={handleCopy}
                 testID="insights-journal-copy"
@@ -487,7 +703,7 @@ function JournalBlock({ day, error, onDismissError, summarizing, onSummarize }) 
       />
       {error ? (
         <Banner tone="danger" icon="alert" onDismiss={onDismissError}>
-          {`Journal error: ${error}`}
+          {`Today in words: ${error}`}
         </Banner>
       ) : null}
       <Card>
@@ -582,7 +798,7 @@ function HabitCard({ habit: h }) {
           {h.completed}/{h.scheduled}
         </Text>
         <Badge
-          label={`streak ${h.currentStreak} (best ${h.longestStreak})`}
+          label={`streak ${h.currentStreak} (best ${Math.max(h.bestStreak ?? 0, h.longestStreak)})`}
           icon="flame"
           tone="accent"
           outline
@@ -596,14 +812,11 @@ function HabitCard({ habit: h }) {
         testID={`habit-rate-${h.taskName}`}
       />
 
-      {/* All-time count, deliberately separate from the windowed
-          figures above — it ignores the reporting period entirely. */}
-      {h.lifetimeCompleted !== undefined && (
-        <Text style={styles.habitLifetime}>
-          Done {h.lifetimeCompleted} time
-          {h.lifetimeCompleted === 1 ? "" : "s"} all-time
-        </Text>
-      )}
+      {/* All-time days, deliberately separate from the windowed figures:
+          neither the period nor a fresh start touches it. */}
+      <Text style={styles.habitLifetime}>
+        {`${Math.max(h.beads ?? 0, h.lifetimeCompleted ?? 0)} kept all-time`}
+      </Text>
       {h.pausedDays > 0 && (
         <Text style={styles.habitPaused}>
           {h.pausedDays} vacation day
@@ -662,6 +875,41 @@ function HabitCard({ habit: h }) {
   );
 }
 
+/** One kept report: its day, and on a tap what it said. */
+function KeptReport({ insight, first }) {
+  const [open, setOpen] = useState(false);
+  const { report } = insight;
+  return (
+    <View style={!first && styles.keptDivider}>
+      <Pressable
+        onPress={() => setOpen((o) => !o)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        style={styles.keptHead}
+      >
+        <Text style={styles.reasonText}>
+          {longDate(journalDateKey(new Date(insight.generatedAt)))}
+        </Text>
+        <Ionicons
+          name={open ? "chevron-up" : "chevron-down"}
+          size={18}
+          color={colors.textTertiary}
+        />
+      </Pressable>
+      {open ? (
+        <View style={styles.keptBody}>
+          <Text style={type.subhead}>{report.summary}</Text>
+          {report.suggestions.map((line, i) => (
+            <Text key={i} style={styles.listItem}>
+              • {line}
+            </Text>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 const STAT_TONES = {
   neutral: colors.text,
   success: colors.successText,
@@ -713,6 +961,78 @@ function ReportBlock({ title, items, tone, icon }) {
 }
 
 const styles = StyleSheet.create({
+  /* One small change */
+  tryCard: {
+    marginBottom: spacing.xxl,
+    backgroundColor: colors.accentSoft,
+  },
+  tryTitle: {
+    ...type.hand,
+    fontSize: 22,
+    lineHeight: 30,
+  },
+  tryText: {
+    ...type.subhead,
+    marginTop: spacing.xs,
+    marginBottom: spacing.lg,
+  },
+  /* Misses by weekday */
+  week: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    minHeight: 150,
+  },
+  weekDay: {
+    flex: 1,
+    alignItems: "center",
+    gap: spacing.xs,
+  },
+  weekBar: {
+    width: 18,
+    borderRadius: 4,
+    backgroundColor: colors.accent,
+  },
+  weekCount: {
+    ...type.callout,
+  },
+  fresh: {
+    alignItems: "flex-start",
+    gap: spacing.lg,
+  },
+  /* All time */
+  lead: {
+    ...type.body,
+    marginBottom: spacing.lg,
+    marginHorizontal: spacing.xs,
+  },
+  reasons: {
+    gap: spacing.md,
+  },
+  reasonRow: {
+    flexDirection: "row",
+    gap: spacing.md,
+    marginBottom: spacing.xs,
+  },
+  reasonText: {
+    ...type.callout,
+    flex: 1,
+  },
+  /* Every report, kept */
+  keptDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.divider,
+  },
+  keptHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: HIT_TARGET + spacing.sm,
+    paddingHorizontal: spacing.lg,
+  },
+  keptBody: {
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.lg,
+  },
   section: {
     marginBottom: spacing.xxl,
   },
@@ -826,33 +1146,6 @@ const styles = StyleSheet.create({
   },
   statBar: {
     marginTop: spacing.xs + 2,
-  },
-  reschedules: {
-    marginTop: spacing.sm,
-    paddingTop: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.divider,
-  },
-  subheading: {
-    ...type.overline,
-    color: colors.textSecondary,
-    marginBottom: spacing.sm,
-  },
-  rescheduleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: spacing.md,
-    paddingVertical: spacing.xs + 2,
-  },
-  rescheduleName: {
-    ...type.callout,
-    flex: 1,
-  },
-  rescheduleMeta: {
-    ...type.footnote,
-    color: colors.dangerText,
-    fontWeight: "600",
   },
 
   headerMeta: {

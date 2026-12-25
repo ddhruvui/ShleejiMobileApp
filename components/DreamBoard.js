@@ -3,7 +3,6 @@ import React, {
   useEffect,
   useMemo,
   useCallback,
-  useImperativeHandle,
   useRef,
 } from "react";
 import {
@@ -12,288 +11,465 @@ import {
   Text,
   Pressable,
   Image,
-  Alert,
-  Platform,
   Modal,
   FlatList,
   useWindowDimensions,
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { EmptyState, IconButton } from "./ui";
+import * as dreamsApi from "../api/dreams";
+import * as photosApi from "../api/photos";
+import * as projectsApi from "../api/projects";
+import AddButton from "./AddButton";
+import AffirmationsList from "./AffirmationsList";
+import ConfirmModal from "./ConfirmModal";
+import NameSheet from "./NameSheet";
+import PhotoSheet from "./PhotoSheet";
+import {
+  Banner,
+  Block,
+  BlockHead,
+  Button,
+  Card,
+  EmptyState,
+  IconButton,
+  ListRow,
+  LoadingState,
+  Note,
+} from "./ui";
+import { plural } from "../utils/sunrise";
 import { colors, radii, spacing, type } from "../theme";
 
 const COLUMN_COUNT = 2;
 const GAP = 10;
+const KEEP_AWAKE_TAG = "dream-board";
+/** Pictures not uploaded yet: [{ id, uri, width, height }] */
+const LOCAL_KEY = "dreamPhotos";
 
 /**
- * The vision board: a two-column masonry grid of device-library photos,
- * persisted locally in AsyncStorage ("dreamPhotos"), with a full-screen viewer
- * to reorder or remove a photo. The viewer is a horizontal pager: swipe left /
- * right to move between photos in board order without closing it. Renders inline (no ScrollView of its own) so
- * the Dream tab can stack it above the affirmations.
+ * Dream Board (mirrors web FE `DreamBoard`): pictures of where the goals lead,
+ * the lines to read every day, and things to try that can become a project.
  *
- * `addRef.current.openAdd()` opens the photo picker (the tab's "+" reaches in
- * through it); `onCountChange(n)` reports the photo count for the header.
- * `horizontalInset` is the screen padding on each side, used to size columns.
+ * Pictures are stored on and served by ImageKit, so the web shows the same
+ * board. One that could not be uploaded (offline, or picture storage not set
+ * up) is kept on the phone in AsyncStorage and shown after the others with an
+ * "Upload" button; it leaves the phone's list only once its upload succeeded.
+ *
+ * A tapped picture opens full screen: swipe between them, edit what one stands
+ * for, move it or take it off. The screen stays on while the board is open.
  */
-export default function DreamBoard({ addRef, onCountChange, horizontalInset = spacing.lg }) {
+export default function DreamBoard({ goals, onOpenProjects }) {
   const [photos, setPhotos] = useState([]);
-  const [expandedPhoto, setExpandedPhoto] = useState(null);
+  const [local, setLocal] = useState([]);
+  const [dreams, setDreams] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  // Why pictures are staying on the phone, in plain words
+  const [notice, setNotice] = useState(null);
+  const [uploading, setUploading] = useState(0);
+  const [openKey, setOpenKey] = useState(null);
+  const [editing, setEditing] = useState(null); // { photo, error? }
+  const [removing, setRemoving] = useState(null); // { tile, error? }
+  const [naming, setNaming] = useState(null); // { dream?, error? }
+  const [deletingDream, setDeletingDream] = useState(null);
+  const affirmationsRef = useRef(null);
+
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const pagerRef = useRef(null);
   // The page the viewer's pager is scrolled to (-1 = not synced yet). Swipes
   // update it from onScroll; a reorder or a fresh open scrolls the pager to
-  // the expanded photo when they disagree.
+  // the open picture when they disagree.
   const pagerIndexRef = useRef(-1);
   // Pages get an explicit height: flex stretch doesn't reach list cells on
   // every platform (on web they collapse to 0).
   const [pagerHeight, setPagerHeight] = useState(0);
-  const imageWidth =
-    (width - horizontalInset * 2 - GAP * (COLUMN_COUNT - 1)) / COLUMN_COUNT;
+  const imageWidth = (width - spacing.lg * 2 - GAP * (COLUMN_COUNT - 1)) / COLUMN_COUNT;
 
+  // A vision board that blanks out after 30 seconds isn't much of one.
   useEffect(() => {
-    loadPhotos();
-    requestPermissions();
+    activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => {});
+    return () => {
+      deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => {});
+    };
   }, []);
 
+  /* ── Pictures still on the phone ── */
+
+  // The list as last read or written; null until it was read, so a failed read
+  // can never be followed by a write that drops the pictures in it.
+  const localRef = useRef(null);
+
+  const readLocal = useCallback(async () => {
+    if (localRef.current) return localRef.current;
+    const stored = await AsyncStorage.getItem(LOCAL_KEY);
+    localRef.current = stored ? JSON.parse(stored) : [];
+    setLocal(localRef.current);
+    return localRef.current;
+  }, []);
+
+  const writeLocal = async (next) => {
+    await AsyncStorage.setItem(LOCAL_KEY, JSON.stringify(next));
+    localRef.current = next;
+    setLocal(next);
+  };
+
+  const load = useCallback(async () => {
+    const [mine, board, wishes] = await Promise.allSettled([
+      readLocal(),
+      photosApi.getAll(),
+      dreamsApi.getAll(),
+    ]);
+    if (board.status === "fulfilled") setPhotos(board.value);
+    if (wishes.status === "fulfilled") setDreams(wishes.value);
+    const failed = [mine, board, wishes].find((r) => r.status === "rejected");
+    setError(failed ? failed.reason.message : null);
+    setLoading(false);
+  }, [readLocal]);
+
   useEffect(() => {
-    onCountChange?.(photos.length);
-  }, [photos.length, onCountChange]);
+    load();
+  }, [load]);
 
-  const requestPermissions = async () => {
-    if (Platform.OS !== "web") {
-      const { status } =
-        await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (status !== "granted") {
-        Alert.alert(
-          "Permission Required",
-          "Sorry, we need camera roll permissions to make this work!",
+  /** Run a change, then show the board as the server now has it. */
+  const change = async (work) => {
+    try {
+      await work();
+      await load();
+      return null;
+    } catch (err) {
+      setError(err.message);
+      return err.message;
+    }
+  };
+
+  /** Send pictures from the phone to the board, one at a time to keep their
+      order. The rest stay on the phone when one fails. */
+  const uploadLocal = async (list) => {
+    setNotice(null);
+    setUploading(list.length);
+    for (const photo of list) {
+      try {
+        const saved = await photosApi.upload(photo);
+        setPhotos((prev) => [...prev, saved]);
+        await writeLocal(localRef.current.filter((p) => p.id !== photo.id));
+      } catch (err) {
+        setNotice(
+          err.status === 503
+            ? "Picture storage isn't set up yet, so new pictures stay on this phone. They still show here."
+            : `Couldn't upload: ${err.message}. Your pictures are safe on this phone.`,
         );
+        break;
       }
+      setUploading((left) => left - 1);
     }
+    setUploading(0);
   };
 
-  const loadPhotos = async () => {
-    try {
-      const storedPhotos = await AsyncStorage.getItem("dreamPhotos");
-      if (storedPhotos) {
-        setPhotos(JSON.parse(storedPhotos));
-      }
-    } catch (error) {
-      console.error("Error loading photos:", error);
-    }
-  };
-
-  const savePhotos = async (newPhotos) => {
-    try {
-      await AsyncStorage.setItem("dreamPhotos", JSON.stringify(newPhotos));
-    } catch (error) {
-      console.error("Error saving photos:", error);
-    }
-  };
-
-  const pickImage = async () => {
+  const addPictures = async () => {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        mediaTypes: ["images"],
         allowsMultipleSelection: true,
         quality: 0.8,
       });
-
-      if (!result.canceled) {
-        const newPhotos = result.assets.map((asset) => ({
-          id: Date.now() + Math.random(),
-          uri: asset.uri,
-          height: asset.height,
-          width: asset.width,
-        }));
-
-        const updatedPhotos = [...photos, ...newPhotos];
-        setPhotos(updatedPhotos);
-        savePhotos(updatedPhotos);
-      }
-    } catch (error) {
-      console.error("Error picking image:", error);
-      Alert.alert("Error", "Failed to pick image. Please try again.");
+      if (result.canceled) return;
+      const picked = result.assets.map((asset) => ({
+        id: Date.now() + Math.random(),
+        uri: asset.uri,
+        height: asset.height,
+        width: asset.width,
+        fileName: asset.fileName ?? undefined,
+        mimeType: asset.mimeType ?? undefined,
+      }));
+      // On the phone first, so a failed upload loses nothing
+      await writeLocal([...(await readLocal()), ...picked]);
+      await uploadLocal(picked);
+    } catch (err) {
+      setError(err.message);
     }
   };
 
-  // Re-created every render so it always sees the latest photos.
-  useImperativeHandle(addRef, () => ({ openAdd: pickImage }));
+  /* ── One list of tiles: the shared board, then the phone's own ── */
 
-  const removePhoto = (id) => {
-    Alert.alert("Remove Photo", "Are you sure you want to remove this photo?", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Remove",
-        style: "destructive",
-        onPress: () => {
-          const updatedPhotos = photos.filter((photo) => photo.id !== id);
-          setPhotos(updatedPhotos);
-          savePhotos(updatedPhotos);
-          setExpandedPhoto(null); // Close the modal after removing
-        },
-      },
-    ]);
-  };
-
-  const movePhotoUp = (id) => {
-    const index = photos.findIndex((photo) => photo.id === id);
-    if (index > 0) {
-      const updatedPhotos = [...photos];
-      [updatedPhotos[index - 1], updatedPhotos[index]] = [
-        updatedPhotos[index],
-        updatedPhotos[index - 1],
-      ];
-      setPhotos(updatedPhotos);
-      savePhotos(updatedPhotos);
-      // Update the expanded photo to reflect the new index
-      setExpandedPhoto(updatedPhotos[index - 1]);
-    }
-  };
-
-  const movePhotoDown = (id) => {
-    const index = photos.findIndex((photo) => photo.id === id);
-    if (index < photos.length - 1) {
-      const updatedPhotos = [...photos];
-      [updatedPhotos[index + 1], updatedPhotos[index]] = [
-        updatedPhotos[index],
-        updatedPhotos[index + 1],
-      ];
-      setPhotos(updatedPhotos);
-      savePhotos(updatedPhotos);
-      // Update the expanded photo to reflect the new index
-      setExpandedPhoto(updatedPhotos[index + 1]);
-    }
-  };
-
-  const calculateImageHeight = useCallback(
-    (photo) => {
-      const aspectRatio = photo.height && photo.width ? photo.height / photo.width : 1;
-      return imageWidth * aspectRatio;
-    },
-    [imageWidth],
+  const tiles = useMemo(
+    () => [
+      ...photos.map((photo, index) => ({
+        key: photo._id,
+        photo,
+        index,
+        count: photos.length,
+        small: photosApi.sized(photo.url, 500),
+        large: photosApi.sized(photo.url, 1600),
+        ratio: photo.width && photo.height ? photo.height / photo.width : 1,
+      })),
+      ...local.map((photo, index) => ({
+        key: `local-${photo.id}`,
+        local: photo,
+        index,
+        count: local.length,
+        small: photo.uri,
+        large: photo.uri,
+        ratio: photo.width && photo.height ? photo.height / photo.width : 1,
+      })),
+    ],
+    [photos, local],
   );
+  const goalName = (id) => goals.find((g) => g._id === id)?.name;
+  const nameOf = (tile) =>
+    tile.photo?.caption || `Dream photo ${tiles.indexOf(tile) + 1} of ${tiles.length}`;
 
-  // Distribute photos into two columns for masonry layout (greedy shortest-column-first)
-  const { leftColumn, rightColumn } = useMemo(() => {
-    const left = [];
-    const right = [];
-    let leftHeight = 0;
-    let rightHeight = 0;
+  // Two columns, each tile under the shorter one
+  const columns = useMemo(() => {
+    const cols = [[], []];
+    const heights = [0, 0];
+    for (const tile of tiles) {
+      const shorter = heights[0] <= heights[1] ? 0 : 1;
+      cols[shorter].push(tile);
+      heights[shorter] += imageWidth * tile.ratio + GAP;
+    }
+    return cols;
+  }, [tiles, imageWidth]);
 
-    photos.forEach((photo) => {
-      const cardHeight = calculateImageHeight(photo) + GAP; // image height + gap between cards
-      if (leftHeight <= rightHeight) {
-        left.push(photo);
-        leftHeight += cardHeight;
-      } else {
-        right.push(photo);
-        rightHeight += cardHeight;
-      }
-    });
-
-    return { leftColumn: left, rightColumn: right };
-  }, [photos, calculateImageHeight]);
-
-  const openPhoto = (item) => {
+  const openIndex = tiles.findIndex((t) => t.key === openKey);
+  const current = tiles[openIndex];
+  const openTile = (tile) => {
     pagerIndexRef.current = -1;
-    setExpandedPhoto(item);
+    setOpenKey(tile.key);
   };
+  const closeViewer = () => setOpenKey(null);
 
-  const renderPhoto = (item) => (
-    <Pressable
-      key={item.id.toString()}
-      style={({ pressed }) => [styles.photoContainer, pressed && styles.photoPressed]}
-      onPress={() => openPhoto(item)}
-      accessibilityRole="imagebutton"
-      accessibilityLabel={`Dream photo ${photos.indexOf(item) + 1} of ${photos.length}`}
-    >
-      <Image
-        source={{ uri: item.uri }}
-        style={[styles.photo, { width: "100%", height: calculateImageHeight(item) }]}
-      />
-    </Pressable>
-  );
-
-  const expandedIndex = expandedPhoto
-    ? photos.findIndex((p) => p.id === expandedPhoto.id)
-    : -1;
-  const isFirst = expandedIndex === 0;
-  const isLast = expandedIndex === photos.length - 1;
-
-  // Keep the pager on the expanded photo when it moves under it (Up / Down
-  // swaps it with a neighbour) or the viewer has just opened.
+  // Keep the pager on the open picture when it moves under it, or the viewer
+  // has just opened.
   useEffect(() => {
-    if (expandedIndex < 0 || expandedIndex === pagerIndexRef.current) return;
+    if (openIndex < 0 || openIndex === pagerIndexRef.current) return;
     if (!pagerRef.current) return;
-    pagerIndexRef.current = expandedIndex;
-    pagerRef.current.scrollToOffset({ offset: expandedIndex * width, animated: false });
-  }, [expandedIndex, width]);
+    pagerIndexRef.current = openIndex;
+    pagerRef.current.scrollToOffset({ offset: openIndex * width, animated: false });
+  }, [openIndex, width]);
 
   const onPagerScroll = (e) => {
     const index = Math.round(e.nativeEvent.contentOffset.x / width);
-    if (index === pagerIndexRef.current || !photos[index]) return;
+    if (index === pagerIndexRef.current || !tiles[index]) return;
     pagerIndexRef.current = index;
-    setExpandedPhoto(photos[index]);
+    setOpenKey(tiles[index].key);
   };
 
-  // Tapping a photo closes the viewer, as tapping the backdrop does; the
-  // pressable itself stays out of the accessibility tree so the photo is read
+  const move = (tile, by) => {
+    if (tile.photo) {
+      return change(() => photosApi.update(tile.photo._id, { priority: tile.index + by }));
+    }
+    const next = [...localRef.current];
+    const [moved] = next.splice(tile.index, 1);
+    next.splice(tile.index + by, 0, moved);
+    return change(() => writeLocal(next));
+  };
+
+  const confirmRemove = async () => {
+    const { tile } = removing;
+    const failed = await change(() =>
+      tile.photo
+        ? photosApi.remove(tile.photo._id)
+        : writeLocal(localRef.current.filter((p) => p.id !== tile.local.id)),
+    );
+    if (failed) {
+      setRemoving({ tile, error: failed });
+      return;
+    }
+    setRemoving(null);
+    closeViewer();
+  };
+
+  /* ── Render ── */
+
+  const renderTile = (tile) => {
+    const goal = goalName(tile.photo?.goalId);
+    return (
+      <Pressable
+        key={tile.key}
+        style={({ pressed }) => [styles.photoContainer, pressed && styles.photoPressed]}
+        onPress={() => openTile(tile)}
+        accessibilityRole="imagebutton"
+        accessibilityLabel={`${nameOf(tile)}${tile.local ? ", only on this phone" : ""}`}
+        testID={`dream-tile-${tile.key}`}
+      >
+        <Image
+          source={{ uri: tile.small }}
+          style={[styles.photo, { width: "100%", height: imageWidth * tile.ratio }]}
+        />
+        {tile.photo?.caption || goal || tile.local ? (
+          <View style={styles.words}>
+            {tile.photo?.caption ? (
+              <Text style={styles.caption}>{tile.photo.caption}</Text>
+            ) : null}
+            {goal || tile.local ? (
+              <Text style={type.footnote}>{goal || "Only on this phone"}</Text>
+            ) : null}
+          </View>
+        ) : null}
+      </Pressable>
+    );
+  };
+
+  // Tapping a picture closes the viewer, as tapping the backdrop does; the
+  // pressable itself stays out of the accessibility tree so the picture is read
   // as an image (the Close button is the accessible way out).
-  const renderPage = ({ item, index }) => (
+  const renderPage = ({ item }) => (
     <Pressable
       style={[styles.page, { width, height: pagerHeight }]}
-      onPress={() => setExpandedPhoto(null)}
+      onPress={closeViewer}
       accessible={false}
     >
       <Image
-        source={{ uri: item.uri }}
+        source={{ uri: item.large }}
         style={styles.expandedPhoto}
         resizeMode="contain"
         accessible
         accessibilityRole="image"
-        accessibilityLabel={`Photo ${index + 1} of ${photos.length}`}
+        accessibilityLabel={nameOf(item)}
       />
     </Pressable>
   );
 
   return (
-    <>
-      {photos.length === 0 ? (
+    <View>
+      <BlockHead title="Your board">
+        <AddButton label="Add pictures" onPress={addPictures} />
+      </BlockHead>
+      {error ? (
+        <Banner tone="danger" icon="alert" onDismiss={() => setError(null)}>
+          {`Action failed: ${error}`}
+        </Banner>
+      ) : null}
+      {uploading > 0 ? (
+        <Banner tone="info" icon="image">{`Adding ${plural(uploading, "picture")}…`}</Banner>
+      ) : null}
+      {notice ? (
+        <Banner tone="info" icon="phone-portrait-outline" onDismiss={() => setNotice(null)}>
+          {notice}
+        </Banner>
+      ) : null}
+
+      {loading ? (
+        <LoadingState compact label="Loading your board…" />
+      ) : tiles.length === 0 ? (
         <EmptyState
           compact
           icon="images-outline"
-          title="No dreams yet"
-          message="Add photos that inspire you — the screen stays on while you look."
-          actionLabel="Add photos"
-          onAction={pickImage}
-          style={styles.empty}
+          title="No pictures yet."
+          message="Add one of where a goal leads. It shows beside that goal, here and on the web."
         />
       ) : (
-        <View style={styles.masonryContainer}>
-          <View style={styles.masonryColumn}>{leftColumn.map(renderPhoto)}</View>
-          <View style={{ width: GAP }} />
-          <View style={styles.masonryColumn}>{rightColumn.map(renderPhoto)}</View>
-        </View>
+        <>
+          <View style={styles.masonryContainer}>
+            {columns.map((tilesIn, i) => (
+              <View key={i} style={styles.masonryColumn}>
+                {tilesIn.map(renderTile)}
+              </View>
+            ))}
+          </View>
+          <Button
+            title="Look at them full size"
+            variant="secondary"
+            onPress={() => openTile(tiles[0])}
+          />
+        </>
       )}
+      {local.length > 0 ? (
+        <Card style={styles.local} testID="dream-local">
+          <Text style={type.callout}>
+            {`${plural(local.length, "picture is", "pictures are")} only on this phone.`}
+          </Text>
+          <Note style={styles.localNote}>
+            Upload to see them on the web too, and to keep them if you change phones.
+          </Note>
+          <Button
+            title={local.length === 1 ? "Upload it" : `Upload all ${local.length}`}
+            icon="cloud-upload-outline"
+            loading={uploading > 0}
+            onPress={() => uploadLocal(local)}
+          />
+        </Card>
+      ) : null}
 
-      {/* Expanded photo viewer */}
+      <Block
+        title="Affirmations"
+        style={styles.section}
+        right={
+          <AddButton
+            label="Add affirmation"
+            onPress={() => affirmationsRef.current?.openAdd()}
+          />
+        }
+      >
+        <AffirmationsList addRef={affirmationsRef} />
+      </Block>
+
+      <Block
+        title="Dreams to try"
+        right={<AddButton label="Add dream" onPress={() => setNaming({})} />}
+      >
+        <Card padded={false}>
+          {dreams.map((dream, i) => (
+            <ListRow
+              key={dream._id}
+              first={i === 0}
+              name={dream.name}
+              right={
+                <>
+                  <IconButton
+                    icon="pencil"
+                    label={`Edit dream ${dream.name}`}
+                    onPress={() => setNaming({ dream })}
+                  />
+                  <IconButton
+                    icon="trash-outline"
+                    label={`Delete dream ${dream.name}`}
+                    onPress={() => setDeletingDream({ dream })}
+                  />
+                </>
+              }
+            >
+              <Button
+                title="Make it a project"
+                variant="tonal"
+                size="sm"
+                accessibilityLabel={`Make ${dream.name} a project`}
+                style={styles.makeProject}
+                onPress={async () => {
+                  const failed = await change(async () => {
+                    await projectsApi.create({ name: dream.name });
+                    await dreamsApi.remove(dream._id);
+                  });
+                  if (!failed) onOpenProjects();
+                }}
+              />
+            </ListRow>
+          ))}
+          {dreams.length === 0 ? (
+            <Text style={styles.noDreams}>
+              Nothing waiting. Add one whenever it comes to you.
+            </Text>
+          ) : null}
+        </Card>
+      </Block>
+
+      {/* The full-screen viewer; its sheets sit inside it so iOS can show them
+          over it */}
       <Modal
-        visible={expandedPhoto !== null}
-        transparent={true}
+        visible={!!current}
+        transparent
         animationType="fade"
         statusBarTranslucent
-        onRequestClose={() => setExpandedPhoto(null)}
+        onRequestClose={closeViewer}
       >
         <View style={styles.viewer}>
           <Pressable
             style={StyleSheet.absoluteFill}
-            onPress={() => setExpandedPhoto(null)}
+            onPress={closeViewer}
             accessibilityRole="button"
             accessibilityLabel="Close photo"
           />
@@ -303,22 +479,22 @@ export default function DreamBoard({ addRef, onCountChange, horizontalInset = sp
             style={[styles.viewerTop, { paddingTop: insets.top + spacing.sm }]}
           >
             <Text style={styles.viewerCount}>
-              {expandedIndex >= 0 ? `${expandedIndex + 1} / ${photos.length}` : ""}
+              {current ? `${openIndex + 1} / ${tiles.length}` : ""}
             </Text>
             <IconButton
               icon="close"
               label="Close photo"
               variant="inverse"
-              onPress={() => setExpandedPhoto(null)}
+              onPress={closeViewer}
             />
           </View>
 
-          {expandedPhoto && (
+          {current && (
             <FlatList
               ref={pagerRef}
               style={styles.pager}
-              data={photos}
-              keyExtractor={(photo) => photo.id.toString()}
+              data={tiles}
+              keyExtractor={(tile) => tile.key}
               renderItem={renderPage}
               extraData={pagerHeight}
               onLayout={(e) => setPagerHeight(e.nativeEvent.layout.height)}
@@ -326,7 +502,7 @@ export default function DreamBoard({ addRef, onCountChange, horizontalInset = sp
               pagingEnabled
               showsHorizontalScrollIndicator={false}
               getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
-              initialScrollIndex={Math.max(expandedIndex, 0)}
+              initialScrollIndex={Math.max(openIndex, 0)}
               onScroll={onPagerScroll}
               scrollEventThrottle={16}
               initialNumToRender={1}
@@ -335,34 +511,111 @@ export default function DreamBoard({ addRef, onCountChange, horizontalInset = sp
             />
           )}
 
-          {expandedPhoto && (
+          {current?.photo?.caption ? (
+            <Text style={styles.viewerCaption} pointerEvents="none">
+              {current.photo.caption}
+            </Text>
+          ) : null}
+          {current && (
             <View
               pointerEvents="box-none"
               style={[styles.photoControls, { paddingBottom: insets.bottom + spacing.lg }]}
             >
               <ViewerAction
-                icon="arrow-up"
-                label="Up"
-                disabled={isFirst}
-                onPress={() => movePhotoUp(expandedPhoto.id)}
+                icon="arrow-back"
+                label="Earlier"
+                disabled={current.index === 0}
+                onPress={() => move(current, -1)}
               />
+              {current.photo ? (
+                <ViewerAction
+                  icon="pencil"
+                  label="Words"
+                  onPress={() => setEditing({ photo: current.photo })}
+                />
+              ) : (
+                <ViewerAction
+                  icon="cloud-upload-outline"
+                  label="Upload"
+                  disabled={uploading > 0}
+                  onPress={() => {
+                    closeViewer();
+                    uploadLocal([current.local]);
+                  }}
+                />
+              )}
               <ViewerAction
                 icon="trash-outline"
-                label="Remove"
+                label="Take it off"
                 destructive
-                onPress={() => removePhoto(expandedPhoto.id)}
+                onPress={() => setRemoving({ tile: current })}
               />
               <ViewerAction
-                icon="arrow-down"
-                label="Down"
-                disabled={isLast}
-                onPress={() => movePhotoDown(expandedPhoto.id)}
+                icon="arrow-forward"
+                label="Later"
+                disabled={current.index === current.count - 1}
+                onPress={() => move(current, 1)}
               />
             </View>
           )}
         </View>
+
+        {editing ? (
+          <PhotoSheet
+            photo={editing.photo}
+            goals={goals}
+            error={editing.error}
+            onConfirm={async (body) => {
+              const failed = await change(() => photosApi.update(editing.photo._id, body));
+              setEditing(failed ? { ...editing, error: failed } : null);
+            }}
+            onCancel={() => setEditing(null)}
+          />
+        ) : null}
+        <ConfirmModal
+          visible={!!removing}
+          message="Take this picture off your board?"
+          confirmLabel="Take it off"
+          note={
+            removing?.tile.local
+              ? "It is only on this phone, so it can't be brought back from here."
+              : "The picture is deleted from the web and your phone's board. This can't be undone."
+          }
+          error={removing?.error}
+          onConfirm={confirmRemove}
+          onCancel={() => setRemoving(null)}
+        />
       </Modal>
-    </>
+
+      {naming ? (
+        <NameSheet
+          title={naming.dream ? "Edit dream" : "Add dream"}
+          label="What would you love to try?"
+          value={naming.dream?.name}
+          confirmLabel={naming.dream ? "Save" : "Add"}
+          error={naming.error}
+          onConfirm={async (name) => {
+            const failed = await change(() =>
+              naming.dream
+                ? dreamsApi.update(naming.dream._id, { name })
+                : dreamsApi.create(name),
+            );
+            setNaming(failed ? { ...naming, error: failed } : null);
+          }}
+          onCancel={() => setNaming(null)}
+        />
+      ) : null}
+      <ConfirmModal
+        visible={!!deletingDream}
+        message={`Delete the dream "${deletingDream?.dream.name}"?`}
+        error={deletingDream?.error}
+        onConfirm={async () => {
+          const failed = await change(() => dreamsApi.remove(deletingDream.dream._id));
+          setDeletingDream(failed ? { ...deletingDream, error: failed } : null);
+        }}
+        onCancel={() => setDeletingDream(null)}
+      />
+    </View>
   );
 }
 
@@ -399,14 +652,47 @@ function ViewerAction({ icon, label, onPress, disabled, destructive }) {
 }
 
 const styles = StyleSheet.create({
-  empty: {
+  words: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
     backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
+  },
+  caption: {
+    ...type.hand,
+    fontSize: 17,
+    lineHeight: 24,
+  },
+  local: {
+    alignItems: "flex-start",
+    marginTop: spacing.lg,
+  },
+  localNote: {
+    marginTop: 2,
+    marginHorizontal: 0,
+    marginBottom: spacing.md,
+  },
+  section: {
+    marginTop: spacing.xxl,
+  },
+  makeProject: {
+    alignSelf: "flex-start",
+    marginTop: spacing.xs,
+  },
+  noDreams: {
+    ...type.subhead,
+    padding: spacing.lg,
+  },
+  viewerCaption: {
+    ...type.hand,
+    color: colors.white,
+    textAlign: "center",
+    paddingHorizontal: spacing.xl,
+    marginBottom: spacing.sm,
   },
   masonryContainer: {
     flexDirection: "row",
+    gap: GAP,
+    marginBottom: spacing.sm,
     alignItems: "flex-start",
   },
   masonryColumn: {
@@ -414,7 +700,7 @@ const styles = StyleSheet.create({
   },
   photoContainer: {
     marginBottom: GAP,
-    borderRadius: radii.lg + 2,
+    borderRadius: radii.lg,
     overflow: "hidden",
     backgroundColor: colors.surfaceSunken,
   },

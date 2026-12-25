@@ -4,7 +4,6 @@ import {
   screen,
   fireEvent,
   waitFor,
-  act,
 } from "@testing-library/react-native";
 import EventsSection from "../components/EventsSection";
 import { formatDateToISO } from "../components/EcdPicker";
@@ -42,18 +41,17 @@ const EVENTS = [
 ];
 
 function renderSection(props = {}) {
-  const addRef = React.createRef();
   const onTasksAdded = jest.fn();
   const onViewTodo = jest.fn();
   render(
     <EventsSection
       onTasksAdded={onTasksAdded}
       onViewTodo={onViewTodo}
-      addRef={addRef}
+     
       {...props}
     />,
   );
-  return { addRef, onTasksAdded, onViewTodo };
+  return { onTasksAdded, onViewTodo };
 }
 
 beforeEach(() => {
@@ -124,14 +122,15 @@ describe("EventsSection", () => {
     ).toBeTruthy();
   });
 
-  it("adds an event through addRef.openAdd()", async () => {
+  it("adds an event with its Add button", async () => {
     eventsApi.create.mockResolvedValue({ _id: "e3" });
-    const { addRef } = renderSection();
+    renderSection();
     await screen.findByText("Burger Night");
 
-    act(() => addRef.current.openAdd());
+    fireEvent.press(screen.getByRole("button", { name: "Add event" }));
 
-    const save = screen.getByRole("button", { name: "Add event" });
+    // The sheet's own button; the panel's "+" behind it shares the name
+    const save = screen.getAllByRole("button", { name: "Add event" }).at(-1);
     expect(save).toBeDisabled();
     fireEvent.changeText(screen.getByLabelText("Event name"), "  Taco Tuesday ");
     fireEvent.changeText(
@@ -139,7 +138,7 @@ describe("EventsSection", () => {
       "Buy shells\n\n  Chop onions \n",
     );
     expect(screen.getByText("One task per line — 2 tasks")).toBeTruthy();
-    fireEvent.press(screen.getByRole("button", { name: "Add event" }));
+    fireEvent.press(save);
 
     await waitFor(() =>
       expect(eventsApi.create).toHaveBeenCalledWith({

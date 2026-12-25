@@ -3,63 +3,82 @@
  * and elevation. Screens and components import from here instead of writing
  * hex values or font sizes inline, so the whole app reads as one system.
  *
- * Direction ("calm focus"): a quiet off-white canvas, white cards, one indigo
- * brand colour for everything interactive, and a warm saffron accent reserved
- * for practice/progress moments (the mada counter's beads, habit streaks).
+ * Direction ("one sunrise"): a quiet cool canvas, one deep teal for everything
+ * interactive, and saffron and gold only where something was earned — a lit
+ * bead, the sun, a kept streak. The same palette as the web app's light theme
+ * (TaskAtHandFE `src/index.css`); the app has no dark theme.
  * Semantic tones (success / danger / warning / info) each come as a strong
  * colour, a soft background and an accessible text colour.
  */
+import { Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export const colors = {
-  // Brand — merges the old blue (#1e88e5) and purple (#6200ee) into one hue.
-  primary: "#4F46E5",
-  primaryPressed: "#4338CA",
-  primarySoft: "#EEF0FE",
-  primaryBorder: "#C9CCF8",
-  primaryText: "#4338CA",
+  // Brand (Nocturnal teal)
+  primary: "#114C5A",
+  primaryPressed: "#0D3F4B",
+  primarySoft: "#E0ECE7",
+  primaryBorder: "#B5CFCA",
+  primaryText: "#114C5A",
   onPrimary: "#FFFFFF",
 
-  // Warm accent — practice, streaks, progress.
-  accent: "#E8890C",
-  accentSoft: "#FFF3E0",
-  accentBorder: "#F6CF98",
-  accentText: "#9A4D00",
+  // Saffron: something was earned — a lit bead, a kept streak.
+  accent: "#FF9932",
+  accentSoft: "#FFECCD",
+  accentBorder: "#F5CF9C",
+  accentText: "#8F4A00",
 
-  success: "#16A34A",
-  successSoft: "#E9F7EE",
-  successBorder: "#BFE5CC",
-  successText: "#15803D",
+  success: "#1F7A5C",
+  successSoft: "#DCEFE6",
+  successBorder: "#B3D9C8",
+  successText: "#14614A",
 
-  danger: "#DC2626",
-  dangerSoft: "#FDEEEE",
-  dangerBorder: "#F7CACA",
-  dangerText: "#B91C1C",
+  danger: "#A02F1A",
+  dangerSoft: "#FBE6E0",
+  dangerBorder: "#EFC2B6",
+  dangerText: "#A02F1A",
   dangerOnDark: "#FF6B6B",
 
-  warning: "#D97706",
-  warningSoft: "#FEF5E7",
-  warningBorder: "#F5D9A8",
-  warningText: "#92400E",
+  warning: "#B86A00",
+  warningSoft: "#FFECCD",
+  warningBorder: "#F5CF9C",
+  warningText: "#8F4A00",
 
-  info: "#0284C7",
-  infoSoft: "#E8F4FB",
-  infoBorder: "#BBDDF2",
-  infoText: "#075985",
+  info: "#114C5A",
+  infoSoft: "#E0ECE7",
+  infoBorder: "#B5CFCA",
+  infoText: "#114C5A",
+
+  // Progress and the calendar
+  gold: "#FFC801", // today's bead, the sun
+  onSun: "#172B36", // text on saffron and gold
+  moment: "#FFE9BD", // a milestone's card
+  trip: "#CFE3DA",
+  duty: "#FFD9AD",
+
+  // The sunrise header: a picture, not surfaces
+  skyTop: "#234F5E",
+  skyEdge: "#173945", // the strip behind the status bar, where the sky starts
+  skyInk: "#0F2A34",
+  hillFar: "#3F7078",
+  hillMid: "#1D4D59",
+  hillNear: "#12323D",
+  glow: "rgba(255, 200, 1, 0.28)",
+  beadEmpty: "rgba(255, 255, 255, 0.8)",
 
   // Neutrals
-  bg: "#F5F6FA",
-  surface: "#FFFFFF",
-  surfaceMuted: "#F1F2F7",
-  surfaceSunken: "#E9EBF2",
-  border: "#E4E6EE",
-  borderStrong: "#CDD1DC",
-  divider: "#EEF0F5",
+  bg: "#F1F6F4",
+  surface: "#FBFDFC",
+  surfaceMuted: "#EAF2EE",
+  surfaceSunken: "#DCE9E3",
+  border: "#D3E2DC",
+  borderStrong: "#7F979C",
+  divider: "#E3EDE8",
 
-  text: "#151823",
-  textSecondary: "#5B6172",
-  textTertiary: "#8C92A3",
-  textDisabled: "#B4B9C6",
+  text: "#172B36",
+  textSecondary: "#4C626B",
+  textTertiary: "#566C74",
+  textDisabled: "#93A6AB",
   textInverse: "#FFFFFF",
 
   // Journal paper — the ruled page the Journal tab writes on.
@@ -97,6 +116,31 @@ export function tintFor(key = "") {
   return tints[Math.abs(hash) % tints.length];
 }
 
+/**
+ * The sky behind the sunrise, top to bottom, before the first tick and with
+ * everything done. `Sky` paints them as bands (no gradient package needed).
+ */
+export const SKY_DAWN = [
+  [0, "#234F5E"],
+  [0.7, "#7FA6A8"],
+  [1, "#B9CFCA"],
+];
+export const SKY_WARM = [
+  [0, "#2C6271"],
+  [0.62, "#E9A765"],
+  [1, "#FFD79A"],
+];
+
+/**
+ * Handwriting for titles and quotes, from the fonts the phone already has
+ * (the web app's Patrick Hand would need a font package).
+ */
+export const HAND_FONT = Platform.select({
+  ios: "Noteworthy",
+  android: "casual",
+  default: "Patrick Hand, Segoe Print, Bradley Hand, cursive",
+});
+
 export const spacing = {
   xxs: 2,
   xs: 4,
@@ -132,6 +176,13 @@ export const type = {
     lineHeight: 28,
     fontWeight: "700",
     letterSpacing: -0.3,
+    color: colors.text,
+  },
+  // Handwritten: page titles, moments, affirmations and quotes
+  hand: {
+    fontFamily: HAND_FONT,
+    fontSize: 22,
+    lineHeight: 30,
     color: colors.text,
   },
   headline: {
@@ -207,21 +258,21 @@ export const type = {
 
 export const shadows = {
   card: {
-    shadowColor: "#1B2240",
+    shadowColor: "#172B36",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.06,
     shadowRadius: 8,
     elevation: 2,
   },
   raised: {
-    shadowColor: "#1B2240",
+    shadowColor: "#172B36",
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.12,
     shadowRadius: 18,
     elevation: 8,
   },
   floating: {
-    shadowColor: "#1B2240",
+    shadowColor: "#172B36",
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.16,
     shadowRadius: 24,

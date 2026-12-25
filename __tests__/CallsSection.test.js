@@ -1,10 +1,9 @@
 import React from "react";
-import { ScrollView } from "react-native";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react-native";
-import CallsScreen from "../../screens/CallsScreen";
-import * as callsApi from "../../api/calls";
+import CallsSection from "../components/CallsSection";
+import * as callsApi from "../api/calls";
 
-jest.mock("../../api/calls", () => ({
+jest.mock("../api/calls", () => ({
   getAll: jest.fn(),
   create: jest.fn(() => Promise.resolve({})),
   update: jest.fn(() => Promise.resolve({})),
@@ -22,22 +21,11 @@ beforeEach(() => {
   callsApi.getAll.mockResolvedValue(CALLS);
 });
 
-describe("CallsScreen", () => {
-
-  // Found on Android: sheets opened from rows sit under this ScrollView in the
-  // responder tree, so with the default "never" the first tap on a sheet's
-  // Save only closed the keyboard and the press was lost.
-  it("lets a sheet's buttons work on the first tap while the keyboard is open", async () => {
-    render(<CallsScreen />);
-    await screen.findByText("Grandma");
-    const lists = screen.UNSAFE_getAllByType(ScrollView).filter((v) => !v.props.horizontal);
-    expect(lists.length).toBeGreaterThan(0);
-    for (const list of lists) expect(list.props.keyboardShouldPersistTaps).toBe("handled");
-  });
+describe("CallsSection", () => {
   it("groups people by cycle with progress", async () => {
-    render(<CallsScreen />);
+    render(<CallsSection />);
     expect(await screen.findByText("Grandma")).toBeTruthy();
-    expect(screen.getByText("1 of 3 called")).toBeTruthy();
+    expect(screen.getByText("Calls: 1 of 3 called")).toBeTruthy();
     expect(screen.getByText("Biweekly")).toBeTruthy();
     expect(screen.getByText("Monthly")).toBeTruthy();
     expect(screen.getByText("0 / 2")).toBeTruthy();
@@ -45,14 +33,14 @@ describe("CallsScreen", () => {
   });
 
   it("ticks someone off as called", async () => {
-    render(<CallsScreen />);
+    render(<CallsSection />);
     fireEvent.press(await screen.findByRole("checkbox", { name: "Mark Uncle Raj as called" }));
     await waitFor(() => expect(callsApi.update).toHaveBeenCalledWith("c3", { done: true }));
     expect(callsApi.getAll).toHaveBeenCalledTimes(2); // refetch, no optimistic update
   });
 
-  it("adds a monthly call from the header +", async () => {
-    render(<CallsScreen />);
+  it("adds a monthly call from the +", async () => {
+    render(<CallsSection />);
     await screen.findByText("Grandma");
     fireEvent.press(screen.getByLabelText("Add call"));
     fireEvent.changeText(screen.getByLabelText("Person to call"), " Priya ");
@@ -65,11 +53,11 @@ describe("CallsScreen", () => {
 
   it("words empty sections and the empty list like the web app", async () => {
     callsApi.getAll.mockResolvedValueOnce(CALLS.filter((c) => c.frequency === "monthly"));
-    const { unmount } = render(<CallsScreen />);
+    const { unmount } = render(<CallsSection />);
     expect(await screen.findByText("No biweekly calls.")).toBeTruthy();
     unmount();
     callsApi.getAll.mockResolvedValueOnce([]);
-    render(<CallsScreen />);
+    render(<CallsSection />);
     expect(await screen.findByText("No calls yet — add one!")).toBeTruthy();
     expect(
       screen.getByText("A call is someone you must ring biweekly (twice a month) or monthly."),
@@ -77,7 +65,7 @@ describe("CallsScreen", () => {
   });
 
   it("explains the chosen frequency under the picker", async () => {
-    render(<CallsScreen />);
+    render(<CallsSection />);
     await screen.findByText("Grandma");
     fireEvent.press(screen.getByLabelText("Add call"));
     expect(screen.getByTestId("call-frequency-hint")).toHaveTextContent("Twice a month.");
@@ -86,7 +74,7 @@ describe("CallsScreen", () => {
   });
 
   it("adds from the keyboard's return key", async () => {
-    render(<CallsScreen />);
+    render(<CallsSection />);
     await screen.findByText("Grandma");
     fireEvent.press(screen.getByLabelText("Add call"));
     fireEvent.changeText(screen.getByLabelText("Person to call"), "Priya");
@@ -98,7 +86,7 @@ describe("CallsScreen", () => {
 
   it("keeps the sheet and its draft open when a save fails", async () => {
     callsApi.create.mockRejectedValueOnce(new Error("Server down"));
-    render(<CallsScreen />);
+    render(<CallsSection />);
     await screen.findByText("Grandma");
     fireEvent.press(screen.getByLabelText("Add call"));
     fireEvent.changeText(screen.getByLabelText("Person to call"), "Priya");
@@ -109,7 +97,7 @@ describe("CallsScreen", () => {
   });
 
   it("deletes through the ⋯ menu and a confirmation", async () => {
-    render(<CallsScreen />);
+    render(<CallsSection />);
     fireEvent.press(await screen.findByLabelText("More actions for Uncle Raj"));
     fireEvent.press(screen.getByRole("button", { name: "Delete call" }));
     expect(await screen.findByText('Delete call "Uncle Raj"?')).toBeTruthy();
@@ -119,7 +107,7 @@ describe("CallsScreen", () => {
 
   it("keeps the delete confirm open, with the error inside it, when the delete fails", async () => {
     callsApi.remove.mockRejectedValueOnce(new Error("Server down"));
-    render(<CallsScreen />);
+    render(<CallsSection />);
     fireEvent.press(await screen.findByLabelText("More actions for Uncle Raj"));
     fireEvent.press(screen.getByRole("button", { name: "Delete call" }));
     fireEvent.press(await screen.findByRole("button", { name: "Delete" }));
@@ -132,7 +120,7 @@ describe("CallsScreen", () => {
   });
 
   it("edits when the name is tapped", async () => {
-    render(<CallsScreen />);
+    render(<CallsSection />);
     fireEvent.press(await screen.findByRole("button", { name: "Alex (college)" }));
     expect(screen.getByText("Edit call")).toBeTruthy();
     expect(screen.getByLabelText("Person to call").props.value).toBe("Alex (college)");
@@ -140,23 +128,21 @@ describe("CallsScreen", () => {
 
   it("invites the first call when empty", async () => {
     callsApi.getAll.mockResolvedValue([]);
-    render(<CallsScreen />);
-    fireEvent.press(await screen.findByRole("button", { name: "Add a call" }));
+    render(<CallsSection />);
+    fireEvent.press(await screen.findByRole("button", { name: "Add call" }));
     expect(screen.getByText("Add call")).toBeTruthy();
   });
 
-  it("shows the failure and retries", async () => {
+  it("says when the calls can't be loaded", async () => {
     callsApi.getAll.mockRejectedValueOnce(new Error("Network request failed"));
-    render(<CallsScreen />);
-    expect(await screen.findByText("Network request failed")).toBeTruthy();
-    fireEvent.press(screen.getByRole("button", { name: "Retry" }));
-    expect(await screen.findByText("Grandma")).toBeTruthy();
+    render(<CallsSection />);
+    expect(await screen.findByText("Action failed: Network request failed")).toBeTruthy();
   });
 });
 
-describe("CallsScreen — reorder", () => {
+describe("CallsSection — reorder", () => {
   it("puts a grip on every person, moving only within their section", async () => {
-    render(<CallsScreen />);
+    render(<CallsSection />);
     const actions = async (name) =>
       (await screen.findByLabelText(`Reorder ${name}`)).props.accessibilityActions.map((a) => a.name);
     expect(await actions("Grandma")).toEqual([]); // alone in Biweekly
@@ -165,7 +151,7 @@ describe("CallsScreen — reorder", () => {
   });
 
   it("saves a move as the priority of the person it lands on, then reloads", async () => {
-    render(<CallsScreen />);
+    render(<CallsSection />);
     fireEvent(await screen.findByLabelText("Reorder Uncle Raj"), "accessibilityAction", {
       nativeEvent: { actionName: "moveUp" },
     });

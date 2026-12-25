@@ -5,16 +5,12 @@ import {
   Text,
   TextInput,
   Pressable,
-  ScrollView,
   Animated,
   Easing,
   PanResponder,
   AccessibilityInfo,
   AppState,
-  KeyboardAvoidingView,
-  Platform,
 } from "react-native";
-import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import * as journalApi from "../api/journal";
 import {
@@ -23,11 +19,11 @@ import {
   ErrorState,
   IconButton,
   LoadingState,
-  ScreenHeader,
-  useKeyboardOverlap,
 } from "../components/ui";
 import { isBlankMarkup, parseMarkup, toggleMarker } from "../utils/journalMarkup";
-import JournalCalendar from "../components/JournalCalendar";
+import JournalEvening from "../components/JournalEvening";
+import JournalMonth from "../components/JournalMonth";
+import PageScroll from "../components/PageScroll";
 import FormattedText from "../components/FormattedText";
 import {
   JOURNAL_SECTIONS,
@@ -49,32 +45,42 @@ import {
   spacing,
   type,
   shadows,
-  useBottomClearance,
   JOURNAL_LINE,
   JOURNAL_MARGIN,
   HIT_TARGET,
 } from "../theme";
 
 /**
- * Journal tab — one handwritten-style page per local day (mirrors the web
- * FE's Journal view). Habits and Achieved Today are lists of "–"
- * pointers — a line can be moved in under the one above and is then
- * numbered "1." (or lettered "a." one level deeper), with the toolbar's
- * move in / move out buttons; Notes is free text. Every page starts blank; nothing carries
- * over. Lines are stored with **bold** / __underline__ / ~~strike~~ markers:
- * a line shows formatted until tapped, then the raw markup is edited in a
- * TextInput and the B / U / S toolbar toggles markers around the selection.
+ * Journal — one handwritten-style page per local day (mirrors the web FE's
+ * Journal view). Habits and Achieved Today are lists of "–" pointers — a line
+ * can be moved in under the one above and is then numbered "1." (or lettered
+ * "a." one level deeper), with the toolbar's move in / move out buttons; Notes
+ * is free text. Every page starts blank; nothing carries over. Lines are stored
+ * with **bold** / __underline__ / ~~strike~~ markers: a line shows formatted
+ * until tapped, then the raw markup is edited in a TextInput and the B / U / S
+ * toolbar (fixed above the page) toggles markers around the selection.
  *
- * Habits ticked done (on the Todo tab or the web app) are added to Habits by
- * the backend; for other tasks its nightly run adds the day's summary to
- * Achieved Today. The tab stays mounted, so the page is reloaded (after
- * flushing unsaved edits) whenever the tab gains focus or the app comes back.
+ * Under the page: the end of the day (`JournalEvening`) and the month
+ * (`JournalMonth`), which the page's date scrolls to.
+ *
+ * Habits ticked done anywhere are added to Habits by the backend; for other
+ * tasks its nightly run adds the day's summary to Achieved Today. The page is
+ * read when the Journal opens or the app comes back, and saved when it closes.
+ *
+ * `top` is the sunrise and `notices` the banners the shell shows on every page;
+ * `firstChoices` are what tomorrow could start with; `onEveningSaved(page)`
+ * hands over a saved end of the day; `onRefresh` re-reads the rest of the app
+ * on a pull.
  */
 
+/**
+ * Pages whose last save failed, by date: they exist nowhere else, so they
+ * outlive the view and are tried again when their day is next opened.
+ */
+export const unsentPages = new Map();
+
 const SAVE_DELAY_MS = 700;
-// A plain View on Android: see useKeyboardOverlap
-const KeyboardShell = Platform.OS === "ios" ? KeyboardAvoidingView : View;
-// Save status in the header subtitle (the web FE shows it in the page footer)
+// Save status beside the day (the web FE shows it in the page footer)
 const SAVE_LABELS = { idle: "", saving: "Saving…", saved: "Saved" };
 const TURN_MS = 260;
 const STYLE_BUTTONS = [
@@ -114,7 +120,7 @@ const modelBody = (m) =>
     notes: m.notes,
   });
 
-export default function JournalScreen() {
+export default function JournalScreen({ top, notices, firstChoices = [], writes = 0, onEveningSaved, onRefresh }) {
   const todayKey = journalDateKey(new Date());
   const [dateKey, setDateKey] = useState(todayKey);
   const [model, setModel] = useState(null);
@@ -124,8 +130,10 @@ export default function JournalScreen() {
   // { kind: "line", section, id } | { kind: "notes" } | null
   const [focus, setFocus] = useState(null);
   const [forcedSelection, setForcedSelection] = useState(null);
-  const bottomClearance = useBottomClearance();
-  const keyboardOverlap = useKeyboardOverlap();
+  // Counts saves, so the month re-reads its bars
+  const [saves, setSaves] = useState(0);
+  const scroll = useRef(null);
+  const monthY = useRef(0);
 
   const modelRef = useRef(null);
   const dateRef = useRef(dateKey);
@@ -141,10 +149,8 @@ export default function JournalScreen() {
   const turn = useRef(new Animated.Value(0)).current;
   const reduceMotion = useRef(false);
   const turning = useRef(false);
-  const seenFocus = useRef(false);
-  // "idle" | "saving" | "saved" — shown in the header (web FE's page footer)
+  // "idle" | "saving" | "saved"
   const [saveState, setSaveState] = useState("idle");
-  const [calendarOpen, setCalendarOpen] = useState(false);
 
   /* ── Saving (debounced; flushed on page change, background and unmount) ── */
 
@@ -160,11 +166,14 @@ export default function JournalScreen() {
       journalApi.save(pending.date, pending.body).then(
         () => {
           unsavedRef.current = false;
+          unsentPages.delete(pending.date);
+          setSaves((n) => n + 1);
           setActionError(null);
           if (!pendingRef.current && savingRef.current === job) setSaveState("saved");
         },
         (err) => {
           unsavedRef.current = true;
+          unsentPages.set(pending.date, pending.body);
           setSaveState("idle");
           setActionError(err.message);
         },
@@ -219,16 +228,29 @@ export default function JournalScreen() {
 
   /* ── Loading a page ── */
 
+  /** The day's page: what could not be saved last time, or the server's. */
+  const readPage = useCallback(
+    async (key) => toModel(unsentPages.get(key) ?? (await journalApi.get(key))),
+    [],
+  );
+  /** Try again to save what was kept back for the day now shown. */
+  const resend = useCallback(
+    (key, m) => {
+      if (unsentPages.has(key)) scheduleSave(m);
+    },
+    [scheduleSave],
+  );
+
   const loadPage = useCallback(async (key) => {
     const seq = ++loadSeq.current;
     setLoading(true);
     setLoadError(null);
     try {
-      const page = await journalApi.get(key);
+      const m = await readPage(key);
       if (seq !== loadSeq.current) return;
-      const m = toModel(page);
       modelRef.current = m;
       setModel(m);
+      resend(key, m);
     } catch (err) {
       if (seq !== loadSeq.current) return;
       modelRef.current = null;
@@ -237,54 +259,51 @@ export default function JournalScreen() {
     } finally {
       if (seq === loadSeq.current) setLoading(false);
     }
-  }, []);
+  }, [readPage, resend]);
 
   // The first page; later pages are fetched by goTo before the date changes.
   useEffect(() => {
     loadPage(dateRef.current);
   }, [loadPage]);
 
-  // Tabs stay mounted once visited: on every later focus, save what's pending
-  // and re-read the page so tasks ticked on the Todo tab show up. (The first
-  // focus is the mount, which the effect above already loads.)
-  useFocusEffect(
-    useCallback(() => {
-      if (!seenFocus.current) {
-        seenFocus.current = true;
-        return undefined;
-      }
+  // Re-read the page: overnight the server adds the day's summary to Achieved
+  // Today, and a tick or a count adds a line while the page is open. Saving the
+  // old page would write over them (mirrors the web FE). Anything typed since,
+  // or whose save failed, is left alone.
+  const reRead = useCallback(async () => {
+    const key = dateRef.current;
+    const before = modelRef.current;
+    if (!before) return;
+    await flush();
+    if (unsavedRef.current) return;
+    const seq = loadSeq.current;
+    try {
+      const next = toModel(await journalApi.get(key));
+      if (seq !== loadSeq.current || modelRef.current !== before || turning.current) return;
+      if (JSON.stringify(modelBody(next)) === JSON.stringify(modelBody(before))) return;
       setFocus(null);
-      flush().then(() => loadPage(dateRef.current));
-      return undefined;
-    }, [flush, loadPage]),
-  );
-
-  // Coming back to the app: re-read the page. Overnight the server adds the
-  // day's summary to Achieved Today, and saving a page left open since the
-  // evening would write over it (mirrors the web FE). Anything typed since, or
-  // whose save failed, is left alone.
-  useEffect(() => {
-    const sub = AppState.addEventListener?.("change", async (s) => {
-      if (s !== "active") return;
-      const key = dateRef.current;
-      const before = modelRef.current;
-      if (!before) return;
-      await flush();
-      if (unsavedRef.current) return;
-      const seq = loadSeq.current;
-      try {
-        const next = toModel(await journalApi.get(key));
-        if (seq !== loadSeq.current || modelRef.current !== before || turning.current) return;
-        if (JSON.stringify(modelBody(next)) === JSON.stringify(modelBody(before))) return;
-        setFocus(null);
-        modelRef.current = next;
-        setModel(next);
-      } catch {
-        // Offline: keep the page as it is; the next return tries again
-      }
-    });
-    return () => sub?.remove?.();
+      modelRef.current = next;
+      setModel(next);
+    } catch {
+      // Offline: keep the page as it is; the next return tries again
+    }
   }, [flush]);
+
+  // Coming back to the app
+  useEffect(() => {
+    const sub = AppState.addEventListener?.("change", (s) =>
+      s === "active" ? reRead() : undefined,
+    );
+    return () => sub?.remove?.();
+  }, [reRead]);
+
+  // A tick or a count wrote in the Journal
+  const seenWrites = useRef(writes);
+  useEffect(() => {
+    if (seenWrites.current === writes) return;
+    seenWrites.current = writes;
+    reRead();
+  }, [writes, reRead]);
 
   /* ── Turning pages ── */
 
@@ -303,7 +322,7 @@ export default function JournalScreen() {
         // Let this page's writing reach the server first, so turning straight
         // back reads it rather than racing it.
         await flush();
-        next = toModel(await journalApi.get(key));
+        next = await readPage(key);
       } catch (err) {
         if (seq === loadSeq.current) setActionError(err.message);
         turning.current = false;
@@ -325,6 +344,7 @@ export default function JournalScreen() {
         setLoading(false);
         setSaveState("idle");
         setFocus(null);
+        resend(key, next);
       };
       const finish = () => {
         turning.current = false;
@@ -358,8 +378,18 @@ export default function JournalScreen() {
         }).start(finish);
       }
     },
-    [flush, turn],
+    [flush, turn, readPage, resend],
   );
+
+  // A pull re-reads the page too, unless what is on it could not be saved
+  const refresh = async () => {
+    setFocus(null);
+    await flush();
+    await Promise.all([
+      onRefresh?.(),
+      unsavedRef.current ? null : loadPage(dateRef.current),
+    ]);
+  };
 
   const pan = useRef(
     PanResponder.create({
@@ -642,153 +672,158 @@ export default function JournalScreen() {
 
   return (
     <View style={styles.screen}>
-      <ScreenHeader
-        title="Journal"
-        subtitle={[stamp || weekday, SAVE_LABELS[saveState]].filter(Boolean).join(" · ")}
-        right={
-          <>
-            <IconButton icon="chevron-back" label="Previous day" onPress={() => goTo(shiftDay(dateKey, -1))} />
-            <Button
-              title="Today"
-              variant="tonal"
-              size="sm"
-              disabled={dateKey === todayKey}
-              onPress={() => goTo(todayKey)}
-            />
-            <IconButton icon="chevron-forward" label="Next day" onPress={() => goTo(shiftDay(dateKey, 1))} />
-          </>
-        }
-      >
-        {focus ? (
-          <View style={styles.toolbar} accessibilityRole="toolbar">
-            {STYLE_BUTTONS.map((b) => (
-              <Pressable
-                key={b.style}
-                onPress={() => applyStyle(b.style)}
-                accessibilityRole="button"
-                accessibilityLabel={b.name}
-                style={({ pressed }) => [styles.toolBtn, pressed && styles.toolBtnPressed]}
+      {focus ? (
+        <View style={styles.toolbar} accessibilityRole="toolbar">
+          {STYLE_BUTTONS.map((b) => (
+            <Pressable
+              key={b.style}
+              onPress={() => applyStyle(b.style)}
+              accessibilityRole="button"
+              accessibilityLabel={b.name}
+              style={({ pressed }) => [styles.toolBtn, pressed && styles.toolBtnPressed]}
+            >
+              <Text
+                style={[
+                  styles.toolText,
+                  b.style === "b" && styles.bold,
+                  b.style === "u" && styles.underline,
+                  b.style === "s" && styles.strike,
+                ]}
               >
-                <Text
-                  style={[
-                    styles.toolText,
-                    b.style === "b" && styles.bold,
-                    b.style === "u" && styles.underline,
-                    b.style === "s" && styles.strike,
-                  ]}
+                {b.label}
+              </Text>
+            </Pressable>
+          ))}
+          {focus.kind === "line"
+            ? INDENT_BUTTONS.map((b) => (
+                <Pressable
+                  key={b.delta}
+                  onPress={() => indentLine(focus.section, focus.id, b.delta)}
+                  accessibilityRole="button"
+                  accessibilityLabel={b.name}
+                  style={({ pressed }) => [styles.toolBtn, pressed && styles.toolBtnPressed]}
                 >
-                  {b.label}
-                </Text>
-              </Pressable>
-            ))}
-            {focus.kind === "line"
-              ? INDENT_BUTTONS.map((b) => (
-                  <Pressable
-                    key={b.delta}
-                    onPress={() => indentLine(focus.section, focus.id, b.delta)}
-                    accessibilityRole="button"
-                    accessibilityLabel={b.name}
-                    style={({ pressed }) => [styles.toolBtn, pressed && styles.toolBtnPressed]}
-                  >
-                    <Ionicons name={b.icon} size={20} color={colors.text} />
-                  </Pressable>
-                ))
-              : null}
-            <Text style={styles.toolHint}>
-              {focus.kind === "line" ? "Style it, or nest it under the line above" : "Select text, then pick a style"}
-            </Text>
-          </View>
-        ) : null}
-      </ScreenHeader>
-
-      {actionError ? (
-        <Banner
-          tone="danger"
-          icon="alert"
-          onDismiss={() => setActionError(null)}
-          style={styles.banner}
-        >
-          {`Action failed: ${actionError}`}
-        </Banner>
+                  <Ionicons name={b.icon} size={20} color={colors.text} />
+                </Pressable>
+              ))
+            : null}
+          <Text style={styles.toolHint}>
+            {focus.kind === "line" ? "Style it, or nest it under the line above" : "Select text, then pick a style"}
+          </Text>
+        </View>
       ) : null}
 
-      {/* iOS: KeyboardAvoidingView. Android (edge-to-edge): the window isn't
-          resized for the keyboard, so pad by its overlap — otherwise Notes and
-          the lower lines are typed into behind the keyboard. */}
-      <KeyboardShell
-        style={[styles.flex, Platform.OS === "android" && { paddingBottom: keyboardOverlap }]}
-        {...(Platform.OS === "ios" ? { behavior: "padding" } : null)}
-      >
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={[styles.scroll, { paddingBottom: bottomClearance }]}
-        >
-          <View style={styles.stack}>
-            <View style={[styles.stackSheet, styles.stackSheet2]} />
-            <View style={[styles.stackSheet, styles.stackSheet1]} />
-            <Animated.View
-              {...pan.panHandlers}
-              testID="journal-page"
-              style={[
-                styles.paper,
-                {
-                  opacity: shade,
-                  transform: [{ perspective: 1200 }, { rotateY: rotate }],
-                },
-              ]}
-            >
-              <View style={styles.marginLine} pointerEvents="none" />
-              <View style={styles.spine} pointerEvents="none" />
-              <View style={styles.pageHead}>
-                <Text style={styles.pageMeta}>
-                  Day {dayOfYear(dateKey)} · Week {isoWeek(dateKey)}
-                </Text>
-                {/* The date is the "Pick a page" control (the web FE's calendar
-                    button) — the header has no room for a fourth action. */}
-                <View style={styles.pageDateCol}>
-                  {stamp ? <Text style={styles.stamp}>{stamp}</Text> : null}
-                  <Pressable
-                    onPress={() => setCalendarOpen(true)}
-                    accessibilityRole="button"
-                    accessibilityLabel="Pick a page"
-                    accessibilityHint={`${weekday} ${longDate}. Opens the month to jump to another day`}
-                    style={({ pressed }) => [styles.pageDate, pressed && styles.pageDatePressed]}
-                  >
-                    <View style={styles.weekdayRow}>
-                      <Ionicons name="calendar-outline" size={16} color={colors.inkMuted} />
-                      <Text style={styles.weekday}>{weekday}</Text>
-                    </View>
-                    <Text style={type.journalDate}>{longDate}</Text>
-                  </Pressable>
-                </View>
+      <PageScroll ref={scroll} top={top} onRefresh={refresh}>
+        {notices}
+        {actionError ? (
+          <Banner tone="danger" icon="alert" onDismiss={() => setActionError(null)}>
+            {`Action failed: ${actionError}`}
+          </Banner>
+        ) : null}
+        <View style={styles.nav}>
+          <Text style={styles.navText} accessibilityLiveRegion="polite" testID="journal-status">
+            {[stamp || weekday, SAVE_LABELS[saveState]].filter(Boolean).join(" · ")}
+          </Text>
+          <IconButton
+            icon="chevron-back"
+            label="Previous day"
+            onPress={() => goTo(shiftDay(dateKey, -1))}
+          />
+          <Button
+            title="Today"
+            variant="tonal"
+            size="sm"
+            disabled={dateKey === todayKey}
+            onPress={() => goTo(todayKey)}
+          />
+          <IconButton
+            icon="chevron-forward"
+            label="Next day"
+            onPress={() => goTo(shiftDay(dateKey, 1))}
+          />
+        </View>
+        <View style={styles.stack}>
+          <View style={[styles.stackSheet, styles.stackSheet2]} />
+          <View style={[styles.stackSheet, styles.stackSheet1]} />
+          <Animated.View
+            {...pan.panHandlers}
+            testID="journal-page"
+            style={[
+              styles.paper,
+              {
+                opacity: shade,
+                transform: [{ perspective: 1200 }, { rotateY: rotate }],
+              },
+            ]}
+          >
+            <View style={styles.marginLine} pointerEvents="none" />
+            <View style={styles.spine} pointerEvents="none" />
+            <View style={styles.pageHead}>
+              <Text style={styles.pageMeta}>
+                Day {dayOfYear(dateKey)} · Week {isoWeek(dateKey)}
+              </Text>
+              {/* The month is below the page: the date goes there */}
+              <View style={styles.pageDateCol}>
+                {stamp ? <Text style={styles.stamp}>{stamp}</Text> : null}
+                <Pressable
+                  onPress={() => scroll.current?.scrollTo?.({ y: monthY.current, animated: true })}
+                  accessibilityRole="button"
+                  accessibilityLabel="Pick a page"
+                  accessibilityHint={`${weekday} ${longDate}. Goes to the month below, to jump to another day`}
+                  style={({ pressed }) => [styles.pageDate, pressed && styles.pageDatePressed]}
+                >
+                  <View style={styles.weekdayRow}>
+                    <Ionicons name="calendar-outline" size={16} color={colors.inkMuted} />
+                    <Text style={styles.weekday}>{weekday}</Text>
+                  </View>
+                  <Text style={type.journalDate}>{longDate}</Text>
+                </Pressable>
               </View>
-              <View style={styles.ruledTop} />
-              {renderPage()}
-              <Text style={styles.pageNo}>— {dayOfYear(dateKey)} —</Text>
-            </Animated.View>
-          </View>
-        </ScrollView>
-      </KeyboardShell>
+            </View>
+            <View style={styles.ruledTop} />
+            {renderPage()}
+            <Text style={styles.pageNo}>— {dayOfYear(dateKey)} —</Text>
+          </Animated.View>
+        </View>
 
-      <JournalCalendar
-        visible={calendarOpen}
-        dateKey={dateKey}
-        todayKey={todayKey}
-        onClose={() => setCalendarOpen(false)}
-        onPick={(key) => {
-          setCalendarOpen(false);
-          goTo(key);
-        }}
-      />
+        {model ? (
+          <JournalEvening
+            key={dateKey}
+            dateKey={dateKey}
+            isToday={dateKey === todayKey}
+            choices={firstChoices}
+            onSaved={onEveningSaved}
+          />
+        ) : null}
+        <View
+          onLayout={(e) => {
+            monthY.current = e.nativeEvent.layout.y;
+          }}
+        >
+          <JournalMonth
+            dateKey={dateKey}
+            todayKey={todayKey}
+            refresh={saves}
+            onPick={(key) => {
+              scroll.current?.scrollTo?.({ y: 0, animated: true });
+              goTo(key);
+            }}
+          />
+        </View>
+      </PageScroll>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  flex: { flex: 1 },
-  scroll: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs },
-  banner: { marginHorizontal: spacing.lg, marginBottom: spacing.sm },
+  nav: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.xs,
+    marginBottom: spacing.md,
+  },
+  navText: { ...type.subhead, flex: 1, marginLeft: spacing.xs },
   stack: { position: "relative", paddingRight: 6, paddingBottom: 6 },
   stackSheet: {
     position: "absolute",
@@ -917,7 +952,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.xs,
-    marginTop: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    backgroundColor: colors.bg,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
   },
   toolBtn: {
     minWidth: HIT_TARGET,

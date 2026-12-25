@@ -1,12 +1,11 @@
-import React, {
-  useState,
-  useEffect,
-  useCallback,
-  useImperativeHandle,
-} from "react";
-import { StyleSheet, View, Text, Pressable } from "react-native";
+import React, { useState, useEffect, useCallback } from "react";
+import { Image, StyleSheet, View, Text, Pressable } from "react-native";
+import AddButton from "./AddButton";
+import Mala from "./Mala";
 import * as goalsApi from "../api/goals";
 import * as headersApi from "../api/headers";
+import * as photosApi from "../api/photos";
+import * as projectsApi from "../api/projects";
 import * as tasksApi from "../api/tasks";
 import GoalModal from "./GoalModal";
 import AddStepModal from "./AddStepModal";
@@ -16,10 +15,15 @@ import {
   ActionSheet,
   Badge,
   Banner,
+  Block,
+  BlockHead,
+  Button,
   Card,
   Checkbox,
+  Choices,
   EmptyState,
   IconButton,
+  ListRow,
   LoadingState,
   ProgressBar,
 } from "./ui";
@@ -28,8 +32,14 @@ import CollapseToggle, { previewNames } from "./CollapseToggle";
 import ReorderableList from "./ReorderableList";
 import DragGrip from "./DragGrip";
 import { targetPriority } from "../utils/reorder";
+import { averageLine, countsFor, isCountable, summarizeCounts } from "../utils/counts";
+import { todayDateKey } from "../utils/ecd";
+import { shortDate } from "../utils/planner";
+import { habitWeek } from "../utils/progress";
+import { plural } from "../utils/sunrise";
 import {
   ONE_STEP_HEADER,
+  WEEK_DAYS,
   daysLabel,
   daysToEcd,
   fetchOneStepStreaks,
@@ -37,6 +47,12 @@ import {
   stepDays,
   streakFor,
 } from "../utils/goalSync";
+
+const CHECKIN = [
+  { value: "not_yet", label: "Not yet" },
+  { value: "a_little", label: "A little" },
+  { value: "yes", label: "Yes" },
+];
 
 /**
  * Under-progress steps sort above the pending backlog (stable within each
@@ -51,10 +67,30 @@ function sortSteps(steps) {
   ];
 }
 
-export default function GoalsSection({ onTasksChanged, addRef, onDragStateChange }) {
+/**
+ * Goals (mirrors web FE `GoalsPanel`): why the daily habits are done. Each
+ * goal shows its Dream Board picture, how its habits went this week, a mala of
+ * every day ever kept per habit, and asks once a month whether the goal itself
+ * is closer. Finished projects stand on the shelf below.
+ *
+ * `withToday(name, streak)` returns the streak with today's tick counted (the
+ * shell knows what is ticked), so a step shows the same number as its task on
+ * Today and in the todo; `beadsOf(name)` counts every day it was kept.
+ */
+export default function GoalsSection({
+  onTasksChanged,
+  onDragStateChange,
+  withToday,
+  beadsOf,
+  isDoneToday,
+  counts,
+}) {
   const [goals, setGoals] = useState([]);
   /** Current/best streak of a started step, keyed by lower-cased step name. */
   const [streaks, setStreaks] = useState(null);
+  // Context: a goal still works without its picture or the shelf
+  const [photos, setPhotos] = useState([]);
+  const [shelf, setShelf] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -71,12 +107,6 @@ export default function GoalsSection({ onTasksChanged, addRef, onDragStateChange
   // Day picker, opened either to start a pending step or to reschedule a
   // started one. `mode` decides which of the two the confirm handler runs.
   const [daysTarget, setDaysTarget] = useState(null);
-
-  // This panel has no toolbar of its own: TodoScreen's title-bar "+" opens the
-  // add-goal modal through this handle while the Goals view is showing.
-  useImperativeHandle(addRef, () => ({
-    openAdd: () => setAddGoalOpen({}),
-  }));
 
   const loadGoals = useCallback(async () => {
     try {
@@ -99,10 +129,65 @@ export default function GoalsSection({ onTasksChanged, addRef, onDragStateChange
     setStreaks(await fetchOneStepStreaks());
   }, []);
 
+  const loadShelf = useCallback(async () => {
+    const all = await projectsApi.getAll();
+    setShelf(
+      all
+        .filter((p) => p.finishedAt)
+        .sort((a, b) => b.finishedAt.localeCompare(a.finishedAt)),
+    );
+  }, []);
+
   useEffect(() => {
     loadGoals();
     loadStreaks();
-  }, [loadGoals, loadStreaks]);
+    loadShelf().catch(() => {});
+    photosApi.getAll().then(setPhotos, () => {});
+  }, [loadGoals, loadStreaks, loadShelf]);
+
+  /** "Is the goal itself closer?": one answer a month, changeable. */
+  const handleCheckin = async (goal, answer) => {
+    try {
+      await goalsApi.update(goal._id, {
+        checkin: { month: todayDateKey().slice(0, 7), answer },
+      });
+      await loadGoals();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleReopen = async (project) => {
+    try {
+      await projectsApi.update(project._id, { finished: false });
+      await loadShelf();
+      setNotice(`"${project.name}" is back in Projects.`);
+      setError(null);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  /** "9 of 12 habit days kept this week", over the goal's own habits. */
+  const weekLine = (goal) => {
+    const weekday = WEEK_DAYS[new Date().getDay()];
+    const started = goal.steps.filter((s) => s.status !== "pending");
+    const own = {};
+    for (const step of started) {
+      const streak = streakFor(streaks, step.name);
+      if (streak) own[step.name.trim().toLowerCase()] = streak;
+    }
+    const due = started.filter((s) => stepDays(s).includes(weekday));
+    const week = habitWeek(
+      own,
+      { done: due.filter((s) => isDoneToday(s.name)).length, total: due.length },
+      todayDateKey(),
+    );
+    if (!week) return null;
+    const kept = week.reduce((sum, d) => sum + d.done, 0);
+    const total = week.reduce((sum, d) => sum + d.total, 0);
+    return total > 0 ? `${kept} of ${plural(total, "habit day")} kept this week` : null;
+  };
 
   /* ── Goal CRUD ── */
 
@@ -237,7 +322,7 @@ export default function GoalsSection({ onTasksChanged, addRef, onDragStateChange
    * even when the task already exists, so a re-start can't leave the todo on
    * an older schedule than the goal claims.
    */
-  const handleStartStep = async (goal, stepIndex, days) => {
+  const handleStartStep = async (goal, stepIndex, days, cue) => {
     const step = sortSteps(goal.steps)[stepIndex];
     setBusyStep(`${goal._id}:${stepIndex}`);
     try {
@@ -260,7 +345,7 @@ export default function GoalsSection({ onTasksChanged, addRef, onDragStateChange
           ecd: daysToEcd(days),
         });
       }
-      await patchStep(goal, stepIndex, { status: "under_progress", days });
+      await patchStep(goal, stepIndex, { status: "under_progress", days, cue });
       await loadGoals();
       setDaysTarget(null);
       setError(null);
@@ -282,13 +367,13 @@ export default function GoalsSection({ onTasksChanged, addRef, onDragStateChange
    * its task's ECD is rewritten to match, so the streak starts counting the
    * new set from the next nightly archive run.
    */
-  const handleChangeDays = async (goal, stepIndex, days) => {
+  const handleChangeDays = async (goal, stepIndex, days, cue) => {
     const step = sortSteps(goal.steps)[stepIndex];
     setBusyStep(`${goal._id}:${stepIndex}`);
     try {
       const task = await findStepTask(step.name);
       if (task) await tasksApi.update(task._id, { ecd: daysToEcd(days) });
-      await patchStep(goal, stepIndex, { days });
+      await patchStep(goal, stepIndex, { days, cue });
       await loadGoals();
       setDaysTarget(null);
       setError(null);
@@ -366,6 +451,9 @@ export default function GoalsSection({ onTasksChanged, addRef, onDragStateChange
 
   return (
     <View>
+      <BlockHead title="Goals">
+        <AddButton label="Add goal" onPress={() => setAddGoalOpen({})} />
+      </BlockHead>
       {error && (
         <Banner
           tone="danger"
@@ -414,6 +502,12 @@ export default function GoalsSection({ onTasksChanged, addRef, onDragStateChange
             key={goal._id}
             goal={goal}
             reorder={goalReorder}
+            photo={photos.find((p) => p.goalId === goal._id)}
+            week={weekLine(goal)}
+            answer={
+              goal.checkins?.find((c) => c.month === todayDateKey().slice(0, 7))?.answer
+            }
+            onCheckin={(answer) => handleCheckin(goal, answer)}
             onAddStep={() => setAddStepGoal(goal)}
             onDeleteGoal={() => setDeleteTarget(goal)}
           >
@@ -432,6 +526,11 @@ export default function GoalsSection({ onTasksChanged, addRef, onDragStateChange
             {(step, i, reorder) => {
               const started = step.status !== "pending";
               const isLast = i === steps.length - 1;
+              const streak = streakFor(streaks, step.name);
+              const doneToday = isDoneToday(step.name);
+              const counted = isCountable(step.name, counts)
+                ? summarizeCounts(countsFor(counts, step.name))
+                : null;
               return (
                 <StepRow
                   key={step.name}
@@ -440,7 +539,15 @@ export default function GoalsSection({ onTasksChanged, addRef, onDragStateChange
                   started={started}
                   isLast={isLast}
                   days={stepDays(step)}
-                  streak={streakFor(streaks, step.name)}
+                  streak={streak && withToday(step.name, streak)}
+                  beads={beadsOf(step.name)}
+                  doneToday={doneToday}
+                  waiting={
+                    started &&
+                    !doneToday &&
+                    stepDays(step).includes(WEEK_DAYS[new Date().getDay()])
+                  }
+                  average={counted ? averageLine(counted) : null}
                   busy={busyStep === `${goal._id}:${i}`}
                   onToggle={() =>
                     started
@@ -471,6 +578,31 @@ export default function GoalsSection({ onTasksChanged, addRef, onDragStateChange
         />
       )}
 
+      {shelf.length > 0 && (
+        <Block title="Finished, and kept" style={styles.shelf} testID="goals-shelf">
+          <Card padded={false}>
+            {shelf.map((project, i) => (
+              <ListRow
+                key={project._id}
+                first={i === 0}
+                left={<View style={styles.orb} />}
+                name={project.name}
+                detail={`${plural(project.tasks.length, "step")}, finished ${shortDate(project.finishedAt.slice(0, 10))}`}
+                right={
+                  <Button
+                    title="Open again"
+                    variant="ghost"
+                    size="sm"
+                    accessibilityLabel={`Open ${project.name} again`}
+                    onPress={() => handleReopen(project)}
+                  />
+                }
+              />
+            ))}
+          </Card>
+        </Block>
+      )}
+
       {/* Modals */}
       <GoalModal
         visible={!!addGoalOpen}
@@ -493,15 +625,20 @@ export default function GoalsSection({ onTasksChanged, addRef, onDragStateChange
             : undefined
         }
         mode={daysTarget?.mode}
+        initialCue={
+          daysTarget
+            ? sortSteps(daysTarget.goal.steps)[daysTarget.index].cue
+            : undefined
+        }
         error={daysTarget?.error}
         busy={
           !!daysTarget &&
           busyStep === `${daysTarget.goal._id}:${daysTarget.index}`
         }
-        onConfirm={(days) =>
+        onConfirm={(days, cue) =>
           daysTarget?.mode === "start"
-            ? handleStartStep(daysTarget.goal, daysTarget.index, days)
-            : handleChangeDays(daysTarget.goal, daysTarget.index, days)
+            ? handleStartStep(daysTarget.goal, daysTarget.index, days, cue)
+            : handleChangeDays(daysTarget.goal, daysTarget.index, days, cue)
         }
         onCancel={() => setDaysTarget(null)}
       />
@@ -552,6 +689,10 @@ export default function GoalsSection({ onTasksChanged, addRef, onDragStateChange
 function GoalCard({
   goal,
   reorder,
+  photo,
+  week,
+  answer,
+  onCheckin,
   onAddStep,
   onDeleteGoal,
   children,
@@ -643,7 +784,27 @@ function GoalCard({
           </View>
         )}
 
+        {open && photo ? (
+          <Image
+            source={{ uri: photosApi.sized(photo.url, 1000) }}
+            accessibilityLabel={photo.caption || `A picture for ${goal.name}`}
+            style={styles.photo}
+          />
+        ) : null}
+        {open && week ? <Text style={styles.week}>{week}</Text> : null}
         {open ? children : null}
+        {/* Keeping habits doesn't prove the goal is closer, so ask */}
+        {open && underProgressCount > 0 ? (
+          <View style={styles.checkin}>
+            <Text style={type.subhead}>Is the goal itself closer this month?</Text>
+            <Choices
+              label={`Is ${goal.name} closer this month?`}
+              options={CHECKIN}
+              value={answer}
+              onPick={onCheckin}
+            />
+          </View>
+        ) : null}
         {open && total === 0 && (
           <Text style={styles.noStepsText}>No steps yet — add one!</Text>
         )}
@@ -672,6 +833,10 @@ function StepRow({
   isLast,
   days,
   streak,
+  beads,
+  doneToday,
+  waiting,
+  average,
   busy,
   onToggle,
   onSetDays,
@@ -758,11 +923,12 @@ function StepRow({
             {started && (
               <Badge label={schedule} icon="calendar-outline" tone="neutral" />
             )}
+            {started && step.cue ? <Badge label={step.cue} tone="neutral" /> : null}
             {/* Streak over the step's own days — a habit set to Mon/Wed/Fri
                 isn't broken by an untouched Tuesday, because no result is
                 archived for a day the task wasn't due. Same badge and
                 wording TaskCard shows on the habit in the todo. */}
-            {started && streak && (
+            {started && streak && streak.current > 0 && (
               <Badge
                 label={String(streak.current)}
                 icon="flame"
@@ -774,6 +940,16 @@ function StepRow({
               />
             )}
           </View>
+          {/* Its beads: every day ever kept. A paused habit keeps its own. */}
+          {started || beads > 0 ? (
+            <View style={styles.beads}>
+              <Mala beads={beads} today={doneToday} waiting={waiting} />
+            </View>
+          ) : null}
+          {beads > 0 ? (
+            <Text style={styles.beadsText}>{plural(beads, "day")} kept, for good</Text>
+          ) : null}
+          {average ? <Text style={styles.beadsText}>{average}</Text> : null}
         </Pressable>
 
         <IconButton
@@ -833,6 +1009,40 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.xs,
+  },
+  photo: {
+    height: 160,
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.md,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceMuted,
+  },
+  week: {
+    ...type.callout,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.md,
+  },
+  checkin: {
+    gap: spacing.sm,
+    padding: spacing.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.divider,
+  },
+  beads: {
+    marginTop: spacing.md,
+  },
+  beadsText: {
+    ...type.footnote,
+    marginTop: spacing.xs,
+  },
+  shelf: {
+    marginTop: spacing.md,
+  },
+  orb: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: colors.gold,
   },
   progress: {
     paddingHorizontal: spacing.lg,

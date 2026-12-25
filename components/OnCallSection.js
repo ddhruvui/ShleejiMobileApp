@@ -1,18 +1,15 @@
-import React, {
-  useState,
-  useEffect,
-  useCallback,
-  useImperativeHandle,
-} from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { StyleSheet, View, Text, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as onCallApi from "../api/oncall";
+import AddButton from "./AddButton";
 import OnCallModal from "./OnCallModal";
 import ConfirmModal from "./ConfirmModal";
 import {
   ActionSheet,
   Badge,
   Banner,
+  BlockHead,
   Card,
   EmptyState,
   IconButton,
@@ -46,11 +43,8 @@ import { colors, radii, shadows, spacing, type } from "../theme";
  * Primary shifts are solid red, secondary ones a dashed outline in the same
  * red family. Ended shifts are hidden the minute they end on the device
  * clock; the backend cron deletes them overnight.
- *
- * No toolbar of its own: TodoScreen's title-bar "+" opens the add sheet
- * through `addRef` while this view shows.
  */
-export default function OnCallSection({ addRef, onShiftsChanged }) {
+export default function OnCallSection({ onShiftsChanged }) {
   const [shifts, setShifts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -59,10 +53,6 @@ export default function OnCallSection({ addRef, onShiftsChanged }) {
   const [deleteTarget, setDeleteTarget] = useState(null);
   // The shift whose "⋯" menu (edit / copy / delete) is open.
   const [menuFor, setMenuFor] = useState(null);
-
-  useImperativeHandle(addRef, () => ({
-    openAdd: () => setModalState({ mode: "add" }),
-  }));
 
   const load = useCallback(async () => {
     try {
@@ -159,6 +149,9 @@ export default function OnCallSection({ addRef, onShiftsChanged }) {
 
   return (
     <View>
+      <BlockHead title="On call">
+        <AddButton label="Add on-call shift" onPress={() => setModalState({ mode: "add" })} />
+      </BlockHead>
       {error && (
         <Banner tone="danger" icon="alert" onDismiss={() => setError(null)}>
           {`Action failed: ${error}`}

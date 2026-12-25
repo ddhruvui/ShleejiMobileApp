@@ -100,7 +100,7 @@ export default function TaskCard({
   onToggleDone,
   onEdit,
   onDelete,
-  // Replicate the task: TodoScreen opens the add-task sheet for the same
+  // Replicate the task: useAppData opens the add-task sheet for the same
   // header prefilled with its name, notes and due date. Offered only when
   // passed and the task isn't goal-managed (a second same-named habit would
   // break the goal's name link). Mirrors the web FE's "Copy task" button.
@@ -230,7 +230,7 @@ export default function TaskCard({
             {/* Habit streak, same badge the Goals view shows on the step this
                 task belongs to — counted over the days the task is due, so an
                 untouched off-day never breaks it. */}
-            {streak ? (
+            {streak && streak.current > 0 ? (
               <Badge
                 label={String(streak.current)}
                 icon="flame"

@@ -10,7 +10,8 @@ import { colors, radii, spacing, type } from "../../theme";
  * each row keeps one obvious tap (open/edit) and secondary actions — move,
  * rename, delete — live here at full width.
  *
- * actions: [{ key, label, icon, onPress, destructive?, disabled?, hint? }]
+ * actions: [{ key, label, icon, onPress, destructive?, disabled?, hint?,
+ *   selected? }] — `selected` (a boolean) ticks the current choice in a picker.
  *
  * The chosen action runs *after* the sheet has closed: on iOS a second Modal
  * cannot present while the first is still dismissing, so we wait for the
@@ -64,7 +65,10 @@ export default function ActionSheet({ visible, title, subtitle, actions = [], on
               disabled={a.disabled}
               accessibilityRole="button"
               accessibilityLabel={a.label}
-              accessibilityState={{ disabled: !!a.disabled }}
+              accessibilityState={{
+                disabled: !!a.disabled,
+                ...(a.selected === undefined ? null : { selected: a.selected }),
+              }}
               style={({ pressed }) => [
                 styles.row,
                 i > 0 && styles.rowDivider,
@@ -84,6 +88,9 @@ export default function ActionSheet({ visible, title, subtitle, actions = [], on
                 <Text style={[styles.label, { color: tint }]}>{a.label}</Text>
                 {a.hint ? <Text style={styles.hint}>{a.hint}</Text> : null}
               </View>
+              {a.selected ? (
+                <Ionicons name="checkmark" size={20} color={colors.primary} />
+              ) : null}
             </Pressable>
           );
         })}

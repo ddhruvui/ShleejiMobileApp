@@ -1,55 +1,30 @@
-import React, {
-  useState,
-  useEffect,
-  useCallback,
-  useImperativeHandle,
-} from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { StyleSheet, View, Text, Pressable } from "react-native";
 import * as lifeEventsApi from "../api/lifeevents";
 import * as tasksApi from "../api/tasks";
+import AddButton from "./AddButton";
 import LifeEventModal from "./LifeEventModal";
 import ConfirmModal from "./ConfirmModal";
 import {
   ActionSheet,
   Badge,
   Banner,
+  BlockHead,
   Card,
   Checkbox,
   EmptyState,
   IconButton,
   LoadingState,
 } from "./ui";
-import { colors, radii, spacing, type } from "../theme";
-import ReorderableList from "./ReorderableList";
-import DragGrip from "./DragGrip";
-import { targetPriority } from "../utils/reorder";
+import { HIT_TARGET, colors, radii, spacing, type } from "../theme";
+import { todayDateKey } from "../utils/ecd";
+import { daysAway, longDate, shortDate, soonestFirst } from "../utils/planner";
 
 /**
- * "7/3" → "7 Mar" — the badge's repeat icon carries the recurring marker
- * (matching the todo's recurring-ECD badge); dates are parsed manually
- * (never via Date) for timezone safety. The stored "D/M" value is untouched.
+ * Dates that come back every year, the next one first (mirrors web FE
+ * `LifeEventsPanel`).
  */
-const SHORT_MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-];
-
-function formatLifeEventDate(date) {
-  const [day, month] = date.split("/").map(Number);
-  return `${day} ${SHORT_MONTHS[month - 1]}`;
-}
-
-export default function LifeEventsSection({ onTasksChanged, addRef, onDragStateChange }) {
+export default function LifeEventsSection({ onTasksChanged }) {
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -61,12 +36,6 @@ export default function LifeEventsSection({ onTasksChanged, addRef, onDragStateC
   // doesn't blank out mid-dismiss.
   const [menuId, setMenuId] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
-
-  // This panel has no toolbar of its own: TodoScreen's title-bar "+" opens the
-  // add-life-event modal through this handle while the Life Events view shows.
-  useImperativeHandle(addRef, () => ({
-    openAdd: () => setModalState({ mode: "add" }),
-  }));
 
   const loadEvents = useCallback(async () => {
     try {
@@ -134,20 +103,6 @@ export default function LifeEventsSection({ onTasksChanged, addRef, onDragStateC
     }
   };
 
-  // A life event dropped (grip drag or a screen reader's Move up/down) at
-  // `priority`: one save — the server shifts the others — then reload.
-  const handleMove = async (event, priority) => {
-    try {
-      await lifeEventsApi.update(event._id, { priority });
-      await loadEvents();
-      setError(null);
-    } catch (err) {
-      // Reload first: a successful reload clears the error, so set it after.
-      await loadEvents();
-      setError(err.message);
-    }
-  };
-
   const handleDeleteEvent = async () => {
     if (!deleteTarget) return;
     try {
@@ -169,10 +124,10 @@ export default function LifeEventsSection({ onTasksChanged, addRef, onDragStateC
     return <LoadingState compact label="Loading life events…" />;
   }
 
-  // Rows stay in the server's priority order (the user's own order, changed
-  // by dragging a row's grip) — deliberately not regrouped by upcoming month.
-  const menuIndex = events.findIndex((e) => e._id === menuId);
-  const menuEvent = menuIndex >= 0 ? events[menuIndex] : null;
+  const today = todayDateKey();
+  // The next date comes first, so there is no order to set by hand
+  const rows = soonestFirst(events, today);
+  const menuEvent = rows.find((e) => e._id === menuId);
   const menuActions = menuEvent
     ? [
         {
@@ -193,6 +148,9 @@ export default function LifeEventsSection({ onTasksChanged, addRef, onDragStateC
 
   return (
     <View>
+      <BlockHead title="Birthdays and anniversaries">
+        <AddButton label="Add life event" onPress={() => setModalState({ mode: "add" })} />
+      </BlockHead>
       {error && (
         <Banner tone="danger" onDismiss={() => setError(null)}>
           {`Action failed: ${error}`}
@@ -201,45 +159,38 @@ export default function LifeEventsSection({ onTasksChanged, addRef, onDragStateC
 
       {events.length > 0 && (
         <Card padded={false} style={styles.list}>
-          <ReorderableList
-            items={events}
-            getId={(event) => event._id}
-            getLabel={(event) => event.name}
-            gripLabel={(event) => `Reorder life event ${event.name}`}
-            onDragStateChange={onDragStateChange}
-            onMove={(event, to) =>
-              handleMove(
-                event,
-                targetPriority(
-                  events.map((e) => e.priority),
-                  to,
-                ),
-              )
-            }
-          >
-          {(event, idx, reorder) => {
-            const when = formatLifeEventDate(event.date);
+          {rows.map((event, idx) => {
+            const when = `${daysAway(event.next, today)}, ${longDate(event.next)}`;
+            const inTodo = !!event.todoTaskId;
+            // Something to tick only around the day itself
+            const tickable = inTodo || event.next === today;
+            // Last year's tick says nothing about the date that is coming
+            const done = event.done && tickable;
             return (
               <View
                 key={event._id}
-                style={[
-                  styles.row,
-                  idx > 0 && styles.rowDivider,
-                  reorder.lifted && styles.rowLifted,
-                ]}
+                style={[styles.row, idx > 0 && styles.rowDivider]}
               >
-                <DragGrip handle={reorder} style={styles.grip} />
-                {/* Same square checkbox as the todo's TaskCard */}
-                <Checkbox
-                  checked={!!event.done}
-                  label={
-                    event.done
-                      ? `Mark "${event.name}" as not done`
-                      : `Mark "${event.name}" as done`
-                  }
-                  onPress={() => handleToggleDone(event)}
-                  style={styles.checkbox}
-                />
+                {/* Until it can be ticked the row shows when it is */}
+                {tickable ? (
+                  <Checkbox
+                    checked={!!event.done}
+                    label={
+                      event.done
+                        ? `Mark "${event.name}" as not done`
+                        : `Mark "${event.name}" as done`
+                    }
+                    onPress={() => handleToggleDone(event)}
+                    style={styles.checkbox}
+                  />
+                ) : (
+                  <View style={styles.when} testID={`lifeevent-when-${event._id}`}>
+                    <Text style={styles.whenDay}>{Number(event.next.slice(8))}</Text>
+                    <Text style={styles.whenMonth}>
+                      {shortDate(event.next).slice(0, 3)}
+                    </Text>
+                  </View>
+                )}
                 <Pressable
                   testID={`lifeevent-${event._id}`}
                   onPress={() =>
@@ -248,10 +199,8 @@ export default function LifeEventsSection({ onTasksChanged, addRef, onDragStateC
                   onLongPress={() => openMenu(event._id)}
                   accessibilityRole="button"
                   accessibilityLabel={`${event.name}${
-                    event.done ? ", done" : ""
-                  }, every year on ${when}${
-                    event.todoTaskId ? ", in todo" : ""
-                  }`}
+                    done ? ", done" : ""
+                  }, ${when}${inTodo ? ", in todo" : ""}`}
                   accessibilityHint="Opens the life event. Long press for more actions."
                   style={({ pressed }) => [
                     styles.main,
@@ -259,15 +208,15 @@ export default function LifeEventsSection({ onTasksChanged, addRef, onDragStateC
                   ]}
                 >
                   <Text
-                    style={[styles.name, event.done && styles.nameDone]}
+                    style={[styles.name, done && styles.nameDone]}
                     numberOfLines={2}
                   >
                     {event.name}
                   </Text>
                   {/* Same slot the todo uses for the ECD badge */}
                   <View style={styles.metaRow}>
-                    <Badge label={when} icon="repeat" />
-                    {!!event.todoTaskId && (
+                    <Text style={type.footnote}>{when}</Text>
+                    {inTodo && (
                       <Badge label="in todo" tone="primary" />
                     )}
                   </View>
@@ -279,8 +228,7 @@ export default function LifeEventsSection({ onTasksChanged, addRef, onDragStateC
                 />
               </View>
             );
-          }}
-          </ReorderableList>
+          })}
         </Card>
       )}
 
@@ -299,7 +247,7 @@ export default function LifeEventsSection({ onTasksChanged, addRef, onDragStateC
         title={menuEvent?.name}
         subtitle={
           menuEvent
-            ? `Every year on ${formatLifeEventDate(menuEvent.date)}`
+            ? `Every year, next on ${longDate(menuEvent.next)}`
             : undefined
         }
         actions={menuActions}
@@ -343,16 +291,25 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.divider,
   },
-  // The life event being dragged, outlined in the brand colour
-  rowLifted: {
+  when: {
+    width: HIT_TARGET,
+    height: HIT_TARGET,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: spacing.xs,
+    marginLeft: spacing.sm,
+    marginRight: spacing.md,
     borderRadius: radii.md,
-    borderTopColor: "transparent",
-    borderWidth: 1.5,
-    borderColor: colors.primary,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.accentSoft,
   },
-  grip: {
-    marginRight: -spacing.xs,
+  whenDay: {
+    ...type.headline,
+    lineHeight: 20,
+    color: colors.accentText,
+  },
+  whenMonth: {
+    ...type.caption,
+    color: colors.accentText,
   },
   checkbox: {
     marginLeft: spacing.xs,

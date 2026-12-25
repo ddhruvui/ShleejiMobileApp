@@ -14,6 +14,9 @@ import {
   joinIndent,
   lineMarkers,
   shiftIndent,
+  habitDetail,
+  detailFor,
+  withHabitDetail,
 } from "../../utils/journal";
 
 const blank = { habits: [], achieved: [], notes: "" };
@@ -132,5 +135,26 @@ describe("nesting", () => {
       "Project",
       "\t\tDates",
     ]);
+  });
+});
+
+describe("a detail beside a habit", () => {
+  it("is read from the habit's own line, whatever dash or style it has", () => {
+    expect(habitDetail("Dhun - 785", "Dhun")).toBe("785");
+    expect(habitDetail("**Dhun** – 785 in 10 min", "dhun")).toBe("785 in 10 min");
+    expect(habitDetail("Dhun", "Dhun")).toBe("");
+    // Another habit that only starts the same way
+    expect(habitDetail("Dhun evening - 5", "Dhun")).toBeNull();
+    expect(detailFor(["Read", "Eat fruit - apple"], "Eat fruit")).toBe("apple");
+    expect(detailFor(["Read"], "Eat fruit")).toBe("");
+  });
+
+  it("is written on that line, keeping its place, or added when there is none", () => {
+    expect(withHabitDetail(["Read", "\tDhun - 700"], "Dhun", " 785 ")).toEqual([
+      "Read",
+      "\tDhun - 785",
+    ]);
+    expect(withHabitDetail(["Dhun - 700"], "Dhun", "")).toEqual(["Dhun"]);
+    expect(withHabitDetail(["Read"], "Dhun", "785")).toEqual(["Read", "Dhun - 785"]);
   });
 });

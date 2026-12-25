@@ -121,6 +121,7 @@ export default function VacationModal({ vacation, onConfirm, onCancel, visible =
         <DateTimePicker
           value={parseKey(picking === "start" ? startDate : endDate)}
           mode="date"
+          minimumDate={picking === "end" ? parseKey(startDate) : undefined}
           display={Platform.OS === "ios" ? "spinner" : "default"}
           onChange={(event, selected) => handlePicked(picking, event, selected)}
         />

@@ -28,7 +28,11 @@ export const create = (body) =>
     body: JSON.stringify(body),
   });
 
-/** PUT /goals/:id — updates goal name and/or steps */
+/**
+ * PUT /goals/:id — updates name, steps, priority and/or the month's answer to
+ * "is the goal closer?" (`checkin: { month: "YYYY-MM", answer }`, answer one of
+ * not_yet | a_little | yes)
+ */
 export const update = (id, body) =>
   apiFetch(`/goals/${id}`, {
     method: "PUT",

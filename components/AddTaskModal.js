@@ -1,8 +1,8 @@
 import React, { useState, useRef, useEffect } from "react";
-import { Text, StyleSheet } from "react-native";
+import { Text, View, StyleSheet } from "react-native";
 import EcdPicker, { formatDateToISO } from "./EcdPicker";
 import NotesField from "./NotesField";
-import { Sheet, SheetActions, Button, TextField } from "./ui";
+import { Sheet, SheetActions, Button, Choices, FieldLabel, TextField } from "./ui";
 import { buildEcdFromInputs } from "../utils/ecd";
 import { colors, spacing, type } from "../theme";
 
@@ -43,6 +43,9 @@ function initialEcdState(ecd) {
 export default function AddTaskModal({
   visible,
   headerName,
+  // Opened away from a header (Today): the headers to choose from, as
+  // { headers, value, onChange(headerId) }. Choosing keeps what was typed.
+  choice,
   // { name, notes, ecd } to start from — set by a task's "Copy task" action.
   // The sheet still creates a brand-new task.
   initial,
@@ -101,7 +104,7 @@ export default function AddTaskModal({
       onClose={onCancel}
       error={error}
       title="Add task"
-      subtitle={headerName ? `in ${headerName}` : undefined}
+      subtitle={headerName && !choice ? `in ${headerName}` : undefined}
       footer={
         <SheetActions>
           <Button title="Cancel" variant="secondary" size="lg" onPress={onCancel} style={{ flex: 1 }} />
@@ -125,6 +128,18 @@ export default function AddTaskModal({
         onChangeText={setName}
         returnKeyType="next"
       />
+
+      {choice ? (
+        <View style={styles.choice}>
+          <FieldLabel>Under</FieldLabel>
+          <Choices
+            label="Under"
+            options={choice.headers.map((h) => ({ value: h._id, label: h.name }))}
+            value={choice.value}
+            onPick={choice.onChange}
+          />
+        </View>
+      ) : null}
 
       <EcdPicker
         mode={mode}
@@ -150,6 +165,9 @@ export default function AddTaskModal({
 }
 
 const styles = StyleSheet.create({
+  choice: {
+    marginBottom: spacing.lg,
+  },
   errorText: {
     ...type.footnote,
     color: colors.dangerText,

@@ -1,26 +1,25 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { StyleSheet, View, Text, Pressable, ScrollView, RefreshControl } from "react-native";
+import { StyleSheet, View, Text, Pressable } from "react-native";
 import * as callsApi from "../api/calls";
-import AddButton from "../components/AddButton";
-import CallModal from "../components/CallModal";
-import ConfirmModal from "../components/ConfirmModal";
+import AddButton from "./AddButton";
+import CallModal from "./CallModal";
+import ConfirmModal from "./ConfirmModal";
 import {
   ActionSheet,
   Avatar,
   Banner,
+  BlockHead,
   Card,
   Checkbox,
   EmptyState,
-  ErrorState,
   IconButton,
+  LoadingState,
   ProgressBar,
-  ScreenHeader,
   SectionHeader,
-  SkeletonList,
-} from "../components/ui";
-import { colors, radii, spacing, type, useBottomClearance } from "../theme";
-import ReorderableList from "../components/ReorderableList";
-import DragGrip from "../components/DragGrip";
+} from "./ui";
+import { colors, radii, spacing, type } from "../theme";
+import ReorderableList from "./ReorderableList";
+import DragGrip from "./DragGrip";
 import { targetPriority } from "../utils/reorder";
 
 const SECTIONS = [
@@ -28,20 +27,19 @@ const SECTIONS = [
   { frequency: "monthly", title: "Monthly" },
 ];
 
-export default function CallsScreen() {
+/**
+ * People to ring twice a month or monthly (mirrors web FE `CallsPanel`), on the
+ * People page under the dates to remember.
+ */
+export default function CallsSection({ onDragStateChange }) {
   const [calls, setCalls] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
-  const [actionError, setActionError] = useState(null);
-  const bottomClearance = useBottomClearance();
 
   // null = closed, { mode: "add" } or { mode: "edit", call }
   const [modalState, setModalState] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [menuTarget, setMenuTarget] = useState(null);
-  // A person is being dragged by their grip: the list stops scrolling meanwhile
-  const [dragging, setDragging] = useState(false);
 
   /* ── Load all calls ── */
   const loadAll = useCallback(async () => {
@@ -53,16 +51,10 @@ export default function CallsScreen() {
       setError(err.message);
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
-    loadAll();
-  }, [loadAll]);
-
-  const onRefresh = useCallback(() => {
-    setRefreshing(true);
     loadAll();
   }, [loadAll]);
 
@@ -78,10 +70,10 @@ export default function CallsScreen() {
       }
       await loadAll();
       setModalState(null);
-      setActionError(null);
+      setError(null);
     } catch (err) {
       // The sheet stays open with the draft for a retry (as on the web FE)
-      setActionError(err.message);
+      setError(err.message);
       setModalState((s) => (s ? { ...s, error: err.message } : s));
     }
   };
@@ -90,9 +82,9 @@ export default function CallsScreen() {
     try {
       await callsApi.update(call._id, { done: !call.done });
       await loadAll();
-      setActionError(null);
+      setError(null);
     } catch (err) {
-      setActionError(err.message);
+      setError(err.message);
     }
   };
 
@@ -103,10 +95,10 @@ export default function CallsScreen() {
     try {
       await callsApi.update(call._id, { priority });
       await loadAll();
-      setActionError(null);
+      setError(null);
     } catch (err) {
       await loadAll();
-      setActionError(err.message);
+      setError(err.message);
     }
   };
 
@@ -117,10 +109,10 @@ export default function CallsScreen() {
       await callsApi.remove(target._id);
       await loadAll();
       setDeleteTarget(null);
-      setActionError(null);
+      setError(null);
     } catch (err) {
       // Stay open for a retry (web FE parity), with the failure inside it
-      setActionError(err.message);
+      setError(err.message);
       setDeleteTarget((t) => (t ? { ...t, error: err.message } : t));
     }
   };
@@ -165,58 +157,29 @@ export default function CallsScreen() {
     </View>
   );
 
-  const renderBody = () => {
-    if (loading) {
-      return (
-        <View style={styles.padded}>
-          <SkeletonList groups={2} rows={2} />
-        </View>
-      );
-    }
+  if (loading) return <LoadingState compact label="Loading calls…" />;
 
-    if (error) {
-      return <ErrorState message={error} onRetry={loadAll} />;
-    }
+  const calledCount = calls.filter((c) => c.done).length;
 
-    if (calls.length === 0 && !actionError) {
-      return (
+  return (
+    <View>
+      <BlockHead title={calls.length > 0 ? `Calls: ${calledCount} of ${calls.length} called` : "Calls"}>
+        <AddButton label="Add call" onPress={openAdd} />
+      </BlockHead>
+      {error && (
+        <Banner tone="danger" icon="alert" onDismiss={() => setError(null)}>
+          {`Action failed: ${error}`}
+        </Banner>
+      )}
+      {calls.length === 0 ? (
         <EmptyState
+          compact
           icon="call-outline"
           title="No calls yet — add one!"
           message="A call is someone you must ring biweekly (twice a month) or monthly."
-          actionLabel="Add a call"
-          onAction={openAdd}
-          style={{ paddingBottom: bottomClearance }}
         />
-      );
-    }
-
-    return (
-      <ScrollView
-        // Sheets opened from rows in here (edit task, every panel's forms,
-        // affirmations) sit under this ScrollView in the responder tree: with
-        // the default "never" the first tap on a sheet's Save only dismissed
-        // the keyboard and the press was lost.
-        keyboardShouldPersistTaps="handled"
-        scrollEnabled={!dragging}
-        contentContainerStyle={[styles.listContent, { paddingBottom: bottomClearance }]}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={colors.primary}
-            colors={[colors.primary]}
-          />
-        }
-      >
-        {actionError && (
-          <Banner tone="danger" icon="alert" onDismiss={() => setActionError(null)}>
-            {`Action failed: ${actionError}`}
-          </Banner>
-        )}
-
-        {SECTIONS.map(({ frequency, title }) => {
+      ) : (
+        SECTIONS.map(({ frequency, title }) => {
           const sectionCalls = calls.filter((c) => c.frequency === frequency);
           const called = sectionCalls.filter((c) => c.done).length;
           return (
@@ -248,7 +211,7 @@ export default function CallsScreen() {
                       getId={(call) => call._id}
                       getLabel={(call) => call.name}
                       gripLabel={(call) => `Reorder ${call.name}`}
-                      onDragStateChange={setDragging}
+                      onDragStateChange={onDragStateChange}
                       onMove={(call, to) =>
                         handleMoveCall(
                           call,
@@ -266,26 +229,8 @@ export default function CallsScreen() {
               )}
             </View>
           );
-        })}
-      </ScrollView>
-    );
-  };
-
-  const calledCount = calls.filter((c) => c.done).length;
-
-  return (
-    <View style={styles.container}>
-      <ScreenHeader
-        title="Calls"
-        subtitle={
-          !loading && !error && calls.length > 0
-            ? `${calledCount} of ${calls.length} called`
-            : undefined
-        }
-        right={<AddButton label="Add call" onPress={openAdd} />}
-      />
-
-      {renderBody()}
+        })
+      )}
 
       <ActionSheet
         visible={menuTarget !== null}
@@ -331,18 +276,6 @@ export default function CallsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.bg,
-  },
-  padded: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xs,
-  },
-  listContent: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xs,
-  },
   section: {
     marginBottom: spacing.xl,
   },

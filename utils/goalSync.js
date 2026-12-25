@@ -105,6 +105,19 @@ export async function fetchOneStepStreaks() {
         // covered (POST /tasks/:id/makeup); null otherwise or on an older
         // backend. The todo card offers the make-up only when it is set.
         makeUp: habit.makeUp ?? null,
+        // The last 28 scheduled days, oldest first — Today's week strip
+        // reads them
+        results: habit.recentResults ?? [],
+        // Every day ever kept, up to yesterday; nothing takes one away
+        beads: habit.beads,
+      };
+    }
+    // Beads outlive the stats window: a habit resting for months keeps its own
+    for (const total of stats.habitTotals ?? []) {
+      const key = total.taskName.trim().toLowerCase();
+      map[key] = {
+        ...(map[key] ?? { current: 0, longest: total.bestStreak }),
+        beads: total.beads,
       };
     }
     return map;
