@@ -188,10 +188,12 @@ describe("TodayList — progress", () => {
     expect(within(screen.getByTestId("today-list")).queryByText("Niyamit Seva")).toBeNull();
   });
 
-  it("undoes a tick from Done today", () => {
+  it("undoes a tick from Done today only through its Undo button", () => {
     const onToggleDone = jest.fn();
     render(list([TASKS[0]], [DONE], { onToggleDone }));
-    fireEvent.press(screen.getByRole("button", { name: /^Undo "Niyamit Seva"/ }));
+    fireEvent.press(screen.getByText("Niyamit Seva"));
+    expect(onToggleDone).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByRole("button", { name: 'Undo "Niyamit Seva"' }));
     expect(onToggleDone).toHaveBeenCalledWith(DONE);
   });
 

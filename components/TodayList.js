@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Block, Button, Card, Checkbox, EmptyState } from "./ui";
 import { colors, radii, spacing, type, themed } from "../theme";
@@ -40,10 +40,10 @@ function StreakCount({ count, label = count, lit = false, pop = false }) {
  * day's progress is the sunrise above (`Sky`).
  *
  * A ticked row keeps its place for a moment, checked and with its new streak,
- * then moves to "Done today" (`done`, from `doneTodayTasks`), where a tap
- * undoes it and a habit can take a detail or a count (`onDetail`). When the
- * last task is ticked the list becomes the "Day complete" card with what every
- * streak grew to, and leads on to Goals and the Journal.
+ * then moves to "Done today" (`done`, from `doneTodayTasks`), where only its
+ * Undo button undoes it and a habit can take a detail or a count (`onDetail`).
+ * When the last task is ticked the list becomes the "Day complete" card with
+ * what every streak grew to, and leads on to Goals and the Journal.
  *
  * With `onMove`, a row's grip reorders it among **its own header's** tasks
  * (Today lists each header's tasks together): `onMove(task, priority)` saves
@@ -183,12 +183,7 @@ export default function TodayList({
     const change = detail && !counted;
     return (
       <View key={task._id} style={styles.doneItem}>
-        <Pressable
-          onPress={() => onToggleDone(task)}
-          accessibilityRole="button"
-          accessibilityLabel={`Undo "${task.name}"${streak ? `, ${now}-day streak` : ""}`}
-          style={({ pressed }) => [styles.doneRow, pressed && styles.doneRowPressed]}
-        >
+        <View style={[styles.doneRow, streak && onDetail && styles.doneRowFull]}>
           <Ionicons name="checkmark" size={22} color={colors.primaryText} />
           <Text style={styles.doneName}>
             {task.name}
@@ -201,20 +196,28 @@ export default function TodayList({
               label={!complete ? now : now === 1 ? "New start: 1" : `${now - 1} → ${now}`}
               lit
             />
-          ) : (
-            <Text style={styles.undo}>Undo</Text>
-          )}
-        </Pressable>
-        {streak && onDetail ? (
+          ) : null}
+        </View>
+        <View style={styles.doneActions}>
+          {streak && onDetail ? (
+            <Button
+              title={change ? "Change" : counted ? "Add count" : "Add detail"}
+              accessibilityLabel={`${change ? "Change detail" : counted ? "Add count" : "Add detail"} for ${task.name}`}
+              variant="ghost"
+              size="sm"
+              onPress={() => onDetail(task)}
+              style={styles.doneButton}
+            />
+          ) : null}
           <Button
-            title={change ? "Change" : counted ? "Add count" : "Add detail"}
-            accessibilityLabel={`${change ? "Change detail" : counted ? "Add count" : "Add detail"} for ${task.name}`}
+            title="Undo"
+            accessibilityLabel={`Undo "${task.name}"`}
             variant="ghost"
             size="sm"
-            onPress={() => onDetail(task)}
-            style={styles.detailButton}
+            onPress={() => onToggleDone(task)}
+            style={styles.doneButton}
           />
-        ) : null}
+        </View>
       </View>
     );
   };
@@ -453,7 +456,9 @@ const styles = themed(() => StyleSheet.create({
   },
   doneItem: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
+    justifyContent: "flex-end",
   },
   doneRow: {
     flex: 1,
@@ -463,16 +468,20 @@ const styles = themed(() => StyleSheet.create({
     minHeight: 46,
     paddingVertical: spacing.xs,
     paddingHorizontal: spacing.lg,
-    borderRadius: radii.md,
   },
-  doneRowPressed: {
-    backgroundColor: colors.surfaceSunken,
+  // A habit's two buttons go on their own line: beside a streak they would
+  // squeeze its name to a few letters (native does not wrap on its own here)
+  doneRowFull: {
+    flex: 0,
+    flexBasis: "auto",
+    width: "100%",
   },
-  detailButton: {
+  doneActions: {
+    flexDirection: "row",
     marginRight: spacing.sm,
   },
-  undo: {
-    ...type.footnote,
+  doneButton: {
+    paddingHorizontal: spacing.sm,
   },
   doneDetail: {
     color: colors.textTertiary,

@@ -141,7 +141,7 @@ nothing to change before a commit or a publish.
   recurring tasks due today. Each row is just a grip, a checkbox and the task
   name, in the todo's own order. Ticking one marks it done at once (put back if
   the save fails): the row stays checked for a moment, then moves to **Done
-  today**, where a tap undoes it. Work finished early shows there too. A done
+  today**, where only its **Undo** button undoes it. Work finished early shows there too. A done
   habit offers **a detail** ("apple", "chapter 4") that goes beside it in the
   Journal, and Dhun offers its **count**. A habit's row shows its streak, unlit
   until it is ticked, with the next target ("3 days to 7"). Ticking the last
