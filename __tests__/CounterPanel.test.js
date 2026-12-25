@@ -71,8 +71,11 @@ describe("CounterPanel", () => {
     renderPanel();
     expect(screen.getByText("About 785")).toBeTruthy();
     expect(screen.getByText(/Lowest 780, highest 790/)).toBeTruthy();
-    expect(screen.getAllByText("5,400").length).toBeGreaterThan(0); // this month
-    expect(screen.getByText("7,400")).toBeTruthy(); // all time
+    // Totals read as malas and the count left over; the average never does
+    expect(screen.getAllByText("50 malas")).toHaveLength(2); // this month, and its row
+    expect(screen.getByText("68 malas")).toBeTruthy(); // all time: 7,400
+    expect(screen.getByText("56 counts")).toBeTruthy();
+    expect(screen.getByText("18 malas, 56 counts")).toBeTruthy(); // the row of 2,000
     await waitFor(() => expect(AsyncStorage.multiGet).toHaveBeenCalled());
   });
 

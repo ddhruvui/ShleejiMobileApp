@@ -4,6 +4,7 @@ import {
   countText,
   countsFor,
   isCountable,
+  malaText,
   parseCount,
   plotRange,
   summarizeCounts,
@@ -62,6 +63,21 @@ describe("parseCount", () => {
   it("takes whole numbers above zero, with or without commas", () => {
     expect(["785", " 2,400 ", "0", "-3", "7.5", "abc", ""].map(parseCount)).toEqual([
       785, 2400, null, null, null, null, null,
+    ]);
+  });
+});
+
+describe("a total in malas", () => {
+  it("is full malas and the count left over, without a zero part", () => {
+    expect([0, 1, 56, 108, 109, 5400, 7400, 125000].map(malaText)).toEqual([
+      "0 counts",
+      "1 count",
+      "56 counts",
+      "1 mala",
+      "1 mala, 1 count",
+      "50 malas",
+      "68 malas, 56 counts",
+      "1,157 malas, 44 counts",
     ]);
   });
 });

@@ -67,6 +67,25 @@ export function parseCount(text) {
 export const totalOn = (counts, habitName, date) =>
   countsFor(counts, habitName, null).find((c) => c.date === date);
 
+/** The beads of one mala. */
+export const BEADS_PER_MALA = 108;
+
+/**
+ * A total as malas and the count left over: ["68 malas", "56 counts"]. A part
+ * that is zero is left out, so 5,400 is just ["50 malas"].
+ */
+export function malaParts(total) {
+  const malas = Math.floor(total / BEADS_PER_MALA);
+  const rest = total % BEADS_PER_MALA;
+  const parts = [];
+  if (malas > 0) parts.push(`${formatNumber(malas)} ${malas === 1 ? "mala" : "malas"}`);
+  if (rest > 0 || malas === 0) parts.push(`${rest} ${rest === 1 ? "count" : "counts"}`);
+  return parts;
+}
+
+/** The same in one line: "68 malas, 56 counts". */
+export const malaText = (total) => malaParts(total).join(", ");
+
 /** A day's counts in words: "2,400 total · 785 in 10 min"; "" with none. */
 export function countText(counts, habitName, date) {
   const total = totalOn(counts, habitName, date);
