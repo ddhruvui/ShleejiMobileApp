@@ -992,6 +992,7 @@ describe("Moments", () => {
     await waitFor(() => expect(screen.queryByTestId("count-sheet")).toBeNull());
     expect(journalApi.save).toHaveBeenCalledWith(today, {
       habits: ["Dhun - 2,400 total · 785 in 10 min"],
+      base: { habits: [] },
     });
   });
 });

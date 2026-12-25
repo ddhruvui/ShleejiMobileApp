@@ -14,6 +14,12 @@ jest.mock("../../api/journal", () => ({
 }));
 
 const today = journalDateKey(new Date());
+/** The server: the day's page as `get` has it, with what was sent on top. */
+const saveOnServer = async (date, { base: _, ...fields }) => ({
+  ...blankPage(date),
+  ...(await journalApi.get.getMockImplementation()(date)),
+  ...fields,
+});
 const blankPage = (date) => ({
   _id: null,
   date,
@@ -30,7 +36,7 @@ beforeEach(() => {
   unsentPages.clear();
   journalApi.get.mockImplementation((date) => Promise.resolve(blankPage(date)));
   // clearAllMocks keeps implementations: reset the ones tests override
-  journalApi.save.mockImplementation(() => Promise.resolve({}));
+  journalApi.save.mockImplementation(saveOnServer);
   journalApi.getRange.mockImplementation(() => Promise.resolve([]));
 });
 
@@ -81,8 +87,7 @@ describe("JournalScreen", () => {
     await waitFor(() =>
       expect(journalApi.save).toHaveBeenCalledWith(today, {
         habits: ["Walk"],
-        achieved: [],
-        notes: "",
+        base: { habits: [] },
       }),
     );
   });
@@ -251,7 +256,7 @@ describe("JournalScreen", () => {
       expect(screen.getByText(/· Saving…$/)).toBeTruthy();
       await waitFor(() => expect(journalApi.save).toHaveBeenCalled());
       expect(screen.getByText(/· Saving…$/)).toBeTruthy();
-      await act(async () => resolveSave({}));
+      await act(async () => resolveSave({ ...blankPage(today), habits: ["Walk"] }));
       expect(await screen.findByText(/· Saved$/)).toBeTruthy();
     });
 
@@ -275,13 +280,13 @@ describe("JournalScreen", () => {
       // Debounce passes, but the second PUT waits for the first to finish.
       await act(() => new Promise((r) => setTimeout(r, 800)));
       expect(journalApi.save).toHaveBeenCalledTimes(1);
-      await act(async () => resolvers[0]({}));
+      await act(async () => resolvers[0]({ ...blankPage(today), habits: ["Walk"] }));
       await waitFor(() => expect(journalApi.save).toHaveBeenCalledTimes(2));
       expect(journalApi.save).toHaveBeenLastCalledWith(
         today,
-        expect.objectContaining({ habits: ["Walk far"] }),
+        { habits: ["Walk far"], base: { habits: ["Walk"] } },
       );
-      await act(async () => resolvers[1]({}));
+      await act(async () => resolvers[1]({ ...blankPage(today), habits: ["Walk far"] }));
       expect(await screen.findByText(/· Saved$/)).toBeTruthy();
     });
   });
@@ -493,10 +498,11 @@ describe("JournalScreen", () => {
       render(<JournalScreen />);
       expect(await screen.findByRole("button", { name: "Habits: Walk far" })).toBeTruthy();
       await waitFor(() => expect(journalApi.save).toHaveBeenCalledTimes(2));
-      expect(journalApi.save).toHaveBeenLastCalledWith(
-        today,
-        expect.objectContaining({ habits: ["Walk far"] }),
-      );
+      // Still against the page as it was when this was written
+      expect(journalApi.save).toHaveBeenLastCalledWith(today, {
+        habits: ["Walk far"],
+        base: { habits: [] },
+      });
       await waitFor(() => expect(unsentPages.size).toBe(0));
     });
   });
@@ -529,9 +535,8 @@ describe("JournalScreen", () => {
       fireEvent.changeText(screen.getByLabelText("Achieved Today line 3"), "Groceries");
       await waitFor(() =>
         expect(journalApi.save).toHaveBeenCalledWith(today, {
-          habits: ["Walk"],
           achieved: ["Call the bank", "Fix snake\\_case \\*bug\\*", "Groceries"],
-          notes: "",
+          base: { achieved: ["Call the bank", "Fix snake\\_case \\*bug\\*"] },
         }),
       );
     });
@@ -562,6 +567,34 @@ describe("JournalScreen", () => {
       );
       expect(screen.getByRole("button", { name: "Achieved Today: Renew passport" })).toBeTruthy();
     });
+  });
+});
+
+describe("JournalScreen — a line added on another device while the page is open", () => {
+  it("is kept by a save here, and shown beside what is being typed", async () => {
+    render(<JournalScreen />);
+    await openLine("Habits line 1, empty");
+    fireEvent.changeText(screen.getByLabelText("Habits line 1"), "Walk");
+    // The server had a habit the page never saw, and kept it
+    journalApi.save.mockImplementation((date, body) =>
+      Promise.resolve({ ...blankPage(date), habits: [...body.habits, "Dhun"] }),
+    );
+    expect(await screen.findByRole("button", { name: "Habits: Dhun" })).toBeTruthy();
+    // Still typing in the same line
+    fireEvent.changeText(screen.getByLabelText("Habits line 1"), "Walk far");
+    await waitFor(() =>
+      expect(journalApi.save).toHaveBeenLastCalledWith(today, {
+        habits: ["Walk far", "Dhun"],
+        base: { habits: ["Walk", "Dhun"] },
+      }),
+    );
+  });
+
+  it("is left out of a save that only touches the notes", async () => {
+    render(<JournalScreen />);
+    await openLine("Notes, empty");
+    fireEvent.changeText(screen.getByLabelText("Notes"), "Quiet day");
+    await waitFor(() => expect(journalApi.save).toHaveBeenCalledWith(today, { notes: "Quiet day" }));
   });
 });
 

@@ -34,6 +34,9 @@ import {
   isoWeek,
   pageStamp,
   pageBody,
+  pageChanges,
+  samePage,
+  adoptLines,
   splitIndent,
   joinIndent,
   lineMarkers,
@@ -75,7 +78,8 @@ import {
 
 /**
  * Pages whose last save failed, by date: they exist nowhere else, so they
- * outlive the view and are tried again when their day is next opened.
+ * outlive the view and are tried again when their day is next opened. Each
+ * keeps the page as it was last `seen` on the server.
  */
 export const unsentPages = new Map();
 
@@ -108,10 +112,26 @@ const toLines = (list) =>
         return newLine(text, level);
       })
     : [newLine()];
+const bodyOf = (page) =>
+  pageBody({
+    habits: page?.habits ?? [],
+    achieved: page?.achieved ?? [],
+    notes: page?.notes ?? "",
+  });
+// `seen` is the page as last seen on the server. Every edit of the page shares
+// it and it moves on when one is saved, so a save only sends what changed.
 const toModel = (page) => ({
   habits: toLines(page?.habits),
   achieved: toLines(page?.achieved),
   notes: page?.notes || "",
+  seen: { body: page?.seen ?? bodyOf(page) },
+});
+/** The page with what the server now holds, its caret and blank lines kept. */
+const adopt = (m, page) => ({
+  ...m,
+  habits: adoptLines(m.habits, page.habits, newLine),
+  achieved: adoptLines(m.achieved, page.achieved, newLine),
+  seen: { body: bodyOf(page) },
 });
 const modelBody = (m) =>
   pageBody({
@@ -162,18 +182,33 @@ export default function JournalScreen({ top, notices, firstChoices = [], writes 
     const pending = pendingRef.current;
     pendingRef.current = null;
     if (!pending) return savingRef.current || Promise.resolve();
+    const { date, model: written } = pending;
+    const body = modelBody(written);
+    const save = async () => {
+      // Compared only now: the save before this one may have just landed
+      const changes = pageChanges(body, written.seen.body);
+      if (!changes) return;
+      const saved = await journalApi.save(date, changes);
+      written.seen.body = body;
+      // Lines were added elsewhere: show them, unless there is newer typing,
+      // whose own save brings them
+      if (modelRef.current !== written || samePage(bodyOf(saved), body)) return;
+      const next = adopt(written, saved);
+      modelRef.current = next;
+      setModel(next);
+    };
     const send = () =>
-      journalApi.save(pending.date, pending.body).then(
+      save().then(
         () => {
           unsavedRef.current = false;
-          unsentPages.delete(pending.date);
+          unsentPages.delete(date);
           setSaves((n) => n + 1);
           setActionError(null);
           if (!pendingRef.current && savingRef.current === job) setSaveState("saved");
         },
         (err) => {
           unsavedRef.current = true;
-          unsentPages.set(pending.date, pending.body);
+          unsentPages.set(date, { ...body, seen: written.seen.body });
           setSaveState("idle");
           setActionError(err.message);
         },
@@ -191,7 +226,7 @@ export default function JournalScreen({ top, notices, firstChoices = [], writes 
     (next) => {
       // A save still waiting for another day goes out first, not overwritten.
       if (pendingRef.current && pendingRef.current.date !== dateRef.current) flush();
-      pendingRef.current = { date: dateRef.current, body: modelBody(next) };
+      pendingRef.current = { date: dateRef.current, model: next };
       setSaveState("saving");
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(flush, SAVE_DELAY_MS);
@@ -267,9 +302,10 @@ export default function JournalScreen({ top, notices, firstChoices = [], writes 
   }, [loadPage]);
 
   // Re-read the page: overnight the server adds the day's summary to Achieved
-  // Today, and a tick or a count adds a line while the page is open. Saving the
-  // old page would write over them (mirrors the web FE). Anything typed since,
-  // or whose save failed, is left alone.
+  // Today, and a tick or a count adds a line while the page is open. A save
+  // never writes over them (`pageChanges`); this shows them without one
+  // (mirrors the web FE). Anything typed since, or whose save failed, is left
+  // alone.
   const reRead = useCallback(async () => {
     const key = dateRef.current;
     const before = modelRef.current;
