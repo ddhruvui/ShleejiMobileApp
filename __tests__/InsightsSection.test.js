@@ -93,7 +93,7 @@ const LATEST = {
     habitsOnTrack: ["Meditate is steady"],
     habitsSlipping: [],
     taskInsights: [],
-    procrastinationFlags: ["Taxes keep moving"],
+    procrastinationFlags: ["Taxes went in late"],
     callReminders: [],
     suggestions: ["Keep the morning slot"],
   },
@@ -104,11 +104,6 @@ const ALL_TIME = {
     { month: "2026-11", habitDays: 40, tasksFinished: 7, onTime: 5, late: 1, callsMade: 1 },
     { month: "2026-10", habitDays: 1, tasksFinished: 1, onTime: 0, late: 0, callsMade: 0 },
   ],
-  mostMoved: [
-    { taskId: "t9", taskName: "File taxes", times: 4, reason: "Waiting for papers" },
-    { taskId: "gone", taskName: "Old chore", times: 3, reason: "" },
-  ],
-  reasons: [{ reason: "Waiting for papers", count: 3 }],
   repeating: [{ taskName: "Water plants", completed: 8, scheduled: 10 }],
   calls: [{ callName: "Dad", completed: 2, scheduled: 3 }],
 };
@@ -128,8 +123,6 @@ const renderView = (view, props = {}) =>
       view={view}
       goals={[GOAL]}
       onGoalsChanged={jest.fn()}
-      onDecide={jest.fn()}
-      isOpenTask={(id) => id === "t9"}
       onRestarted={jest.fn()}
       {...props}
     />,
@@ -196,7 +189,6 @@ describe("InsightsSection", () => {
         view="patterns"
         goals={[{ ...GOAL, steps }]}
         onGoalsChanged={onGoalsChanged}
-        isOpenTask={() => true}
       />,
     );
     expect(screen.queryByTestId("small-change")).toBeNull();
@@ -209,8 +201,7 @@ describe("InsightsSection", () => {
   });
 
   it("adds everything up under All time", async () => {
-    const onDecide = jest.fn();
-    renderView("alltime", { onDecide });
+    renderView("alltime");
     expect(await screen.findByText(/Nothing here ever goes back to zero/)).toBeTruthy();
     expect(await screen.findByText("November 2026")).toBeTruthy();
     expect(
@@ -223,11 +214,6 @@ describe("InsightsSection", () => {
     expect(screen.getByText("on or before the planned date")).toBeTruthy();
     expect(screen.getByText("2 days")).toBeTruthy();
     expect(screen.getByTestId("insights-on-time-bar").props.accessibilityValue.now).toBe(71);
-
-    expect(screen.getByText("Moved 4 times, mostly “Waiting for papers”")).toBeTruthy();
-    expect(screen.queryByText("Old chore")).toBeNull(); // settled since
-    fireEvent.press(screen.getByRole("button", { name: "Decide about File taxes" }));
-    expect(onDecide).toHaveBeenCalledWith(ALL_TIME.mostMoved[0]);
 
     expect(screen.getByText("Done 8 of 10 times")).toBeTruthy();
     expect(screen.getByText("Called in 2 of 3 stretches")).toBeTruthy();
@@ -244,7 +230,7 @@ describe("InsightsSection", () => {
     ]);
     renderView("coach");
     expect(await screen.findByText("Solid week overall.")).toBeTruthy();
-    expect(screen.getByText("• Taxes keep moving")).toBeTruthy();
+    expect(screen.getByText("• Taxes went in late")).toBeTruthy();
     expect(screen.getAllByRole("header").map((h) => h.props.children)).toEqual([
       "Today in words",
       "Coach",

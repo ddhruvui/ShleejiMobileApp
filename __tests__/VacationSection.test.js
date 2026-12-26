@@ -161,7 +161,7 @@ describe("VacationSection", () => {
     ).toBeTruthy();
   });
 
-  it("moves a task out of the vacation with vacationMove", async () => {
+  it("moves a task out of the vacation", async () => {
     const onTasksChanged = jest.fn(() => Promise.resolve());
     vacationsApi.getAll.mockResolvedValue([UPCOMING]);
     vacationsApi.getTasks.mockResolvedValue([
@@ -174,14 +174,10 @@ describe("VacationSection", () => {
     fireEvent.press(await screen.findByRole("button", { name: "Pick a new date for Pay rent" }));
     // The re-date sheet defaults to the first day back (web FE parity).
     expect(await screen.findByText('Move "Pay rent"')).toBeTruthy();
-    expect(
-      screen.getByText("This move won't be counted as procrastination — you're away."),
-    ).toBeTruthy();
     fireEvent.press(screen.getByRole("button", { name: "Move task" }));
     await waitFor(() =>
       expect(tasksApi.update).toHaveBeenCalledWith("t1", {
         ecd: { type: "date", value: "2027-01-11" },
-        vacationMove: true,
       }),
     );
     await waitFor(() => expect(onTasksChanged).toHaveBeenCalled());
@@ -207,7 +203,6 @@ describe("VacationSection", () => {
     await waitFor(() =>
       expect(tasksApi.update).toHaveBeenCalledWith("t1", {
         ecd: { type: "date", value: "2027-01-20" },
-        vacationMove: true,
       }),
     );
   });

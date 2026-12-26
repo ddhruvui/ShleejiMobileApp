@@ -105,12 +105,10 @@ nothing to change before a commit or a publish.
   grip). **Headers fold like Events cards**: the chevron at the far right of
   the header (after "⋯") — or a tap on the header's name — collapses it to a
   one-line preview of its open tasks and expands it again. By date groups,
-  goals, projects and events fold the same way, and everything starts open. Deleting an **undone**
-  task asks for a reason (required) which is archived and fed to the AI coach
-  as an abandonment signal; deleting a done task doesn't ask. **Postponing** a
-  dated task (editing it to a later date) offers an optional reason field — a
-  reason-less postpone is treated as procrastination, a valid reason as a
-  legitimate deferral by the AI coach. A task row is one line — the due badge
+  goals, projects and events fold the same way, and everything starts open.
+  Deleting a task or changing its date is ordinary planning: neither asks why,
+  and neither ever counts in Insights or the AI coach's report. A task row is
+  one line — the due badge
   left of the name (recurring tasks show only "Repeats", or "Today" when due,
   never the days), then the streak — with a second line only for notes, shown
   with their bold / underline. Names and notes are shown **in full** (wrapping,
@@ -321,9 +319,7 @@ nothing to change before a commit or a publish.
   **Tasks** button expands a **re-date list**: the undone one-time
   dated tasks that fall inside the window, each with **Pick a new date**: a
   sheet ("Move "<task>"") that defaults to the first day back and lets you
-  pick any other day. Those moves are sent with `vacationMove`, so they're never
-  counted as postponement — needed because a trip booked in advance is re-dated
-  before it starts. Repeating tasks aren't listed: they can't be moved without
+  pick any other day. Repeating tasks aren't listed: they can't be moved without
   changing their schedule, so the backend excuses those days instead. **An
   active vacation shows a banner on every page** (except Time away, which has its own fuller one) (booking time off and
   forgetting is the failure mode this feature actually has), and **daily
@@ -361,16 +357,14 @@ nothing to change before a commit or a publish.
   the backend cron runs unchanged, and anything ticked off while away still
   counts. What changes is how the archive is read — a missed day on vacation is
   *paused*, not missed (out of completion rates and per-weekday miss counts),
-  slippage has the days away subtracted from it, postpones and deletions are
-  labelled rather than flagged, and a call period is only excused when a trip
+  slippage has the days away subtracted from it, and a call period is only excused when a trip
   swallowed ≥80% of it. **Streaks restart on return rather than spanning the
   break.** While away, the Insights numbers freeze at the day before departure
   and coach reports are skipped entirely; the first report back opens with a
   restart plan
 - **Insights** — habit stats and AI coaching from the backend archive, in three
   views. **Patterns**: which weekdays slip, one small change to try (a smaller
-  version of a habit on its hard day), tasks that keep moving (**Decide**: do it
-  today, give it a real date, or let it go), the habit cards and today in words.
+  version of a habit on its hard day), the habit cards and today in words.
   **All time**: everything ever kept, by month and by habit. **Coach**: the
   latest report and every earlier one. In detail:
   - Habits heading: how many habits, and the window the rates cover
@@ -385,8 +379,7 @@ nothing to change before a commit or a publish.
     days were excluded
   - Task stats: one-time completions, how many landed on or before their
     planned date (finishing early or on the day counts as on time), the average
-    slip past the planned date when some ran late, and the most-rescheduled
-    tasks
+    slip past the planned date when some ran late
   - Coach: the latest AI report (summary, on track / slipping, task insights,
     procrastination flags, calls to make, suggestions) with a "Generate now"
     button — "Calls to make" appears only for reports generated after the

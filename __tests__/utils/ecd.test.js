@@ -3,7 +3,6 @@ import {
   buildEcdFromInputs,
   formatDateKey,
   getEcdDateKey,
-  isPushedLater,
   isTaskDueToday,
   todayDateKey,
 } from "../../utils/ecd";
@@ -37,13 +36,6 @@ describe("ECD helpers", () => {
     expect(addDaysToDateKey("2026-12-31", 1)).toBe("2027-01-01");
     expect(addDaysToDateKey("2026-03-01", -1)).toBe("2026-02-28");
     expect(formatDateKey("2026-11-09")).toBe("Mon, Nov 9, 2026");
-  });
-
-  it("only counts a later one-time date as a postpone", () => {
-    const from = { type: "date", value: "2026-11-09" };
-    expect(isPushedLater(from, { type: "date", value: "2026-11-10" })).toBe(true);
-    expect(isPushedLater(from, { type: "date", value: "2026-11-08" })).toBe(false);
-    expect(isPushedLater(from, { type: "day_of_week", value: ["Mon"] })).toBe(false);
   });
 
   it("surfaces recurring tasks under today only when due today", () => {

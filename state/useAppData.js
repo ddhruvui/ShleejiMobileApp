@@ -490,7 +490,6 @@ export default function useAppData({ openView }) {
         name: payload.name,
         notes: payload.notes,
         ecd: payload.ecd,
-        ...(payload.reason ? { reason: payload.reason } : {}),
       });
       await reloadHeaderTasks(headerId);
       // A task linked from a long-term project mirrors its name, date and
@@ -541,11 +540,11 @@ export default function useAppData({ openView }) {
     });
   };
 
-  const confirmDeleteTask = async (reason, noLongerRequired) => {
+  const confirmDeleteTask = async () => {
     if (!deleteTarget || deleteTarget.type !== "task") return;
     try {
       const header = headers.find((h) => h._id === deleteTarget.headerId);
-      await tasksApi.remove(deleteTarget.id, reason, noLongerRequired);
+      await tasksApi.remove(deleteTarget.id);
       await reloadHeaderTasks(deleteTarget.headerId);
       // A daily habit task deleted from "One Step At A Time" pauses its step
       if (header && isOneStepHeaderName(header.name)) {
@@ -573,10 +572,7 @@ export default function useAppData({ openView }) {
           ?.tasks.find((t) => t._id === move.taskId);
         if (!task) continue;
         const ecd = { type: "date", value: move.date };
-        await tasksApi.update(move.taskId, {
-          ecd,
-          ...(alert.vacationMove ? { vacationMove: true } : {}),
-        });
+        await tasksApi.update(move.taskId, { ecd });
         await syncProjectTasksForTodoEdit(move.taskId, task.name, ecd, task.notes);
       }
       setNotice(alert.done);

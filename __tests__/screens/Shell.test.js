@@ -302,14 +302,13 @@ describe("Tasks", () => {
     await waitFor(() => expect(syncProjectTasksForTodoDone).toHaveBeenCalledWith("t1", true));
   });
 
-  it("asks why before deleting an unfinished task", async () => {
+  it("deletes an unfinished task without asking why", async () => {
     await renderTodo();
     fireEvent.press(screen.getByLabelText("More actions for Fix flaky CI"));
     fireEvent.press(screen.getByRole("button", { name: "Delete task" }));
     expect(await screen.findByText('Delete task "Fix flaky CI"?')).toBeTruthy();
-    fireEvent.changeText(screen.getByLabelText("Why are you deleting this?"), "duplicate");
     fireEvent.press(screen.getByRole("button", { name: "Delete" }));
-    await waitFor(() => expect(tasksApi.remove).toHaveBeenCalledWith("t2", "duplicate", undefined));
+    await waitFor(() => expect(tasksApi.remove).toHaveBeenCalledWith("t2"));
     await waitFor(() => expect(screen.queryByText('Delete task "Fix flaky CI"?')).toBeNull());
   });
 
@@ -997,34 +996,7 @@ describe("Moments", () => {
   });
 });
 
-describe("Settling and adding", () => {
-  it("settles a task that keeps moving: today, a real date, or let go", async () => {
-    await renderToday();
-    tab("insights");
-    const decide = () => act(() => mockPageProps.Insights.onDecide({ taskId: "t2", times: 4 }));
-    decide();
-    const sheet = within(await screen.findByTestId("decide-sheet"));
-    expect(sheet.getByText("Moved 4 times. Time to choose.")).toBeTruthy();
-    fireEvent.press(sheet.getByRole("button", { name: "Do it today" }));
-    await waitFor(() =>
-      expect(tasksApi.update).toHaveBeenCalledWith(
-        "t2",
-        expect.objectContaining({ ecd: { type: "date", value: today } }),
-      ),
-    );
-    expect(await screen.findByTestId("today-list")).toBeTruthy();
-
-    tab("insights");
-    decide();
-    fireEvent.press(await screen.findByRole("button", { name: "Let it go" }));
-    expect(await screen.findByText('Delete task "Fix flaky CI"?')).toBeTruthy();
-    fireEvent.press(screen.getAllByRole("button", { name: "Cancel" }).at(-1));
-
-    decide();
-    fireEvent.press(await screen.findByRole("button", { name: "Give it a real date" }));
-    expect(await screen.findByText("Edit task")).toBeTruthy();
-  });
-
+describe("Adding", () => {
   it("adds a task for today under a header picked in the sheet, keeping the words", async () => {
     headersApi.getAll.mockResolvedValue([...HEADERS, { _id: "e", name: "Errands", priority: 2 }]);
     tasksApi.getAll.mockImplementation((id) => Promise.resolve(TASKS[id] || []));

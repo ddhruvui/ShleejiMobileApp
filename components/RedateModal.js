@@ -9,8 +9,7 @@ import { colors, radii, spacing, type, HIT_TARGET, themed } from "../theme";
 /**
  * Re-date one task out of a vacation (mirrors the web FE's VacationPanel
  * "Move \"<task>\"" dialog): any day can be picked, defaulting to the first
- * day back. The parent sends the move with `vacationMove: true`, so it is
- * never counted as procrastination.
+ * day back.
  */
 export default function RedateModal({
   visible,
@@ -58,7 +57,6 @@ export default function RedateModal({
       onClose={onCancel}
       error={error}
       title={taskName ? `Move "${taskName}"` : "Move task"}
-      subtitle="This move won't be counted as procrastination — you're away."
       footer={
         <SheetActions>
           <Button

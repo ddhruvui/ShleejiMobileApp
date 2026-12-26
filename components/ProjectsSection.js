@@ -286,7 +286,7 @@ export default function ProjectsSection({
           }
         } else if (todoTaskId) {
           // Date removed — the todo task no longer belongs there
-          await tasksApi.remove(todoTaskId, "Removed from long term project");
+          await tasksApi.remove(todoTaskId);
           todoTaskId = null;
           todoTouched = true;
         }
@@ -415,10 +415,7 @@ export default function ProjectsSection({
       let todoTouched = false;
       if (task.todoTaskId) {
         try {
-          await tasksApi.remove(
-            task.todoTaskId,
-            task.done ? undefined : "Removed from long term project",
-          );
+          await tasksApi.remove(task.todoTaskId);
           todoTouched = true;
         } catch {
           // Already gone — nothing to clean up

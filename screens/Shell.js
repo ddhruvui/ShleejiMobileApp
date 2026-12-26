@@ -8,7 +8,6 @@ import { useCollapsedSections } from "../components/CollapseToggle";
 import ConfirmModal from "../components/ConfirmModal";
 import CounterPanel from "../components/CounterPanel";
 import DreamBoard from "../components/DreamBoard";
-import EditTaskModal from "../components/EditTaskModal";
 import EventsSection from "../components/EventsSection";
 import GoalsSection from "../components/GoalsSection";
 import { CountSheet, HabitDetailSheet } from "../components/HabitSheets";
@@ -28,7 +27,6 @@ import TodayAside from "../components/TodayAside";
 import TodayList from "../components/TodayList";
 import VacationSection from "../components/VacationSection";
 import {
-  ActionSheet,
   Banner,
   BannerText,
   ErrorState,
@@ -48,7 +46,7 @@ import { goalOfHabit, habitPurpose, smallerOn } from "../utils/patterns";
 import { comingUp, longDate, planAlerts } from "../utils/planner";
 import { habitWeek } from "../utils/progress";
 import { restartBanner } from "../utils/restart";
-import { dayTally, plural, skyLine } from "../utils/sunrise";
+import { dayTally, skyLine } from "../utils/sunrise";
 import { firstTaskChoices } from "../utils/today";
 
 const [TODAY] = MAIN_PAGES;
@@ -77,9 +75,6 @@ export default function Shell() {
   const [byDate, setByDate] = useState(false);
   const headerSections = useCollapsedSections();
   const dateSections = useCollapsedSections();
-  // A task that keeps moving, being settled from Insights: { taskId, times }
-  const [deciding, setDeciding] = useState(null);
-  const [dating, setDating] = useState(null);
 
   const page = pageOf(view);
   const { headers, today, todayOpen, todayDone, nextTask, counts, goals } = app;
@@ -113,8 +108,6 @@ export default function Shell() {
   const currentShift = activeShift(app.onCallShifts, app.clock);
   const trip = app.vacationStatus?.onVacation ? app.vacationStatus.active : null;
   const openCount = headers.flatMap((h) => h.tasks).filter((t) => !t.done).length;
-  const isOpenTask = (id) =>
-    headers.some((h) => h.tasks.some((t) => t._id === id && !t.done));
 
   const top = (
     <Sky
@@ -340,8 +333,6 @@ export default function Shell() {
             view={view}
             goals={goals}
             onGoalsChanged={refreshContext}
-            onDecide={setDeciding}
-            isOpenTask={isOpenTask}
             onRestarted={() => {
               app.refreshRestart();
               app.refreshStreaks();
@@ -355,8 +346,6 @@ export default function Shell() {
   const deletesHeader = deleteTarget?.type === "header";
   const addTaskHeader = addTask && headers.find((h) => h._id === addTask.headerId);
   const nextMissed = nextMakeUp && streakFor(app.streaks, nextMakeUp.name)?.makeUp;
-  const decided =
-    deciding && headers.flatMap((h) => h.tasks).find((t) => t._id === deciding.taskId);
 
   return (
     <View style={styles.screen}>
@@ -410,7 +399,6 @@ export default function Shell() {
             ? `Delete header "${deleteTarget?.name}" and all its tasks?`
             : `Delete task "${deleteTarget?.name}"?`
         }
-        requireReason={deleteTarget?.type === "task" && deleteTarget?.done === false}
         error={deleteTarget?.error}
         onConfirm={deletesHeader ? app.handleDeleteHeader : app.confirmDeleteTask}
         onCancel={() => app.setDeleteTarget(null)}
@@ -477,62 +465,6 @@ export default function Shell() {
         />
       ) : null}
 
-      <ActionSheet
-        visible={!!decided}
-        testID="decide-sheet"
-        title={decided?.name}
-        subtitle={deciding ? `Moved ${plural(deciding.times, "time")}. Time to choose.` : ""}
-        onClose={() => setDeciding(null)}
-        actions={
-          decided
-            ? [
-                {
-                  key: "today",
-                  label: "Do it today",
-                  icon: "sunny-outline",
-                  onPress: async () => {
-                    await app.handleEditTask(decided.headerId)(decided._id, {
-                      name: decided.name,
-                      notes: decided.notes,
-                      ecd: { type: "date", value: today },
-                    });
-                    openView("today");
-                  },
-                },
-                {
-                  key: "date",
-                  label: "Give it a real date",
-                  icon: "calendar-outline",
-                  onPress: () => setDating(decided),
-                },
-                {
-                  key: "delete",
-                  label: "Let it go",
-                  icon: "trash-outline",
-                  destructive: true,
-                  onPress: () => app.handleDeleteTask(decided.headerId)(decided._id),
-                },
-              ]
-            : []
-        }
-      />
-
-      {dating ? (
-        <EditTaskModal
-          visible
-          taskName={dating.name}
-          notes={dating.notes}
-          createdAt={dating.createdAt}
-          updatedAt={dating.updatedAt}
-          ecd={dating.ecd}
-          origin={app.originOf(dating.headerId)}
-          onConfirm={(payload) => {
-            app.handleEditTask(dating.headerId)(dating._id, payload);
-            setDating(null);
-          }}
-          onCancel={() => setDating(null)}
-        />
-      ) : null}
     </View>
   );
 }
