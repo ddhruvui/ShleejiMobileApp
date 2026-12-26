@@ -4,7 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import EcdPicker, { formatDateToISO } from "./EcdPicker";
 import NotesField from "./NotesField";
 import { Sheet, SheetActions, Button, TextField, FieldLabel } from "./ui";
-import { buildEcdFromInputs, isPushedLater } from "../utils/ecd";
+import { buildEcdFromInputs } from "../utils/ecd";
 import { colors, radii, spacing, type, themed } from "../theme";
 
 function formatDate(dateStr) {
@@ -69,7 +69,6 @@ export default function EditTaskModal({
   const [dowVal, setDowVal] = useState(initial.dowVal);
   const [domVal, setDomVal] = useState(initial.domVal);
   const [yearVal, setYearVal] = useState(initial.yearVal);
-  const [reason, setReason] = useState("");
   const [formError, setFormError] = useState(null);
   const textareaRef = useRef(null);
 
@@ -83,22 +82,10 @@ export default function EditTaskModal({
       setDowVal(init.dowVal);
       setDomVal(init.domVal);
       setYearVal(init.yearVal);
-      setReason("");
       setFormError(null);
       setTimeout(() => textareaRef.current?.focus(), 300);
     }
   }, [visible, taskName, notes, ecd]);
-
-  // A postpone: the currently-selected inputs push the original one-time date
-  // later. Detected live so the optional reason field can appear inline.
-  const { ecd: previewEcd } = buildEcdFromInputs({
-    mode,
-    dateVal,
-    dowVal: [...dowVal],
-    domVal: [...domVal],
-    yearVal,
-  });
-  const isPostpone = isPushedLater(ecd, previewEcd);
 
   // Read-only schedule line for a goal-managed habit. The full week reads as
   // "Every day"; anything narrower lists the days the goal started it on.
@@ -134,15 +121,10 @@ export default function EditTaskModal({
     }
     setFormError(null);
 
-    // Attach the reason only for an actual postpone with a non-blank reason;
-    // the backend treats a reason-less postpone as procrastination.
-    const trimmedReason = reason.trim();
-    const includeReason = isPushedLater(ecd, newEcd) && trimmedReason !== "";
     onConfirm({
       name: trimmedName,
       notes: draft,
       ecd: newEcd,
-      ...(includeReason ? { reason: trimmedReason } : {}),
     });
   }
 
@@ -234,21 +216,6 @@ export default function EditTaskModal({
         />
       )}
 
-      {isPostpone && (
-        <View style={styles.postpone}>
-          <TextField
-            label="Why postpone? (optional)"
-            value={reason}
-            onChangeText={setReason}
-            placeholder="e.g. blocked on a dependency, sick, real emergency…"
-            multiline
-            minHeight={64}
-            helper="No reason is logged as procrastination; a valid one counts as a legitimate deferral."
-            style={{ marginBottom: 0 }}
-          />
-        </View>
-      )}
-
       <NotesField
         ref={textareaRef}
         value={draft}
@@ -307,11 +274,5 @@ const styles = themed(() => StyleSheet.create({
   lockedEcdText: {
     ...type.callout,
     color: colors.successText,
-  },
-  postpone: {
-    backgroundColor: colors.warningSoft,
-    borderRadius: radii.lg,
-    padding: spacing.md,
-    marginBottom: spacing.lg,
   },
 }));

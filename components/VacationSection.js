@@ -89,9 +89,7 @@ const STATUS = {
  * The re-date list only ever offers **one-time dated tasks**, because they are
  * the only kind that can be moved — a recurring task cannot be pushed without
  * permanently rewriting its schedule, so the backend exempts those days
- * instead. Every move here is sent with `vacationMove: true`, which is what
- * stops a trip booked in advance being read as procrastination: the reschedule
- * happens before the vacation starts, so its timestamp alone proves nothing.
+ * instead.
  */
 export default function VacationSection({ onTasksChanged, onVacationsChanged }) {
   const [vacations, setVacations] = useState([]);
@@ -202,7 +200,6 @@ export default function VacationSection({ onTasksChanged, onVacationsChanged }) 
       for (const task of inside) {
         await tasksApi.update(task._id, {
           ecd: { type: "date", value: dayAfter(vacation.endDate) },
-          vacationMove: true,
         });
       }
     });
@@ -268,11 +265,8 @@ export default function VacationSection({ onTasksChanged, onVacationsChanged }) 
     const { task, vacation } = redating;
     setRedateBusy(true);
     try {
-      // vacationMove is the whole point of this flow: without it the backend
-      // would read a planned move as an unexcused postpone.
       await tasksApi.update(task._id, {
         ecd: { type: "date", value: date },
-        vacationMove: true,
       });
       setTasks(await vacationsApi.getTasks(vacation._id));
       setRedating(null);

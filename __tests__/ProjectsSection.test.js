@@ -488,7 +488,7 @@ describe("project task rows", () => {
     await waitFor(() => expect(onTasksChanged).toHaveBeenCalledTimes(1));
   });
 
-  it("deletes a task from its menu, removing the todo entry with a reason", async () => {
+  it("deletes a task from its menu, removing the todo entry", async () => {
     const { onTasksChanged } = await renderSection();
 
     await openMenu("Get EODHD data");
@@ -501,12 +501,7 @@ describe("project task rows", () => {
     ).toBeTruthy();
     fireEvent.press(screen.getByRole("button", { name: "Delete" }));
 
-    await waitFor(() =>
-      expect(tasksApi.remove).toHaveBeenCalledWith(
-        "t1",
-        "Removed from long term project",
-      ),
-    );
+    await waitFor(() => expect(tasksApi.remove).toHaveBeenCalledWith("t1"));
     await waitFor(() =>
       expect(projectsApi.update).toHaveBeenCalledWith("p1", {
         tasks: stockProject().tasks.slice(1),

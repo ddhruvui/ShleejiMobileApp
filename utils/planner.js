@@ -158,7 +158,7 @@ export function planAlerts(headers, vacations, shifts, now, today) {
         button: "Spread them out",
         done: `Spread out, done by ${shortDate(end)}`,
         moves,
-        vacationMove: Boolean(trip),
+        forTrip: Boolean(trip),
       });
     }
   }
@@ -183,7 +183,7 @@ export function planAlerts(headers, vacations, shifts, now, today) {
     // Two shifts can touch the same day: say it once
     if (
       alerts.some((a) =>
-        a.moves.some((m) => m.taskId === clash[0].task._id && !a.vacationMove),
+        a.moves.some((m) => m.taskId === clash[0].task._id && !a.forTrip),
       )
     )
       continue;
@@ -197,7 +197,7 @@ export function planAlerts(headers, vacations, shifts, now, today) {
         headerId,
         date: before,
       })),
-      vacationMove: false,
+      forTrip: false,
     });
   }
   return alerts;

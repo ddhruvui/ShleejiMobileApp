@@ -44,3 +44,10 @@ describe("api/tasks update", () => {
     });
   });
 });
+
+describe("api/tasks remove", () => {
+  it("only names the task: no reason, no flag", async () => {
+    await tasksApi.remove("t1");
+    expect(apiFetch).toHaveBeenCalledWith("/tasks/t1", { method: "DELETE" });
+  });
+});

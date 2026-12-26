@@ -217,41 +217,6 @@ describe("ConfirmModal", () => {
     expect(screen.getByRole("button", { name: "Delete" })).not.toBeDisabled();
   });
 
-  it("keeps Delete disabled until a required reason is typed", () => {
-    const onConfirm = jest.fn();
-    render(
-      <ConfirmModal
-        visible
-        message='Delete task "Fix CI"?'
-        requireReason
-        onConfirm={onConfirm}
-        onCancel={() => {}}
-      />,
-    );
-    fireEvent.press(screen.getByRole("button", { name: "Delete" }));
-    expect(onConfirm).not.toHaveBeenCalled();
-    fireEvent.changeText(screen.getByLabelText("Why are you deleting this?"), "  dup  ");
-    fireEvent.press(screen.getByRole("button", { name: "Delete" }));
-    expect(onConfirm).toHaveBeenCalledWith("dup");
-  });
-
-  it("confirms a no-longer-required delete without a reason", () => {
-    const onConfirm = jest.fn();
-    render(
-      <ConfirmModal
-        visible
-        message='Delete task "Fix CI"?'
-        requireReason
-        onConfirm={onConfirm}
-        onCancel={() => {}}
-      />,
-    );
-    fireEvent.press(screen.getByRole("checkbox", { name: "No longer required" }));
-    expect(screen.queryByLabelText("Why are you deleting this?")).toBeNull();
-    fireEvent.press(screen.getByRole("button", { name: "Delete" }));
-    expect(onConfirm).toHaveBeenCalledWith(undefined, true);
-  });
-
   it("says a destructive confirm can't be undone, but not a positive one", () => {
     const { rerender } = render(
       <ConfirmModal visible message="Delete?" onConfirm={() => {}} onCancel={() => {}} />,
@@ -263,11 +228,11 @@ describe("ConfirmModal", () => {
     expect(screen.queryByText("This can't be undone.")).toBeNull();
   });
 
-  it("confirms without a reason when none is required", () => {
+  it("confirms on one tap, passing nothing along", () => {
     const onConfirm = jest.fn();
     render(<ConfirmModal visible message="Delete?" onConfirm={onConfirm} onCancel={() => {}} />);
     fireEvent.press(screen.getByRole("button", { name: "Delete" }));
-    expect(onConfirm).toHaveBeenCalledWith(undefined);
+    expect(onConfirm).toHaveBeenCalledWith();
   });
 });
 

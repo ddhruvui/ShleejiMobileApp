@@ -40,20 +40,17 @@ import { plural } from "../utils/sunrise";
 /**
  * Insights, in three views (mirrors web FE `InsightsPanel`): Patterns (how each
  * habit went, where the week slips, one small change to try, a fresh start),
- * All time (totals that never go back to zero, what keeps moving and why) and
- * Coach (today in words, written by itself, and every AI report).
+ * All time (totals that never go back to zero) and Coach (today in words,
+ * written by itself, and every AI report).
  *
  * "Start fresh" (`POST /restart`) begins the current streaks again and deletes
  * nothing. `onRestarted` lets the shell refresh Today's line and the streak
- * badges; `onDecide(task)` settles a task that keeps being moved, and
- * `isOpenTask(id)` takes a settled one off the list.
+ * badges.
  */
 export default function InsightsSection({
   view,
   goals,
   onGoalsChanged,
-  onDecide,
-  isOpenTask,
   onRestarted,
 }) {
   const [stats, setStats] = useState(null);
@@ -205,8 +202,6 @@ export default function InsightsSection({
   const mostMisses = Math.max(1, ...week.map((d) => d.misses));
   const change = smallChange(habits, goals);
   const smaller = smallerDays(goals);
-  const moved = (allTime?.mostMoved ?? []).filter((t) => isOpenTask(t.taskId));
-  const mostReasons = Math.max(1, ...(allTime?.reasons ?? []).map((x) => x.count));
 
   return (
     <View>
@@ -446,45 +441,6 @@ export default function InsightsSection({
         )}
       </View>
 
-          <Block title="Moved most often">
-            <Card padded={false}>
-              {moved.map((t, i) => (
-                <ListRow
-                  key={t.taskId}
-                  first={i === 0}
-                  name={t.taskName}
-                  detail={`Moved ${plural(t.times, "time")}${t.reason ? `, mostly “${t.reason}”` : ""}`}
-                  right={
-                    <Button
-                      title="Decide"
-                      variant="secondary"
-                      size="sm"
-                      accessibilityLabel={`Decide about ${t.taskName}`}
-                      onPress={() => onDecide(t)}
-                    />
-                  }
-                />
-              ))}
-              {moved.length === 0 ? (
-                <Text style={styles.emptyText}>Nothing keeps moving.</Text>
-              ) : null}
-            </Card>
-          </Block>
-          {allTime?.reasons.length > 0 ? (
-            <Block title="Why things get postponed">
-              <Card style={styles.reasons}>
-                {allTime.reasons.map((x) => (
-                  <View key={x.reason}>
-                    <View style={styles.reasonRow}>
-                      <Text style={styles.reasonText}>{x.reason}</Text>
-                      <Text style={type.callout}>{x.count}</Text>
-                    </View>
-                    <ProgressBar value={x.count / mostReasons} tone="accent" />
-                  </View>
-                ))}
-              </Card>
-            </Block>
-          ) : null}
           {allTime?.repeating.length > 0 ? (
             <Block title="Repeating tasks">
               <Card padded={false}>
@@ -1004,18 +960,6 @@ const styles = themed(() => StyleSheet.create({
     ...type.body,
     marginBottom: spacing.lg,
     marginHorizontal: spacing.xs,
-  },
-  reasons: {
-    gap: spacing.md,
-  },
-  reasonRow: {
-    flexDirection: "row",
-    gap: spacing.md,
-    marginBottom: spacing.xs,
-  },
-  reasonText: {
-    ...type.callout,
-    flex: 1,
   },
   /* Every report, kept */
   keptDivider: {
