@@ -45,6 +45,18 @@ describe("api/tasks update", () => {
   });
 });
 
+describe("api/tasks suggest", () => {
+  it("posts the description and creates nothing", async () => {
+    const body = { text: "buy milk", headerName: "Home", date: "2026-12-29" };
+    await tasksApi.suggest(body);
+    expect(apiFetch).toHaveBeenCalledTimes(1);
+    expect(apiFetch).toHaveBeenCalledWith("/tasks/suggest", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  });
+});
+
 describe("api/tasks remove", () => {
   it("only names the task: no reason, no flag", async () => {
     await tasksApi.remove("t1");

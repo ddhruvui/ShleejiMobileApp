@@ -126,7 +126,11 @@ nothing to change before a commit or a publish.
   creates a new task (the original is untouched). A goal's habit under "One
   Step At A Time" has no Copy task (its goal links to it by name). A header's "+" adds a task (so does
   tapping an empty header's "No tasks yet — add one!") and its
-  "⋯" menu has Rename and Delete (moving is the grip's job)
+  "⋯" menu has Rename and Delete (moving is the grip's job). **Let AI word
+  it**: the box at the top of Add task takes a rough description ("call plumber
+  tmrw abt tap") and fills in the name and notes, with "tomorrow" written as a
+  date. Both stay editable, **Undo** brings back what was there, and nothing is
+  saved until Add task
 - **To do** has a **View by** dropdown: **Headers** (the default) or **Date**
   (open tasks grouped by calendar date under *Today*, *Overdue* and *Upcoming*
   labels, recurring tasks surfacing under today when due, "No date" last; each
@@ -453,6 +457,7 @@ Shleeji/
 │   ├── Moment.js              # A milestone or a finished project, shown once
 │   ├── Mala.js                # A habit's 108 beads
 │   ├── MonthCalendar.js       # The month grid of the Journal and Time away
+│   ├── TaskSuggestBox.js      # Add task's AI box: a description in, a name and notes out (mirrors web TaskSuggestBox)
 │   ├── NotesField.js          # Task notes field: B / U toolbar (toggleMarker) + formatted preview
 │   ├── FormattedText.js       # **bold** / __underline__ / ~~strike~~ markup as nested <Text> (notes, journal)
 │   ├── JournalMonth.js        # The month under the page: a bar per day, longer the more was kept
@@ -563,7 +568,7 @@ npm run test:watch   # re-run on save
 ```
 
 Tests use `jest-expo` and React Native Testing Library and live in
-`__tests__/`: the UI kit, the ECD/date helpers, the drag-to-reorder arithmetic (`reorder`) and list (`ReorderableList`, incl. drops after a reorder), the Today task filter (`today`), its progress and streak helpers (`progress`, `sunrise`), counts, patterns, the planner, reminders and their scheduling (`reminders`, `notifications`), the newer API modules (`api/board`, incl. the ImageKit upload), the restart line helpers and API (`restart`, `api/restart`), the habit-streak lookup (`goalSync`), the journal markers, date helpers and API modules (`journalMarkup`, `journal`, `api/journal`, and `api/tasks`' journal date on done), TaskCard, TodayList and the task forms,
+`__tests__/`: the UI kit, the ECD/date helpers, the drag-to-reorder arithmetic (`reorder`) and list (`ReorderableList`, incl. drops after a reorder), the Today task filter (`today`), its progress and streak helpers (`progress`, `sunrise`), counts, patterns, the planner, reminders and their scheduling (`reminders`, `notifications`), the newer API modules (`api/board`, incl. the ImageKit upload), the restart line helpers and API (`restart`, `api/restart`), the habit-streak lookup (`goalSync`), the journal markers, date helpers and API modules (`journalMarkup`, `journal`, `api/journal`, and `api/tasks`' journal date on done), TaskCard, TodayList and the task forms (incl. Add task's AI box, `TaskSuggestBox`),
 the Dream Board, Counter, Reminders, Calls, the sunrise, beads, calendars and
 tab bar (`SkyAndBeads`), every other panel, the Journal, and the shell with its
 pages, Next bar, moments and dialogs (`screens/Shell`). All API modules are mocked per test file, so **tests never
