@@ -5,6 +5,7 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import { Sheet, SheetActions, Button, Chip, TextField, FieldLabel } from "./ui";
 import { dateShortcuts, formatDateToISO, prettyDateKey } from "./EcdPicker";
 import NotesField from "./NotesField";
+import TaskSuggestBox from "./TaskSuggestBox";
 import { colors, radii, spacing, type, HIT_TARGET, themed } from "../theme";
 import { todayDateKey } from "../utils/ecd";
 
@@ -42,6 +43,8 @@ export default function ProjectTaskModal({
   const [mode, setMode] = useState("none");
   const [dateVal, setDateVal] = useState(todayInputVal());
   const [showDatePicker, setShowDatePicker] = useState(false);
+  // Counts openings: each one starts the AI box afresh
+  const [opening, setOpening] = useState(0);
   const nameRef = useRef(null);
 
   useEffect(() => {
@@ -52,6 +55,7 @@ export default function ProjectTaskModal({
       setMode(start && start.date ? "date" : "none");
       setDateVal(start && start.date ? start.date : todayInputVal());
       setShowDatePicker(false);
+      setOpening((n) => n + 1);
       setTimeout(() => nameRef.current?.focus(), 250);
     }
     // Reset only when the sheet opens: the parent builds `task` afresh on every
@@ -123,6 +127,18 @@ export default function ProjectTaskModal({
         </SheetActions>
       }
     >
+      {task ? null : (
+        <TaskSuggestBox
+          key={opening}
+          headerName={projectName}
+          current={{ name, notes }}
+          onFill={(values) => {
+            setName(values.name);
+            setNotes(values.notes);
+          }}
+        />
+      )}
+
       <TextField
         ref={nameRef}
         label="Task name"

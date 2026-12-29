@@ -127,7 +127,7 @@ nothing to change before a commit or a publish.
   Step At A Time" has no Copy task (its goal links to it by name). A header's "+" adds a task (so does
   tapping an empty header's "No tasks yet — add one!") and its
   "⋯" menu has Rename and Delete (moving is the grip's job). **Let AI word
-  it**: the box at the top of Add task takes a rough description ("call plumber
+  it**: the box at the top of Add task (also a project's) takes a rough description ("call plumber
   tmrw abt tap") and fills in the name and notes, with "tomorrow" written as a
   date. Both stay editable, **Undo** brings back what was there, and nothing is
   saved until Add task
@@ -458,7 +458,7 @@ Shleeji/
 │   ├── Moment.js              # A milestone or a finished project, shown once
 │   ├── Mala.js                # A habit's 108 beads
 │   ├── MonthCalendar.js       # The month grid of the Journal and Time away
-│   ├── TaskSuggestBox.js      # Add task's AI box: a description in, a name and notes out (mirrors web TaskSuggestBox)
+│   ├── TaskSuggestBox.js      # The AI box of Add task, todo and project: a description in, a name and notes out (mirrors web TaskSuggestBox)
 │   ├── NotesField.js          # Task notes field: B / U toolbar (toggleMarker) + formatted preview
 │   ├── FormattedText.js       # **bold** / __underline__ / ~~strike~~ markup as nested <Text> (notes, journal)
 │   ├── JournalMonth.js        # The month under the page: a bar per day, longer the more was kept
