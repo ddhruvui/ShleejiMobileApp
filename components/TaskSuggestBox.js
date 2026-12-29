@@ -9,7 +9,7 @@ import { colors, radii, spacing, type, themed } from "../theme";
 const MAX_TEXT_LENGTH = 2000;
 
 /**
- * The AI box of the Add task sheet (mirrors the web FE's `TaskSuggestBox`):
+ * The AI box of the Add task sheets, todo and project (mirrors the web FE's `TaskSuggestBox`):
  * describe what you want to get done, and the name and notes below are filled
  * in. Nothing is saved here; the user edits the fields and adds the task as
  * usual, or takes the suggestion back with Undo.
@@ -18,6 +18,7 @@ const MAX_TEXT_LENGTH = 2000;
  * opens: an answer that arrives after the sheet closed is then dropped.
  */
 export default function TaskSuggestBox({
+  // The list or project the task goes in, sent as context
   headerName,
   // { name, notes } as the form holds them now, kept for Undo
   current,
