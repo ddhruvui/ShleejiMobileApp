@@ -452,6 +452,7 @@ Shleeji/
 │   │                          #   Skeleton, Empty/Loading/Error states, ProgressBar, Avatar,
 │   │                          #   useKeyboardOverlap (Android keyboard padding, see Notes)
 │   ├── TabBar.js              # Floating tab bar: five pages and More
+│   ├── PageBoundary.js        # An error while drawing a page stays on that page
 │   ├── PageScroll.js          # The scrolling body of every page (pull to refresh, keyboard)
 │   ├── Sky.js  Pop.js         # The sunrise with its beads and the Next bar
 │   ├── Moment.js              # A milestone or a finished project, shown once

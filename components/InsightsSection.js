@@ -370,7 +370,7 @@ export default function InsightsSection({
           <Text style={styles.lead}>
             Nothing here ever goes back to zero, not even after a fresh start.
           </Text>
-          {allTime?.months.length > 0 ? (
+          {allTime?.months?.length > 0 ? (
             <Card padded={false} style={styles.section} testID="alltime-months">
               {allTime.months.map((m, i) => (
                 <ListRow
@@ -441,7 +441,7 @@ export default function InsightsSection({
         )}
       </View>
 
-          {allTime?.repeating.length > 0 ? (
+          {allTime?.repeating?.length > 0 ? (
             <Block title="Repeating tasks">
               <Card padded={false}>
                 {allTime.repeating.map((t, i) => (
@@ -455,7 +455,7 @@ export default function InsightsSection({
               </Card>
             </Block>
           ) : null}
-          {allTime?.calls.length > 0 ? (
+          {allTime?.calls?.length > 0 ? (
             <Block title="Calls">
               <Card padded={false}>
                 {allTime.calls.map((c, i) => (

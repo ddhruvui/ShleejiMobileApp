@@ -200,6 +200,23 @@ describe("InsightsSection", () => {
     expect(goalsApi.update.mock.calls[1][1].steps[0].smaller ?? []).toEqual([]);
   });
 
+  it("keeps All time up when the backend leaves a list out", async () => {
+    // An installed app outlives the backend it was built with: a list that is
+    // no longer sent once froze the whole phone here
+    const { months } = ALL_TIME;
+    insightsApi.getAllTime.mockResolvedValue({ months });
+    const { unmount } = renderView("alltime");
+    expect(await screen.findByText("November 2026")).toBeTruthy();
+    expect(screen.queryByText("Repeating tasks")).toBeNull();
+    expect(screen.queryByText("Calls")).toBeNull();
+    unmount();
+
+    insightsApi.getAllTime.mockResolvedValue({});
+    renderView("alltime");
+    expect(await screen.findByText(/Nothing here ever goes back to zero/)).toBeTruthy();
+    expect(screen.queryByTestId("alltime-months")).toBeNull();
+  });
+
   it("adds everything up under All time", async () => {
     renderView("alltime");
     expect(await screen.findByText(/Nothing here ever goes back to zero/)).toBeTruthy();

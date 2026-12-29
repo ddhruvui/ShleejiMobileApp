@@ -77,11 +77,13 @@ jest.mock("../../api/journal", () => ({
 // Pages are tested on their own; here they only need to show up. Each mocked
 // page's latest props are kept, so a test can play its callbacks.
 const mockPageProps = {};
+const mockBroken = new Set(); // pages that throw while drawing
 function mockPage(label) {
   const React = require("react");
   const { Text } = require("react-native");
   return function Page(props) {
     mockPageProps[label] = props;
+    if (mockBroken.has(label)) throw new Error(`${label} broke`);
     return <Text>{`${label} page`}</Text>;
   };
 }
@@ -829,6 +831,25 @@ describe("Pages", () => {
       fireEvent.press(screen.getByRole("button", { name }));
       expect(await screen.findByText(page)).toBeTruthy();
     }
+    await act(async () => {});
+  });
+
+  it("keeps the rest of the app working when one page breaks", async () => {
+    const logged = jest.spyOn(console, "error").mockImplementation(() => {});
+    mockBroken.add("Insights").add("Journal");
+    await renderToday();
+    tab("insights");
+    expect(screen.getByText(/Insights broke/)).toBeTruthy();
+    tab("journal");
+    expect(screen.getByText(/Journal broke/)).toBeTruthy();
+    tab("today");
+    expect(screen.getByTestId("today-list")).toBeTruthy();
+
+    // Mended by the time the page is opened again
+    mockBroken.clear();
+    tab("insights");
+    expect(screen.getByText("Insights page")).toBeTruthy();
+    logged.mockRestore();
     await act(async () => {});
   });
 

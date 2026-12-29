@@ -17,6 +17,7 @@ import LifeEventsSection from "../components/LifeEventsSection";
 import MakeUpTickModal from "../components/MakeUpTickModal";
 import Moment from "../components/Moment";
 import OnCallSection from "../components/OnCallSection";
+import PageBoundary from "../components/PageBoundary";
 import PageScroll from "../components/PageScroll";
 import ProjectsSection from "../components/ProjectsSection";
 import RemindersPanel from "../components/RemindersPanel";
@@ -351,14 +352,16 @@ export default function Shell() {
     <View style={styles.screen}>
       <View style={{ height: insets.top, backgroundColor: colors.skyEdge }} />
       {view === "journal" ? (
-        <JournalScreen
-          top={top}
-          notices={notices}
-          firstChoices={firstTaskChoices(headers, addDaysToDateKey(today, 1))}
-          writes={app.journalWrites}
-          onEveningSaved={app.keepEvening}
-          onRefresh={app.refreshAll}
-        />
+        <PageBoundary>
+          <JournalScreen
+            top={top}
+            notices={notices}
+            firstChoices={firstTaskChoices(headers, addDaysToDateKey(today, 1))}
+            writes={app.journalWrites}
+            onEveningSaved={app.keepEvening}
+            onRefresh={app.refreshAll}
+          />
+        </PageBoundary>
       ) : (
         <PageScroll ref={scroll} top={top} onRefresh={refresh} scrollEnabled={!dragging}>
           {notices}
@@ -372,7 +375,9 @@ export default function Shell() {
             />
           ) : null}
           {/* Insights keeps what it has read while its tabs change */}
-          <View key={`${page.key === "insights" ? page.key : view}-${turn}`}>{renderView()}</View>
+          <PageBoundary resetKey={`${view}-${turn}`}>
+            <View key={`${page.key === "insights" ? page.key : view}-${turn}`}>{renderView()}</View>
+          </PageBoundary>
         </PageScroll>
       )}
 
