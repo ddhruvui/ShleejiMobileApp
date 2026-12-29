@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from "react";
 import { Text, View, StyleSheet } from "react-native";
 import EcdPicker, { formatDateToISO } from "./EcdPicker";
 import NotesField from "./NotesField";
+import TaskSuggestBox from "./TaskSuggestBox";
 import { Sheet, SheetActions, Button, Choices, FieldLabel, TextField } from "./ui";
 import { buildEcdFromInputs } from "../utils/ecd";
 import { colors, spacing, type, themed } from "../theme";
@@ -62,6 +63,8 @@ export default function AddTaskModal({
   const [domVal, setDomVal] = useState([1]);
   const [yearVal, setYearVal] = useState(todayDMY());
   const [formError, setFormError] = useState(null);
+  // Counts openings: each one starts the AI box afresh
+  const [opening, setOpening] = useState(0);
   const nameRef = useRef(null);
 
   useEffect(() => {
@@ -75,6 +78,7 @@ export default function AddTaskModal({
       setDomVal(start.domVal);
       setYearVal(start.yearVal);
       setFormError(null);
+      setOpening((n) => n + 1);
       setTimeout(() => nameRef.current?.focus(), 250);
     }
   }, [visible]);
@@ -119,6 +123,16 @@ export default function AddTaskModal({
       }
     >
       {formError && <Text style={styles.errorText}>{formError}</Text>}
+
+      <TaskSuggestBox
+        key={opening}
+        headerName={headerName}
+        current={{ name, notes }}
+        onFill={(values) => {
+          setName(values.name);
+          setNotes(values.notes);
+        }}
+      />
 
       <TextField
         ref={nameRef}
