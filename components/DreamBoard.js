@@ -26,8 +26,11 @@ import * as projectsApi from "../api/projects";
 import AddButton from "./AddButton";
 import AffirmationsList from "./AffirmationsList";
 import ConfirmModal from "./ConfirmModal";
+import DragGrip from "./DragGrip";
 import NameSheet from "./NameSheet";
 import PhotoSheet from "./PhotoSheet";
+import PhotoTile, { PHOTO_GAP, photoRatio } from "./PhotoTile";
+import ReorderableList from "./ReorderableList";
 import {
   Banner,
   Block,
@@ -41,10 +44,9 @@ import {
   Note,
 } from "./ui";
 import { plural } from "../utils/sunrise";
-import { colors, HIT_TARGET, radii, spacing, type, themed } from "../theme";
+import { colors, HIT_TARGET, spacing, type, themed } from "../theme";
 
 const COLUMN_COUNT = 2;
-const GAP = 10;
 const KEEP_AWAKE_TAG = "dream-board";
 /** Pictures not uploaded yet: [{ id, uri, width, height }] */
 const LOCAL_KEY = "dreamPhotos";
@@ -59,9 +61,11 @@ const LOCAL_KEY = "dreamPhotos";
  * "Upload" button; it leaves the phone's list only once its upload succeeded.
  *
  * A tapped picture opens full screen: swipe or use the arrows at the sides to
- * turn to another, edit what one stands for, move it or take it off. The screen stays on while the board is open.
+ * turn to another, or choose the goal it belongs to. The pencil starts and stops
+ * edit mode, where each picture has a grip to move it and a button to delete
+ * it. The screen stays on while the board is open.
  */
-export default function DreamBoard({ goals, onOpenProjects }) {
+export default function DreamBoard({ goals, onOpenProjects, onDragStateChange }) {
   const [photos, setPhotos] = useState([]);
   const [local, setLocal] = useState([]);
   const [dreams, setDreams] = useState([]);
@@ -71,7 +75,8 @@ export default function DreamBoard({ goals, onOpenProjects }) {
   const [notice, setNotice] = useState(null);
   const [uploading, setUploading] = useState(0);
   const [openKey, setOpenKey] = useState(null);
-  const [editing, setEditing] = useState(null); // { photo, error? }
+  const [choosing, setChoosing] = useState(null); // the goal of { photo, error? }
+  const [editMode, setEditMode] = useState(false);
   const [removing, setRemoving] = useState(null); // { tile, error? }
   const [naming, setNaming] = useState(null); // { dream?, error? }
   const [deletingDream, setDeletingDream] = useState(null);
@@ -87,7 +92,7 @@ export default function DreamBoard({ goals, onOpenProjects }) {
   // Pages get an explicit height: flex stretch doesn't reach list cells on
   // every platform (on web they collapse to 0).
   const [pagerHeight, setPagerHeight] = useState(0);
-  const imageWidth = (width - spacing.lg * 2 - GAP * (COLUMN_COUNT - 1)) / COLUMN_COUNT;
+  const imageWidth = (width - spacing.lg * 2 - PHOTO_GAP * (COLUMN_COUNT - 1)) / COLUMN_COUNT;
 
   // A vision board that blanks out after 30 seconds isn't much of one.
   useEffect(() => {
@@ -201,19 +206,17 @@ export default function DreamBoard({ goals, onOpenProjects }) {
         key: photo._id,
         photo,
         index,
-        count: photos.length,
         small: photosApi.sized(photo.url, 500),
         large: photosApi.sized(photo.url, 1600),
-        ratio: photo.width && photo.height ? photo.height / photo.width : 1,
+        ratio: photoRatio(photo),
       })),
       ...local.map((photo, index) => ({
         key: `local-${photo.id}`,
         local: photo,
         index,
-        count: local.length,
         small: photo.uri,
         large: photo.uri,
-        ratio: photo.width && photo.height ? photo.height / photo.width : 1,
+        ratio: photoRatio(photo),
       })),
     ],
     [photos, local],
@@ -222,17 +225,7 @@ export default function DreamBoard({ goals, onOpenProjects }) {
   const nameOf = (tile) =>
     tile.photo?.caption || `Dream photo ${tiles.indexOf(tile) + 1} of ${tiles.length}`;
 
-  // Two columns, each tile under the shorter one
-  const columns = useMemo(() => {
-    const cols = [[], []];
-    const heights = [0, 0];
-    for (const tile of tiles) {
-      const shorter = heights[0] <= heights[1] ? 0 : 1;
-      cols[shorter].push(tile);
-      heights[shorter] += imageWidth * tile.ratio + GAP;
-    }
-    return cols;
-  }, [tiles, imageWidth]);
+  const editing = editMode && tiles.length > 0;
 
   const openIndex = tiles.findIndex((t) => t.key === openKey);
   const current = tiles[openIndex];
@@ -270,13 +263,14 @@ export default function DreamBoard({ goals, onOpenProjects }) {
     setOpenKey(tiles[index].key);
   };
 
-  const move = (tile, by) => {
+  /** `to` is the place among its own: the shared board's, or the phone's. */
+  const move = (tile, to) => {
     if (tile.photo) {
-      return change(() => photosApi.update(tile.photo._id, { priority: tile.index + by }));
+      return change(() => photosApi.update(tile.photo._id, { priority: to }));
     }
     const next = [...localRef.current];
     const [moved] = next.splice(tile.index, 1);
-    next.splice(tile.index + by, 0, moved);
+    next.splice(to, 0, moved);
     return change(() => writeLocal(next));
   };
 
@@ -292,43 +286,52 @@ export default function DreamBoard({ goals, onOpenProjects }) {
       return;
     }
     setRemoving(null);
-    closeViewer();
   };
 
   /* ── Render ── */
 
-  const renderTile = (tile) => {
-    const goal = goalName(tile.photo?.goalId);
+  const renderTile = (tile, _index, handle) => {
+    const picture = {
+      uri: tile.small,
+      ratio: tile.ratio,
+      caption: tile.photo?.caption,
+      note: tile.local ? "Only on this phone" : goalName(tile.photo.goalId),
+    };
+    const name = `${nameOf(tile)}${tile.local ? ", only on this phone" : ""}`;
+    if (editing) {
+      return (
+        <PhotoTile {...picture}>
+          <DragGrip
+            handle={handle}
+            color={colors.white}
+            style={[styles.tileControl, styles.tileGrip]}
+          />
+          <IconButton
+            icon="trash-outline"
+            label={`Delete ${name}`}
+            variant="inverse"
+            style={[styles.tileControl, styles.tileDelete]}
+            onPress={() => setRemoving({ tile })}
+          />
+        </PhotoTile>
+      );
+    }
     return (
       <Pressable
-        key={tile.key}
-        style={({ pressed }) => [styles.photoContainer, pressed && styles.photoPressed]}
+        style={({ pressed }) => pressed && styles.photoPressed}
         onPress={() => openTile(tile)}
         accessibilityRole="imagebutton"
-        accessibilityLabel={`${nameOf(tile)}${tile.local ? ", only on this phone" : ""}`}
+        accessibilityLabel={name}
         testID={`dream-tile-${tile.key}`}
       >
-        <Image
-          source={{ uri: tile.small }}
-          style={[styles.photo, { width: "100%", height: imageWidth * tile.ratio }]}
-        />
-        {tile.photo?.caption || goal || tile.local ? (
-          <View style={styles.words}>
-            {tile.photo?.caption ? (
-              <Text style={styles.caption}>{tile.photo.caption}</Text>
-            ) : null}
-            {goal || tile.local ? (
-              <Text style={type.footnote}>{goal || "Only on this phone"}</Text>
-            ) : null}
-          </View>
-        ) : null}
+        <PhotoTile {...picture} />
       </Pressable>
     );
   };
 
   // Tapping a picture closes the viewer, as tapping the backdrop does; the
   // pressable itself stays out of the accessibility tree so the picture is read
-  // as an image (the Close button is the accessible way out).
+  // as an image (the backdrop's "Close photo" is the accessible way out).
   const renderPage = ({ item }) => (
     <Pressable
       style={[styles.page, { width, height: pagerHeight }]}
@@ -349,7 +352,17 @@ export default function DreamBoard({ goals, onOpenProjects }) {
   return (
     <View>
       <BlockHead title="Your board">
-        <AddButton label="Add pictures" onPress={addPictures} />
+        <View style={styles.headActions}>
+          {tiles.length > 0 ? (
+            <IconButton
+              icon="pencil"
+              label={editing ? "Done editing pictures" : "Edit pictures"}
+              variant={editing ? "tonal" : "plain"}
+              onPress={() => setEditMode(!editing)}
+            />
+          ) : null}
+          <AddButton label="Add pictures" onPress={addPictures} />
+        </View>
       </BlockHead>
       {error ? (
         <Banner tone="danger" icon="alert" onDismiss={() => setError(null)}>
@@ -376,12 +389,23 @@ export default function DreamBoard({ goals, onOpenProjects }) {
         />
       ) : (
         <>
-          <View style={styles.masonryContainer}>
-            {columns.map((tilesIn, i) => (
-              <View key={i} style={styles.masonryColumn}>
-                {tilesIn.map(renderTile)}
-              </View>
-            ))}
+          <View style={styles.tiles}>
+            <ReorderableList
+              items={tiles}
+              getId={(tile) => tile.key}
+              // Pictures only on the phone stay after the shared ones
+              groupOf={(tile) => !!tile.local}
+              getLabel={nameOf}
+              onMove={(tile, to) => move(tile, tiles[to].index)}
+              onDragStateChange={onDragStateChange}
+              columns={{
+                width: imageWidth,
+                gap: PHOTO_GAP,
+                sizeOf: (tile) => imageWidth * tile.ratio + PHOTO_GAP,
+              }}
+            >
+              {renderTile}
+            </ReorderableList>
           </View>
           <Button
             title="Look at them full size"
@@ -469,7 +493,7 @@ export default function DreamBoard({ goals, onOpenProjects }) {
         </Card>
       </Block>
 
-      {/* The full-screen viewer; its sheets sit inside it so iOS can show them
+      {/* The full-screen viewer; its sheet sits inside it so iOS can show it
           over it */}
       <Modal
         visible={!!current}
@@ -493,12 +517,6 @@ export default function DreamBoard({ goals, onOpenProjects }) {
             <Text style={styles.viewerCount}>
               {current ? `${openIndex + 1} / ${tiles.length}` : ""}
             </Text>
-            <IconButton
-              icon="close"
-              label="Close photo"
-              variant="inverse"
-              onPress={closeViewer}
-            />
           </View>
 
           {current && (
@@ -535,17 +553,11 @@ export default function DreamBoard({ goals, onOpenProjects }) {
               pointerEvents="box-none"
               style={[styles.photoControls, { paddingBottom: insets.bottom + spacing.lg }]}
             >
-              <ViewerAction
-                icon="return-up-back"
-                label="Move earlier"
-                disabled={current.index === 0}
-                onPress={() => move(current, -1)}
-              />
               {current.photo ? (
                 <ViewerAction
-                  icon="pencil"
-                  label="Words"
-                  onPress={() => setEditing({ photo: current.photo })}
+                  icon="footsteps-outline"
+                  label="Goal"
+                  onPress={() => setChoosing({ photo: current.photo })}
                 />
               ) : (
                 <ViewerAction
@@ -558,49 +570,36 @@ export default function DreamBoard({ goals, onOpenProjects }) {
                   }}
                 />
               )}
-              <ViewerAction
-                icon="trash-outline"
-                label="Take it off"
-                destructive
-                onPress={() => setRemoving({ tile: current })}
-              />
-              <ViewerAction
-                icon="return-up-forward"
-                label="Move later"
-                disabled={current.index === current.count - 1}
-                onPress={() => move(current, 1)}
-              />
             </View>
           )}
         </View>
 
-        {editing ? (
+        {choosing ? (
           <PhotoSheet
-            photo={editing.photo}
+            photo={choosing.photo}
             goals={goals}
-            error={editing.error}
+            error={choosing.error}
             onConfirm={async (body) => {
-              const failed = await change(() => photosApi.update(editing.photo._id, body));
-              setEditing(failed ? { ...editing, error: failed } : null);
+              const failed = await change(() => photosApi.update(choosing.photo._id, body));
+              setChoosing(failed ? { ...choosing, error: failed } : null);
             }}
-            onCancel={() => setEditing(null)}
+            onCancel={() => setChoosing(null)}
           />
         ) : null}
-        <ConfirmModal
-          visible={!!removing}
-          message="Take this picture off your board?"
-          confirmLabel="Take it off"
-          note={
-            removing?.tile.local
-              ? "It is only on this phone, so it can't be brought back from here."
-              : "The picture is deleted from the web and your phone's board. This can't be undone."
-          }
-          error={removing?.error}
-          onConfirm={confirmRemove}
-          onCancel={() => setRemoving(null)}
-        />
       </Modal>
 
+      <ConfirmModal
+        visible={!!removing}
+        message="Delete this picture?"
+        note={
+          removing?.tile.local
+            ? "It is only on this phone, so it can't be brought back from here."
+            : "It comes off the board here and on the web. This can't be undone."
+        }
+        error={removing?.error}
+        onConfirm={confirmRemove}
+        onCancel={() => setRemoving(null)}
+      />
       {naming ? (
         <NameSheet
           title={naming.dream ? "Edit dream" : "Add dream"}
@@ -633,7 +632,7 @@ export default function DreamBoard({ goals, onOpenProjects }) {
   );
 }
 
-function ViewerAction({ icon, label, onPress, disabled, destructive }) {
+function ViewerAction({ icon, label, onPress, disabled }) {
   return (
     <Pressable
       onPress={onPress}
@@ -645,18 +644,8 @@ function ViewerAction({ icon, label, onPress, disabled, destructive }) {
     >
       {({ pressed }) => (
         <>
-          <View
-            style={[
-              styles.controlCircle,
-              destructive && styles.controlCircleDanger,
-              pressed && styles.controlCirclePressed,
-            ]}
-          >
-            <Ionicons
-              name={icon}
-              size={24}
-              color={destructive ? colors.dangerOnDark : colors.white}
-            />
+          <View style={[styles.controlCircle, pressed && styles.controlCirclePressed]}>
+            <Ionicons name={icon} size={24} color={colors.white} />
           </View>
           <Text style={styles.controlButtonText}>{label}</Text>
         </>
@@ -666,16 +655,6 @@ function ViewerAction({ icon, label, onPress, disabled, destructive }) {
 }
 
 const styles = themed(() => StyleSheet.create({
-  words: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    backgroundColor: colors.surface,
-  },
-  caption: {
-    ...type.hand,
-    fontSize: 17,
-    lineHeight: 24,
-  },
   local: {
     alignItems: "flex-start",
     marginTop: spacing.lg,
@@ -703,26 +682,32 @@ const styles = themed(() => StyleSheet.create({
     paddingHorizontal: spacing.xl,
     marginBottom: spacing.sm,
   },
-  masonryContainer: {
+  headActions: {
     flexDirection: "row",
-    gap: GAP,
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  tiles: {
     marginBottom: spacing.sm,
-    alignItems: "flex-start",
   },
-  masonryColumn: {
-    flex: 1,
+  // Edit mode's controls, on a dark disc so they show on any picture
+  tileControl: {
+    position: "absolute",
+    width: HIT_TARGET,
+    height: HIT_TARGET,
+    borderRadius: HIT_TARGET / 2,
+    backgroundColor: "rgba(15, 42, 52, 0.78)",
   },
-  photoContainer: {
-    marginBottom: GAP,
-    borderRadius: radii.lg,
-    overflow: "hidden",
-    backgroundColor: colors.surfaceSunken,
+  tileGrip: {
+    top: spacing.sm,
+    left: spacing.sm,
+  },
+  tileDelete: {
+    right: spacing.sm,
+    bottom: spacing.sm,
   },
   photoPressed: {
     opacity: 0.88,
-  },
-  photo: {
-    resizeMode: "cover",
   },
   viewer: {
     flex: 1,
@@ -785,9 +770,6 @@ const styles = themed(() => StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.14)",
     alignItems: "center",
     justifyContent: "center",
-  },
-  controlCircleDanger: {
-    backgroundColor: "rgba(255,107,107,0.16)",
   },
   controlCirclePressed: {
     backgroundColor: "rgba(255,255,255,0.28)",

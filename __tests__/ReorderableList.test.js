@@ -1,12 +1,12 @@
 import React from "react";
 import { Text, View } from "react-native";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react-native";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react-native";
 import ReorderableList from "../components/ReorderableList";
 
 // A one-finger touch at page y, as React Native's responder system reports it
 // (the PanResponder reads the gesture from touchHistory).
-const touch = (y, prevY, t) => ({
-  nativeEvent: { touches: [{ pageX: 0, pageY: y }], changedTouches: [], pageX: 0, pageY: y, timestamp: t },
+const touch = (y, prevY, t, x = 0) => ({
+  nativeEvent: { touches: [{ pageX: x, pageY: y }], changedTouches: [], pageX: x, pageY: y, timestamp: t },
   touchHistory: {
     mostRecentTimeStamp: t,
     numberActiveTouches: 1,
@@ -17,7 +17,7 @@ const touch = (y, prevY, t) => ({
         startPageX: 0,
         startPageY: 100,
         startTimeStamp: 0,
-        currentPageX: 0,
+        currentPageX: x,
         currentPageY: y,
         currentTimeStamp: t,
         previousPageX: 0,
@@ -35,19 +35,27 @@ function dragBy(id, dy) {
   fireEvent(grip, "responderRelease", touch(100 + dy, 100 + dy, 3));
 }
 
+function dragTo(id, dx, dy) {
+  const grip = screen.getByTestId(`grip-${id}`);
+  fireEvent(grip, "responderGrant", touch(100, 100, 1));
+  fireEvent(grip, "responderMove", touch(100 + dy, 100, 2, dx));
+  fireEvent(grip, "responderRelease", touch(100 + dy, 100 + dy, 3, dx));
+}
+
 function layOut(id, y, height) {
   fireEvent(screen.getByTestId(`reorder-row-${id}`), "layout", {
     nativeEvent: { layout: { x: 0, y, width: 320, height } },
   });
 }
 
-function List({ items, onMove }) {
+function List({ items, onMove, ...rest }) {
   return (
     <ReorderableList
       items={items}
       getId={(item) => item}
       getLabel={(item) => item}
       onMove={onMove}
+      {...rest}
     >
       {(item, _i, handle) => (
         <View key={item}>
@@ -90,5 +98,42 @@ describe("ReorderableList", () => {
     // land it last — the bug put it first
     dragBy("Movie", 150);
     await waitFor(() => expect(onMove).toHaveBeenCalledWith("Movie", 3));
+  });
+
+  describe("in two columns", () => {
+    // A (tall) fills the left; B, C and D stack beside it, then under it
+    const SIZES = { A: 200, B: 100, C: 100, D: 100 };
+    const columns = { width: 150, gap: 10, sizeOf: (id) => SIZES[id] };
+    // Let the items glide to their places before the test ends
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => {
+      act(() => jest.runAllTimers());
+      jest.useRealTimers();
+    });
+    const show = (props) => {
+      const onMove = jest.fn(() => Promise.resolve());
+      render(<List items={Object.keys(SIZES)} onMove={onMove} columns={columns} {...props} />);
+      for (const [id, height] of Object.entries(SIZES)) layOut(id, 0, height);
+      return onMove;
+    };
+
+    it("drops an item in the other column, where the finger left it", async () => {
+      const onMove = show();
+      dragTo("B", -160, 0);
+      await waitFor(() => expect(onMove).toHaveBeenCalledWith("B", 0));
+    });
+
+    it("saves nothing for an item let go near its own place", () => {
+      const onMove = show();
+      dragTo("C", 20, -20);
+      expect(onMove).not.toHaveBeenCalled();
+    });
+
+    it("stays in its group however far it is dragged", async () => {
+      const onMove = show({ groupOf: (id) => id === "A" });
+      dragTo("D", -160, -400);
+      await waitFor(() => expect(onMove).toHaveBeenCalled());
+      expect(onMove.mock.calls[0][1]).toBeGreaterThan(0);
+    });
   });
 });

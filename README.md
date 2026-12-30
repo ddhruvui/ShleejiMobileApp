@@ -194,8 +194,8 @@ nothing to change before a commit or a publish.
   Deleting a life event keeps this year's todo task; when the nightly cron
   deletes the done todo task it marks the event done and clears the link —
   the event itself is never deleted and fires again next year
-- **Goals** — each goal says **why** you do it: a picture from the Dream Board
-  that belongs to it, its habits with their **108 beads** (each kept day lights
+- **Goals** — each goal says **why** you do it: its pictures from the Dream
+  Board in the same two columns, its habits with their **108 beads** (each kept day lights
   one; none is ever taken back), and once a month the question "is the goal
   itself closer?". Finished projects stand on a shelf below, where one can be
   opened again. Goals are long-term aims (e.g. "Improve Health") broken into small
@@ -289,10 +289,12 @@ nothing to change before a commit or a publish.
   and untouched by a fresh start. If the old tap counter left a total on the
   phone, the page offers to save it.
 - **Dream Board** — pictures of where your goals lead, the same board as on the
-  web. A picture goes straight from the phone to ImageKit. Tap one for the full
-  screen: swipe or use the arrows at the sides to turn to another, write what it
-  stands for, link it to a goal, move it earlier or later on the board, or take
-  it off. **Pictures that are not uploaded yet stay on the phone**,
+  web. A picture goes straight from the phone to ImageKit. The
+  **pencil** beside "+" starts and stops edit mode: each picture gets a grip at
+  its top left to drag it to another place, in either column, and a bin at its
+  bottom right to delete it. Outside edit mode, tap one for the full screen:
+  swipe or use the arrows at the sides to turn to another, choose the goal it
+  belongs to, and tap the picture (or go back) to close it. **Pictures that are not uploaded yet stay on the phone**,
   are marked "Only on this phone", and upload when you ask; one leaves the
   phone's own list only after its upload worked. Under it, your **affirmations**
   and **dreams to try**, which can become a project. The screen stays awake here.
@@ -473,13 +475,14 @@ Shleeji/
 │   ├── HabitSheets.js         # A detail or a count beside a habit done today
 │   ├── CountForm.js  CounterPanel.js  # The two numbers of a day; average, totals, history
 │   ├── DateField.js           # Date and time rows with a picker
-│   ├── NameSheet.js  PhotoSheet.js  # Small sheets: one name; what a picture stands for
+│   ├── NameSheet.js  PhotoSheet.js  # Small sheets: one name; the goal of a picture
 │   ├── AwayCalendar.js        # Trips, on-call and due tasks on one month
 │   ├── RemindersPanel.js      # Reminder switches and times
 │   ├── MakeUpTickModal.js     # "Did you do yesterday's too?"
 │   ├── CallsSection.js        # Biweekly/Monthly call list
 │   ├── AddButton.js           # Shared icon-only "+" (right of the part it adds to)
 │   ├── HeaderModal.js  ConfirmModal.js  EcdPicker.js
+│   ├── PhotoTile.js           # One picture of the two-column grid (Dream Board, Goals)
 │   ├── DreamBoard.js          # Pictures (ImageKit, or still on the phone), affirmations, dreams to try
 │   ├── AffirmationsList.js    # Daily affirmations list (backend-synced)
 │   ├── AffirmationModal.js    # Add/edit (+ delete) affirmation sheet

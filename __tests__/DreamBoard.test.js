@@ -186,18 +186,15 @@ describe("Dream Board", () => {
         },
       });
 
-    it("swipes between pictures, and moves the one swiped to", async () => {
+    it("swipes between pictures, with no controls to move or delete them", async () => {
       await renderDream();
       fireEvent.press(screen.getByLabelText("The sea"));
       expect(screen.getByText("1 / 2")).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Move earlier" })).toBeDisabled();
       swipeTo(1);
       expect(screen.getByText("2 / 2")).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Move later" })).toBeDisabled();
-      photosApi.getAll.mockResolvedValue([PHOTOS[1], PHOTOS[0]]);
-      fireEvent.press(screen.getByRole("button", { name: "Move earlier" }));
-      await waitFor(() => expect(photosApi.update).toHaveBeenCalledWith("p2", { priority: 0 }));
-      expect(await screen.findByText("1 / 2")).toBeTruthy();
+      for (const name of ["Move earlier", "Move later", "Take it off", "Words"]) {
+        expect(screen.queryByRole("button", { name })).toBeNull();
+      }
     });
 
     it("turns with the arrows at the sides, which are missing at the ends", async () => {
@@ -213,32 +210,17 @@ describe("Dream Board", () => {
       expect(photosApi.update).not.toHaveBeenCalled();
     });
 
-    it("says what a picture stands for", async () => {
+    it("chooses the goal a picture belongs to, and leaves its words alone", async () => {
       await renderDream();
       fireEvent.press(screen.getByLabelText("Dream photo 2 of 2"));
-      fireEvent.press(screen.getByRole("button", { name: "Words" }));
-      fireEvent.changeText(screen.getByLabelText("What it stands for"), " A quiet hut ");
+      fireEvent.press(screen.getByRole("button", { name: "Goal" }));
+      expect(screen.queryByLabelText("What it stands for")).toBeNull();
       fireEvent.press(screen.getByRole("button", { name: "Improve Health" }));
       fireEvent.press(screen.getByRole("button", { name: "Save" }));
       await waitFor(() =>
-        expect(photosApi.update).toHaveBeenCalledWith("p2", {
-          caption: "A quiet hut",
-          goalId: "g1",
-        }),
+        expect(photosApi.update).toHaveBeenCalledWith("p2", { goalId: "g1" }),
       );
       await waitFor(() => expect(screen.queryByTestId("photo-sheet")).toBeNull());
-    });
-
-    it("asks before taking one off, and warns when it is only on this phone", async () => {
-      await renderDream({ local: LOCAL });
-      fireEvent.press(screen.getByLabelText("Dream photo 3 of 4, only on this phone"));
-      fireEvent.press(screen.getByRole("button", { name: "Take it off" }));
-      expect(await screen.findByText("Take this picture off your board?")).toBeTruthy();
-      expect(screen.getByText(/only on this phone, so it can't be brought back/)).toBeTruthy();
-      expect(await onPhone()).toHaveLength(2);
-      fireEvent.press(screen.getAllByRole("button", { name: "Take it off" }).at(-1));
-      await waitFor(async () => expect(await onPhone()).toEqual(["file:///b.jpg"]));
-      expect(photosApi.remove).not.toHaveBeenCalled();
     });
 
     it("closes when the picture is tapped", async () => {
@@ -246,6 +228,77 @@ describe("Dream Board", () => {
       fireEvent.press(screen.getByLabelText("The sea"));
       fireEvent.press(screen.getAllByLabelText("The sea").at(-1));
       expect(screen.queryByText("1 / 2")).toBeNull();
+    });
+  });
+
+  describe("edit mode", () => {
+    const startEditing = () =>
+      fireEvent.press(screen.getByRole("button", { name: "Edit pictures" }));
+
+    it("starts and stops with the pencil; a tap opens nothing meanwhile", async () => {
+      await renderDream();
+      expect(screen.queryByLabelText("Reorder The sea")).toBeNull();
+      startEditing();
+      expect(screen.getByLabelText("Reorder The sea")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Delete The sea" })).toBeTruthy();
+      expect(screen.queryByRole("imagebutton")).toBeNull();
+      fireEvent.press(screen.getByRole("button", { name: "Done editing pictures" }));
+      expect(screen.queryByLabelText("Reorder The sea")).toBeNull();
+      expect(screen.getByRole("imagebutton", { name: "The sea" })).toBeTruthy();
+    });
+
+    it("has no pencil without pictures", async () => {
+      photosApi.getAll.mockResolvedValue([]);
+      await renderDream();
+      expect(screen.queryByRole("button", { name: "Edit pictures" })).toBeNull();
+    });
+
+    it("moves a picture by its grip", async () => {
+      await renderDream();
+      startEditing();
+      photosApi.getAll.mockResolvedValue([PHOTOS[1], PHOTOS[0]]);
+      fireEvent(screen.getByLabelText("Reorder The sea"), "accessibilityAction", {
+        nativeEvent: { actionName: "moveDown" },
+      });
+      await waitFor(() => expect(photosApi.update).toHaveBeenCalledWith("p1", { priority: 1 }));
+      expect(await screen.findByLabelText("Reorder Dream photo 1 of 2")).toBeTruthy();
+    });
+
+    it("keeps pictures only on the phone after the shared ones, in their own order", async () => {
+      await renderDream({ local: LOCAL });
+      startEditing();
+      const first = screen.getByLabelText("Reorder Dream photo 3 of 4");
+      expect(first.props.accessibilityActions.map((a) => a.name)).toEqual(["moveDown"]);
+      fireEvent(first, "accessibilityAction", { nativeEvent: { actionName: "moveDown" } });
+      await waitFor(async () =>
+        expect(await onPhone()).toEqual(["file:///b.jpg", "file:///a.jpg"]),
+      );
+      expect(photosApi.update).not.toHaveBeenCalled();
+    });
+
+    it("asks before deleting one", async () => {
+      await renderDream();
+      startEditing();
+      fireEvent.press(screen.getByRole("button", { name: "Delete The sea" }));
+      expect(await screen.findByText("Delete this picture?")).toBeTruthy();
+      expect(photosApi.remove).not.toHaveBeenCalled();
+      photosApi.getAll.mockResolvedValue([PHOTOS[1]]);
+      fireEvent.press(screen.getByRole("button", { name: "Delete" }));
+      await waitFor(() => expect(photosApi.remove).toHaveBeenCalledWith("p1"));
+      expect(await screen.findByLabelText("Reorder Dream photo 1 of 1")).toBeTruthy();
+    });
+
+    it("warns when the one deleted is only on this phone", async () => {
+      await renderDream({ local: LOCAL });
+      startEditing();
+      fireEvent.press(
+        screen.getByRole("button", { name: "Delete Dream photo 3 of 4, only on this phone" }),
+      );
+      expect(await screen.findByText(/only on this phone, so it can't be brought back/)).toBeTruthy();
+      expect(await onPhone()).toHaveLength(2);
+      fireEvent.press(screen.getByRole("button", { name: "Delete" }));
+      await waitFor(async () => expect(await onPhone()).toEqual(["file:///b.jpg"]));
+      expect(photosApi.remove).not.toHaveBeenCalled();
     });
   });
 

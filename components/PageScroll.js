@@ -52,6 +52,9 @@ const PageScroll = forwardRef(function PageScroll(
         refreshControl={
           onRefresh ? (
             <RefreshControl
+              // Android: a row dragged down at the top of the page would
+              // otherwise pull to refresh, and the drag would be lost
+              enabled={scrollEnabled}
               refreshing={refreshing}
               onRefresh={refresh}
               tintColor={colors.primaryText}
