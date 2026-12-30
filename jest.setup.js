@@ -13,6 +13,45 @@ jest.mock("expo-keep-awake", () => ({
   deactivateKeepAwake: jest.fn(() => Promise.resolve()),
 }));
 
+/* A phone's files, in memory: `files` maps each uri to where it came from.
+   Everything in the picker's cache ("file:///cache/…") exists until deleted. */
+jest.mock("expo-file-system/legacy", () => {
+  const files = new Map();
+  const take = (uri) => {
+    if (files.has(uri)) return files.get(uri);
+    if (uri.startsWith("file:///docs/") || uri.includes("gone")) {
+      throw new Error(`${uri} doesn't exist`);
+    }
+    return uri;
+  };
+  return {
+    files,
+    documentDirectory: "file:///docs/",
+    makeDirectoryAsync: jest.fn(async () => {}),
+    readDirectoryAsync: jest.fn(async (folder) =>
+      [...files.keys()].filter((f) => f.startsWith(folder)).map((f) => f.slice(folder.length)),
+    ),
+    getInfoAsync: jest.fn(async (uri) => {
+      try {
+        take(uri);
+        return { exists: true };
+      } catch {
+        return { exists: false };
+      }
+    }),
+    copyAsync: jest.fn(async ({ from, to }) => void files.set(to, take(from))),
+    moveAsync: jest.fn(async ({ from, to }) => {
+      files.set(to, take(from));
+      files.delete(from);
+    }),
+    deleteAsync: jest.fn(async (uri) => void files.delete(uri)),
+    downloadAsync: jest.fn(async (url, to) => {
+      files.set(to, url);
+      return { status: 200, uri: to };
+    }),
+  };
+});
+
 jest.mock("expo-image-picker", () => ({
   MediaTypeOptions: { Images: "Images" },
   requestMediaLibraryPermissionsAsync: jest.fn(() =>

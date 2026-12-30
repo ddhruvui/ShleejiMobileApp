@@ -15,6 +15,10 @@ jest.mock("../api/vacations", () => ({
   getAll: jest.fn(() => Promise.resolve([])),
 }));
 jest.mock("../api/oncall", () => ({ getAll: jest.fn(() => Promise.resolve([])) }));
+jest.mock("../state/dreamPhotos", () => ({
+  ...jest.requireActual("../state/dreamPhotos"),
+  sync: jest.fn(() => Promise.resolve()),
+}));
 jest.mock("../api/restart", () => ({ getLatest: jest.fn(() => Promise.resolve(null)) }));
 jest.mock("../api/goals", () => ({ getAll: jest.fn(() => Promise.resolve([])) }));
 jest.mock("../api/counts", () => ({ getAll: jest.fn(() => Promise.resolve([])) }));

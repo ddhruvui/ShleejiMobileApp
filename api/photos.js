@@ -18,7 +18,7 @@ import { apiFetch } from "./client";
 
 const UPLOAD_URL = "https://upload.imagekit.io/api/v1/files/upload";
 
-export const getAll = () => apiFetch("/photos");
+export const getAll = (options) => apiFetch("/photos", options);
 
 export const update = (id, body) =>
   apiFetch(`/photos/${id}`, { method: "PUT", body: JSON.stringify(body) });
@@ -31,13 +31,9 @@ function mimeOf(fileName) {
   return `image/${ext === "jpg" ? "jpeg" : ext}`;
 }
 
-/**
- * Send a picture from the phone's library to ImageKit and put it on the board.
- * `photo` is `{ uri, fileName?, mimeType?, width?, height? }` as expo-image-picker
- * returns it.
- */
-export async function upload(photo, { caption = "", goalId = null } = {}) {
-  const auth = await apiFetch("/photos/upload-auth");
+/** Send the file to ImageKit: `{ url, fileId, width, height }`. */
+async function sendFile(photo, signal) {
+  const auth = await apiFetch("/photos/upload-auth", { signal });
 
   const fileName =
     photo.fileName || photo.uri.split(/[?#]/)[0].split("/").pop() || "photo.jpg";
@@ -60,21 +56,37 @@ export async function upload(photo, { caption = "", goalId = null } = {}) {
   form.append("folder", auth.folder);
   form.append("useUniqueFileName", "true");
 
-  const res = await fetch(UPLOAD_URL, { method: "POST", body: form });
+  const res = await fetch(UPLOAD_URL, { method: "POST", body: form, signal });
   const data = await res.json().catch(() => null);
   if (!res.ok || !data?.url) {
-    throw new Error(data?.message ?? "The picture couldn't be uploaded");
+    const err = new Error(data?.message ?? "The picture couldn't be uploaded");
+    err.status = res.status;
+    throw err;
+  }
+  return {
+    url: data.url,
+    fileId: data.fileId,
+    width: data.width ?? photo.width,
+    height: data.height ?? photo.height,
+  };
+}
+
+/**
+ * Send a picture from the phone's library to ImageKit and put it on the board.
+ * `photo` is `{ uri, fileName?, mimeType?, width?, height? }` as expo-image-picker
+ * returns it. `onSent` gets what ImageKit answered before the board is told; a
+ * later try with that as `photo.sent` doesn't send the file again.
+ */
+export async function upload(photo, { caption = "", goalId = null, signal, onSent } = {}) {
+  let { sent } = photo;
+  if (!sent) {
+    sent = await sendFile(photo, signal);
+    await onSent?.(sent);
   }
   return apiFetch("/photos", {
     method: "POST",
-    body: JSON.stringify({
-      url: data.url,
-      fileId: data.fileId,
-      width: data.width ?? photo.width,
-      height: data.height ?? photo.height,
-      caption,
-      goalId,
-    }),
+    signal,
+    body: JSON.stringify({ ...sent, caption, goalId }),
   });
 }
 

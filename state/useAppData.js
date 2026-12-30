@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import * as dreamPhotos from "./dreamPhotos";
 import * as affirmationsApi from "../api/affirmations";
 import * as countsApi from "../api/counts";
 import * as goalsApi from "../api/goals";
@@ -167,15 +168,18 @@ export default function useAppData({ openView }) {
   }, []);
 
   const refreshAll = useCallback(
-    () =>
-      Promise.all([
+    () => {
+      // Not waited for: uploads may take longer than a pull should
+      dreamPhotos.sync();
+      return Promise.all([
         loadAll(),
         refreshStreaks(),
         refreshVacations(),
         refreshOnCall(),
         refreshRestart(),
         refreshContext(),
-      ]),
+      ]);
+    },
     [loadAll, refreshStreaks, refreshVacations, refreshOnCall, refreshRestart, refreshContext],
   );
 
@@ -186,6 +190,7 @@ export default function useAppData({ openView }) {
     refreshOnCall();
     refreshRestart();
     loadReminderSettings().then(setReminders);
+    dreamPhotos.sync();
   }, [loadAll, refreshStreaks, refreshVacations, refreshOnCall, refreshRestart]);
 
   // "Time left" on call, and a shift's end, follow the device clock.

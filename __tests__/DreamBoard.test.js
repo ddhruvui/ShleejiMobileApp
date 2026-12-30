@@ -1,7 +1,7 @@
 import React from "react";
-import { Dimensions } from "react-native";
+import { Dimensions, Image } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { render, screen, fireEvent, waitFor, waitForElementToBeRemoved, act, within } from "@testing-library/react-native";
+import { render, screen, fireEvent, waitFor, act, within } from "@testing-library/react-native";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import * as ImagePicker from "expo-image-picker";
 import DreamBoard from "../components/DreamBoard";
@@ -9,6 +9,8 @@ import * as affirmationsApi from "../api/affirmations";
 import * as dreamsApi from "../api/dreams";
 import * as photosApi from "../api/photos";
 import * as projectsApi from "../api/projects";
+import * as FileSystem from "expo-file-system/legacy";
+import * as dreamPhotos from "../state/dreamPhotos";
 
 jest.mock("../api/affirmations", () => ({
   getAll: jest.fn(),
@@ -47,12 +49,19 @@ const AFFIRMATIONS = [
 ];
 const NOT_SET_UP = Object.assign(new Error("Photo storage is not set up"), { status: 503 });
 
+const OFFLINE = new TypeError("Network request failed");
+
+/** Where the pictures waiting on the phone came from, in order. */
 const onPhone = async () =>
-  JSON.parse((await AsyncStorage.getItem("dreamPhotos")) ?? "[]").map((p) => p.uri);
+  JSON.parse((await AsyncStorage.getItem("dreamPhotos")) ?? "[]").map(
+    (p) => FileSystem.files.get(p.uri) ?? p.uri,
+  );
 
 beforeEach(async () => {
   jest.clearAllMocks();
   await AsyncStorage.clear();
+  FileSystem.files.clear();
+  dreamPhotos.restart();
   affirmationsApi.getAll.mockResolvedValue(AFFIRMATIONS);
   dreamsApi.getAll.mockResolvedValue([]);
   photosApi.getAll.mockResolvedValue(PHOTOS);
@@ -64,6 +73,7 @@ beforeEach(async () => {
 async function renderDream({ local, onOpenProjects = jest.fn() } = {}) {
   if (local) await AsyncStorage.setItem("dreamPhotos", JSON.stringify(local));
   const view = render(<DreamBoard goals={GOALS} onOpenProjects={onOpenProjects} />);
+  await act(() => dreamPhotos.sync()); // joins the one the board started
   await screen.findByText("I am calm and focused");
   await waitFor(() => expect(screen.queryByText("Loading your board…")).toBeNull());
   return view;
@@ -99,29 +109,37 @@ describe("Dream Board", () => {
   });
 
   describe("pictures only on the phone", () => {
-    it("shows the ones from before, and uploads them in order when asked", async () => {
+    it("uploads the waiting ones by itself, in order", async () => {
       await renderDream({ local: LOCAL });
-      expect(screen.getByLabelText("Dream photo 3 of 4, only on this phone")).toBeTruthy();
-      expect(screen.getByText("2 pictures are only on this phone.")).toBeTruthy();
-      expect(photosApi.upload).not.toHaveBeenCalled(); // never without being asked
-
-      fireEvent.press(screen.getByRole("button", { name: "Upload all 2" }));
-      await waitForElementToBeRemoved(() => screen.queryByTestId("dream-local"));
-      expect(photosApi.upload.mock.calls.map(([p]) => p.uri)).toEqual(LOCAL.map((p) => p.uri));
+      expect(photosApi.upload).toHaveBeenCalledTimes(2);
+      expect(photosApi.upload.mock.calls.map(([p]) => p.id)).toEqual([1, 2]);
       expect(await onPhone()).toEqual([]);
+      expect(screen.queryByTestId("dream-local")).toBeNull();
       expect(screen.getByLabelText("Dream photo 4 of 4")).toBeTruthy();
     });
 
-    it("keeps on the phone whatever did not upload", async () => {
+    it("keeps whatever did not upload, and tries it again when asked", async () => {
       photosApi.upload
         .mockResolvedValueOnce({ _id: "up1", url: "https://ik.io/a.jpg", caption: "", goalId: null })
-        .mockRejectedValueOnce(new Error("Network request failed"));
+        .mockRejectedValueOnce(OFFLINE);
       await renderDream({ local: LOCAL });
-      fireEvent.press(screen.getByRole("button", { name: "Upload all 2" }));
-      expect(await screen.findByText(/Couldn't upload: Network request failed/)).toBeTruthy();
+      expect(screen.getByText(/Couldn't upload: Network request failed/)).toBeTruthy();
       expect(await onPhone()).toEqual(["file:///b.jpg"]);
       expect(screen.getByLabelText("Dream photo 4 of 4, only on this phone")).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Upload it" })).toBeEnabled();
+      expect(screen.getByText("1 picture is only on this phone.")).toBeTruthy();
+
+      photosApi.getAll.mockResolvedValue([
+        ...PHOTOS,
+        { _id: "up1", url: "https://ik.io/a.jpg", caption: "", goalId: null },
+      ]);
+      await act(async () => {
+        fireEvent.press(screen.getByRole("button", { name: "Upload it" }));
+        await dreamPhotos.sync(); // joins the one the button started
+      });
+      expect(screen.queryByTestId("dream-local")).toBeNull();
+      expect(await onPhone()).toEqual([]);
+      expect(screen.queryByText(/Couldn't upload/)).toBeNull();
+      expect(screen.getByLabelText("Dream photo 4 of 4")).toBeTruthy();
     });
 
     it("adds a new picture to the phone first, so nothing is lost without picture storage", async () => {
@@ -148,12 +166,30 @@ describe("Dream Board", () => {
       expect(await onPhone()).toEqual([]);
     });
 
-    it("still shows them when the board can't be reached", async () => {
-      photosApi.getAll.mockRejectedValue(new Error("Network request failed"));
+    it("shows the last board and the waiting ones without a network", async () => {
+      const online = await renderDream();
+      online.unmount();
+      dreamPhotos.restart();
+      photosApi.getAll.mockRejectedValue(OFFLINE);
+      dreamsApi.getAll.mockRejectedValue(OFFLINE);
       await renderDream({ local: LOCAL });
-      expect(screen.getByText("Action failed: Network request failed")).toBeTruthy();
-      expect(screen.getByLabelText("Dream photo 1 of 2, only on this phone")).toBeTruthy();
+      expect(screen.getByTestId("dream-offline")).toBeTruthy();
+      expect(screen.queryByText(/Action failed/)).toBeNull(); // said once, calmly
+      expect(screen.getByText("Couldn't load these. Pull down to try again.")).toBeTruthy();
+      const sea = screen.getByLabelText("The sea");
+      expect(within(sea).UNSAFE_getByType(Image).props.source.uri).toBe(
+        "file:///docs/dream-photos/board-p1.jpg",
+      );
+      expect(screen.getByLabelText("Dream photo 3 of 4, only on this phone")).toBeTruthy();
       expect(await onPhone()).toHaveLength(2);
+      expect(photosApi.upload).not.toHaveBeenCalled();
+    });
+
+    it("doesn't call the board empty when it was never read", async () => {
+      photosApi.getAll.mockRejectedValue(OFFLINE);
+      await renderDream();
+      expect(screen.getByText("Your pictures aren't on this phone yet.")).toBeTruthy();
+      expect(screen.queryByText("No pictures yet.")).toBeNull();
     });
 
     it("never writes over a list it could not read", async () => {
@@ -265,6 +301,7 @@ describe("Dream Board", () => {
     });
 
     it("keeps pictures only on the phone after the shared ones, in their own order", async () => {
+      photosApi.upload.mockRejectedValue(OFFLINE);
       await renderDream({ local: LOCAL });
       startEditing();
       const first = screen.getByLabelText("Reorder Dream photo 3 of 4");
@@ -289,6 +326,7 @@ describe("Dream Board", () => {
     });
 
     it("warns when the one deleted is only on this phone", async () => {
+      photosApi.upload.mockRejectedValue(OFFLINE);
       await renderDream({ local: LOCAL });
       startEditing();
       fireEvent.press(
@@ -313,6 +351,17 @@ describe("Dream Board", () => {
       await waitFor(() => expect(onOpenProjects).toHaveBeenCalled());
       expect(projectsApi.create).toHaveBeenCalledWith({ name: "Learn pottery" });
       expect(dreamsApi.remove).toHaveBeenCalledWith("d1");
+    });
+
+    it("says in its own card when they can't be reached, and why when refused", async () => {
+      dreamsApi.getAll.mockRejectedValueOnce(OFFLINE);
+      const view = await renderDream();
+      expect(screen.getByText("Couldn't load these. Pull down to try again.")).toBeTruthy();
+      expect(screen.queryByText(/Action failed/)).toBeNull();
+      view.unmount();
+      dreamsApi.getAll.mockRejectedValueOnce(Object.assign(new Error("Server down"), { status: 500 }));
+      await renderDream();
+      expect(screen.getByText("Action failed: Server down")).toBeTruthy();
     });
 
     it("keeps the dream when the project could not be made", async () => {

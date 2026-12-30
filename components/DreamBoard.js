@@ -16,13 +16,12 @@ import {
   useWindowDimensions,
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as dreamsApi from "../api/dreams";
-import * as photosApi from "../api/photos";
 import * as projectsApi from "../api/projects";
+import * as dreamPhotos from "../state/dreamPhotos";
 import AddButton from "./AddButton";
 import AffirmationsList from "./AffirmationsList";
 import ConfirmModal from "./ConfirmModal";
@@ -48,17 +47,15 @@ import { colors, HIT_TARGET, spacing, type, themed } from "../theme";
 
 const COLUMN_COUNT = 2;
 const KEEP_AWAKE_TAG = "dream-board";
-/** Pictures not uploaded yet: [{ id, uri, width, height }] */
-const LOCAL_KEY = "dreamPhotos";
 
 /**
  * Dream Board (mirrors web FE `DreamBoard`): pictures of where the goals lead,
  * the lines to read every day, and things to try that can become a project.
  *
- * Pictures are stored on and served by ImageKit, so the web shows the same
- * board. One that could not be uploaded (offline, or picture storage not set
- * up) is kept on the phone in AsyncStorage and shown after the others with an
- * "Upload" button; it leaves the phone's list only once its upload succeeded.
+ * Pictures are stored on ImageKit, so the web shows the same board, and kept on
+ * the phone, so they show without a network (`state/dreamPhotos.js`). One that
+ * could not be uploaded yet is shown after the others; it is tried again at
+ * every sync, or at once with "Upload".
  *
  * A tapped picture opens full screen: swipe or use the arrows at the sides to
  * turn to another, or choose the goal it belongs to. The pencil starts and stops
@@ -66,14 +63,16 @@ const LOCAL_KEY = "dreamPhotos";
  * it. The screen stays on while the board is open.
  */
 export default function DreamBoard({ goals, onOpenProjects, onDragStateChange }) {
-  const [photos, setPhotos] = useState([]);
-  const [local, setLocal] = useState([]);
+  const board = dreamPhotos.useDreamPhotos();
+  const { photos, local, files, loading, offline, uploading, notice } = board;
   const [dreams, setDreams] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  // Why pictures are staying on the phone, in plain words
-  const [notice, setNotice] = useState(null);
-  const [uploading, setUploading] = useState(0);
+  const [dreamsFailed, setDreamsFailed] = useState(null);
+  const [ownError, setError] = useState(null);
+  const error =
+    ownError ??
+    board.error ??
+    // Without a connection their own card says so
+    (dreamsFailed?.status ? dreamsFailed.message : null);
   const [openKey, setOpenKey] = useState(null);
   const [choosing, setChoosing] = useState(null); // the goal of { photo, error? }
   const [editMode, setEditMode] = useState(false);
@@ -102,48 +101,29 @@ export default function DreamBoard({ goals, onOpenProjects, onDragStateChange })
     };
   }, []);
 
-  /* ── Pictures still on the phone ── */
+  /* ── What is on the board ── */
 
-  // The list as last read or written; null until it was read, so a failed read
-  // can never be followed by a write that drops the pictures in it.
-  const localRef = useRef(null);
-
-  const readLocal = useCallback(async () => {
-    if (localRef.current) return localRef.current;
-    const stored = await AsyncStorage.getItem(LOCAL_KEY);
-    localRef.current = stored ? JSON.parse(stored) : [];
-    setLocal(localRef.current);
-    return localRef.current;
-  }, []);
-
-  const writeLocal = async (next) => {
-    await AsyncStorage.setItem(LOCAL_KEY, JSON.stringify(next));
-    localRef.current = next;
-    setLocal(next);
-  };
-
+  // The pictures are synced each time the board opens; they show from the phone
+  // meanwhile. Shell mounts the board anew on a pull to refresh.
   const load = useCallback(async () => {
-    const [mine, board, wishes] = await Promise.allSettled([
-      readLocal(),
-      photosApi.getAll(),
-      dreamsApi.getAll(),
-    ]);
-    if (board.status === "fulfilled") setPhotos(board.value);
-    if (wishes.status === "fulfilled") setDreams(wishes.value);
-    const failed = [mine, board, wishes].find((r) => r.status === "rejected");
-    setError(failed ? failed.reason.message : null);
-    setLoading(false);
-  }, [readLocal]);
+    dreamPhotos.sync();
+    try {
+      setDreams(await dreamsApi.getAll());
+      setDreamsFailed(null);
+    } catch (err) {
+      setDreamsFailed(err);
+    }
+  }, []);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  /** Run a change, then show the board as the server now has it. */
+  /** Run a change; resolves to why it failed, or null. */
   const change = async (work) => {
     try {
       await work();
-      await load();
+      setError(null);
       return null;
     } catch (err) {
       setError(err.message);
@@ -151,52 +131,31 @@ export default function DreamBoard({ goals, onOpenProjects, onDragStateChange })
     }
   };
 
-  /** Send pictures from the phone to the board, one at a time to keep their
-      order. The rest stay on the phone when one fails. */
-  const uploadLocal = async (list) => {
-    setNotice(null);
-    setUploading(list.length);
-    for (const photo of list) {
-      try {
-        const saved = await photosApi.upload(photo);
-        setPhotos((prev) => [...prev, saved]);
-        await writeLocal(localRef.current.filter((p) => p.id !== photo.id));
-      } catch (err) {
-        setNotice(
-          err.status === 503
-            ? "Picture storage isn't set up yet, so new pictures stay on this phone. They still show here."
-            : `Couldn't upload: ${err.message}. Your pictures are safe on this phone.`,
-        );
-        break;
-      }
-      setUploading((left) => left - 1);
-    }
-    setUploading(0);
-  };
+  const changeDreams = (work) =>
+    change(async () => {
+      await work();
+      await load();
+    });
 
-  const addPictures = async () => {
-    try {
+  const addPictures = () =>
+    change(async () => {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ["images"],
         allowsMultipleSelection: true,
         quality: 0.8,
       });
       if (result.canceled) return;
-      const picked = result.assets.map((asset) => ({
-        id: Date.now() + Math.random(),
-        uri: asset.uri,
-        height: asset.height,
-        width: asset.width,
-        fileName: asset.fileName ?? undefined,
-        mimeType: asset.mimeType ?? undefined,
-      }));
-      // On the phone first, so a failed upload loses nothing
-      await writeLocal([...(await readLocal()), ...picked]);
-      await uploadLocal(picked);
-    } catch (err) {
-      setError(err.message);
-    }
-  };
+      await dreamPhotos.add(
+        result.assets.map((asset) => ({
+          id: Date.now() + Math.random(),
+          uri: asset.uri,
+          height: asset.height,
+          width: asset.width,
+          fileName: asset.fileName ?? undefined,
+          mimeType: asset.mimeType ?? undefined,
+        })),
+      );
+    });
 
   /* ── One list of tiles: the shared board, then the phone's own ── */
 
@@ -206,8 +165,8 @@ export default function DreamBoard({ goals, onOpenProjects, onDragStateChange })
         key: photo._id,
         photo,
         index,
-        small: photosApi.sized(photo.url, 500),
-        large: photosApi.sized(photo.url, 1600),
+        small: dreamPhotos.sourceOf(photo, files, 500),
+        large: dreamPhotos.sourceOf(photo, files, 1600),
         ratio: photoRatio(photo),
       })),
       ...local.map((photo, index) => ({
@@ -219,7 +178,7 @@ export default function DreamBoard({ goals, onOpenProjects, onDragStateChange })
         ratio: photoRatio(photo),
       })),
     ],
-    [photos, local],
+    [photos, local, files],
   );
   const goalName = (id) => goals.find((g) => g._id === id)?.name;
   const nameOf = (tile) =>
@@ -264,22 +223,19 @@ export default function DreamBoard({ goals, onOpenProjects, onDragStateChange })
   };
 
   /** `to` is the place among its own: the shared board's, or the phone's. */
-  const move = (tile, to) => {
-    if (tile.photo) {
-      return change(() => photosApi.update(tile.photo._id, { priority: to }));
-    }
-    const next = [...localRef.current];
-    const [moved] = next.splice(tile.index, 1);
-    next.splice(to, 0, moved);
-    return change(() => writeLocal(next));
-  };
+  const move = (tile, to) =>
+    change(() =>
+      tile.photo
+        ? dreamPhotos.update(tile.photo, { priority: to })
+        : dreamPhotos.moveLocal(tile.local, to),
+    );
 
   const confirmRemove = async () => {
     const { tile } = removing;
     const failed = await change(() =>
       tile.photo
-        ? photosApi.remove(tile.photo._id)
-        : writeLocal(localRef.current.filter((p) => p.id !== tile.local.id)),
+        ? dreamPhotos.remove(tile.photo)
+        : dreamPhotos.removeLocal(tile.local),
     );
     if (failed) {
       setRemoving({ tile, error: failed });
@@ -365,15 +321,30 @@ export default function DreamBoard({ goals, onOpenProjects, onDragStateChange })
         </View>
       </BlockHead>
       {error ? (
-        <Banner tone="danger" icon="alert" onDismiss={() => setError(null)}>
+        <Banner
+          tone="danger"
+          icon="alert"
+          onDismiss={() => {
+            setError(null);
+            setDreamsFailed(null);
+            dreamPhotos.dismiss();
+          }}
+        >
           {`Action failed: ${error}`}
         </Banner>
       ) : null}
       {uploading > 0 ? (
         <Banner tone="info" icon="image">{`Adding ${plural(uploading, "picture")}…`}</Banner>
       ) : null}
+      {offline ? (
+        <Banner tone="info" icon="cloud-offline-outline" testID="dream-offline">
+          {tiles.length > 0
+            ? "Can't reach the board, so these are the pictures on this phone. Pull down to try again."
+            : "Can't reach the board. Pull down to try again."}
+        </Banner>
+      ) : null}
       {notice ? (
-        <Banner tone="info" icon="phone-portrait-outline" onDismiss={() => setNotice(null)}>
+        <Banner tone="info" icon="phone-portrait-outline" onDismiss={dreamPhotos.dismiss}>
           {notice}
         </Banner>
       ) : null}
@@ -384,8 +355,12 @@ export default function DreamBoard({ goals, onOpenProjects, onDragStateChange })
         <EmptyState
           compact
           icon="images-outline"
-          title="No pictures yet."
-          message="Add one of where a goal leads. It shows beside that goal, here and on the web."
+          title={board.known ? "No pictures yet." : "Your pictures aren't on this phone yet."}
+          message={
+            board.known
+              ? "Add one of where a goal leads. It shows beside that goal, here and on the web."
+              : "They are saved here the first time the board loads."
+          }
         />
       ) : (
         <>
@@ -420,13 +395,13 @@ export default function DreamBoard({ goals, onOpenProjects, onDragStateChange })
             {`${plural(local.length, "picture is", "pictures are")} only on this phone.`}
           </Text>
           <Note style={styles.localNote}>
-            Upload to see them on the web too, and to keep them if you change phones.
+            They upload when you refresh or open the app with a connection.
           </Note>
           <Button
             title={local.length === 1 ? "Upload it" : `Upload all ${local.length}`}
             icon="cloud-upload-outline"
             loading={uploading > 0}
-            onPress={() => uploadLocal(local)}
+            onPress={dreamPhotos.sync}
           />
         </Card>
       ) : null}
@@ -476,7 +451,7 @@ export default function DreamBoard({ goals, onOpenProjects, onDragStateChange })
                 accessibilityLabel={`Make ${dream.name} a project`}
                 style={styles.makeProject}
                 onPress={async () => {
-                  const failed = await change(async () => {
+                  const failed = await changeDreams(async () => {
                     await projectsApi.create({ name: dream.name });
                     await dreamsApi.remove(dream._id);
                   });
@@ -487,7 +462,9 @@ export default function DreamBoard({ goals, onOpenProjects, onDragStateChange })
           ))}
           {dreams.length === 0 ? (
             <Text style={styles.noDreams}>
-              Nothing waiting. Add one whenever it comes to you.
+              {dreamsFailed
+                ? "Couldn't load these. Pull down to try again."
+                : "Nothing waiting. Add one whenever it comes to you."}
             </Text>
           ) : null}
         </Card>
@@ -566,7 +543,7 @@ export default function DreamBoard({ goals, onOpenProjects, onDragStateChange })
                   disabled={uploading > 0}
                   onPress={() => {
                     closeViewer();
-                    uploadLocal([current.local]);
+                    dreamPhotos.sync();
                   }}
                 />
               )}
@@ -580,7 +557,7 @@ export default function DreamBoard({ goals, onOpenProjects, onDragStateChange })
             goals={goals}
             error={choosing.error}
             onConfirm={async (body) => {
-              const failed = await change(() => photosApi.update(choosing.photo._id, body));
+              const failed = await change(() => dreamPhotos.update(choosing.photo, body));
               setChoosing(failed ? { ...choosing, error: failed } : null);
             }}
             onCancel={() => setChoosing(null)}
@@ -608,7 +585,7 @@ export default function DreamBoard({ goals, onOpenProjects, onDragStateChange })
           confirmLabel={naming.dream ? "Save" : "Add"}
           error={naming.error}
           onConfirm={async (name) => {
-            const failed = await change(() =>
+            const failed = await changeDreams(() =>
               naming.dream
                 ? dreamsApi.update(naming.dream._id, { name })
                 : dreamsApi.create(name),
@@ -623,7 +600,7 @@ export default function DreamBoard({ goals, onOpenProjects, onDragStateChange })
         message={`Delete the dream "${deletingDream?.dream.name}"?`}
         error={deletingDream?.error}
         onConfirm={async () => {
-          const failed = await change(() => dreamsApi.remove(deletingDream.dream._id));
+          const failed = await changeDreams(() => dreamsApi.remove(deletingDream.dream._id));
           setDeletingDream(failed ? { ...deletingDream, error: failed } : null);
         }}
         onCancel={() => setDeletingDream(null)}
