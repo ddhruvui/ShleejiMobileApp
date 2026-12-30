@@ -13,6 +13,7 @@ import * as tasksApi from "../api/tasks";
 import * as headersApi from "../api/headers";
 import * as insightsApi from "../api/insights";
 import * as photosApi from "../api/photos";
+import * as dreamPhotos from "../state/dreamPhotos";
 
 // Every network-backed module the panel (and utils/goalSync) imports — no
 // test ever reaches the backend.
@@ -93,6 +94,7 @@ beforeEach(() => {
   goalsApi.create.mockResolvedValue({});
   goalsApi.update.mockResolvedValue({});
   goalsApi.remove.mockResolvedValue({});
+  dreamPhotos.restart();
   photosApi.getAll.mockResolvedValue([]);
   headersApi.getAll.mockResolvedValue([ONE_STEP]);
   headersApi.create.mockResolvedValue(ONE_STEP);

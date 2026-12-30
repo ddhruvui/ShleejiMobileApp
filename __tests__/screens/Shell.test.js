@@ -11,6 +11,7 @@ import * as countsApi from "../../api/counts";
 import * as goalsApi from "../../api/goals";
 import * as journalApi from "../../api/journal";
 import * as projectsApi from "../../api/projects";
+import * as dreamPhotos from "../../state/dreamPhotos";
 import { syncDailyReminders } from "../../utils/notifications";
 import { addDaysToDateKey, todayDateKey } from "../../utils/ecd";
 import { longDate } from "../../utils/planner";
@@ -39,6 +40,7 @@ jest.mock("../../api/vacations", () => ({
   getAll: jest.fn(() => Promise.resolve([])),
 }));
 jest.mock("../../api/oncall", () => ({ getAll: jest.fn(() => Promise.resolve([])) }));
+jest.mock("../../state/dreamPhotos", () => ({ sync: jest.fn(() => Promise.resolve()) }));
 jest.mock("../../api/restart", () => ({ getLatest: jest.fn(() => Promise.resolve(null)) }));
 jest.mock("../../utils/goalSync", () => ({
   ...jest.requireActual("../../utils/goalSync"),
@@ -526,7 +528,9 @@ describe("Tasks — vacations and reminders", () => {
     const vacationLoads = vacationsApi.getAll.mock.calls.length;
     const onCallLoads = onCallApi.getAll.mock.calls.length;
     const list = screen.UNSAFE_getAllByType(ScrollView).find((v) => v.props.refreshControl);
+    expect(dreamPhotos.sync).toHaveBeenCalledTimes(1); // at the start of the app
     await act(async () => list.props.refreshControl.props.onRefresh());
+    expect(dreamPhotos.sync).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(vacationsApi.getAll.mock.calls.length).toBe(vacationLoads + 1));
     expect(onCallApi.getAll.mock.calls.length).toBe(onCallLoads + 1);
   });

@@ -4,7 +4,6 @@ import AddButton from "./AddButton";
 import Mala from "./Mala";
 import * as goalsApi from "../api/goals";
 import * as headersApi from "../api/headers";
-import * as photosApi from "../api/photos";
 import * as projectsApi from "../api/projects";
 import * as tasksApi from "../api/tasks";
 import GoalModal from "./GoalModal";
@@ -32,6 +31,7 @@ import CollapseToggle, { previewNames } from "./CollapseToggle";
 import ReorderableList from "./ReorderableList";
 import DragGrip from "./DragGrip";
 import PhotoTile, { PHOTO_GAP, photoRatio } from "./PhotoTile";
+import * as dreamPhotos from "../state/dreamPhotos";
 import { masonry, targetPriority } from "../utils/reorder";
 import { averageLine, countsFor, isCountable, summarizeCounts } from "../utils/counts";
 import { todayDateKey } from "../utils/ecd";
@@ -90,7 +90,7 @@ export default function GoalsSection({
   /** Current/best streak of a started step, keyed by lower-cased step name. */
   const [streaks, setStreaks] = useState(null);
   // Context: a goal still works without its pictures or the shelf
-  const [photos, setPhotos] = useState([]);
+  const { photos, files } = dreamPhotos.useDreamPhotos();
   const [shelf, setShelf] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -143,7 +143,7 @@ export default function GoalsSection({
     loadGoals();
     loadStreaks();
     loadShelf().catch(() => {});
-    photosApi.getAll().then(setPhotos, () => {});
+    dreamPhotos.sync();
   }, [loadGoals, loadStreaks, loadShelf]);
 
   /** "Is the goal itself closer?": one answer a month, changeable. */
@@ -504,6 +504,7 @@ export default function GoalsSection({
             goal={goal}
             reorder={goalReorder}
             photos={photos.filter((p) => p.goalId === goal._id)}
+            photoFiles={files}
             week={weekLine(goal)}
             answer={
               goal.checkins?.find((c) => c.month === todayDateKey().slice(0, 7))?.answer
@@ -691,6 +692,7 @@ function GoalCard({
   goal,
   reorder,
   photos,
+  photoFiles,
   week,
   answer,
   onCheckin,
@@ -794,7 +796,7 @@ function GoalCard({
                   photoSlots[i].column === column ? (
                     <PhotoTile
                       key={photo._id}
-                      uri={photosApi.sized(photo.url, 500)}
+                      uri={dreamPhotos.sourceOf(photo, photoFiles, 500)}
                       ratio={photoRatio(photo)}
                       caption={photo.caption}
                       label={photo.caption || `A picture for ${goal.name}`}

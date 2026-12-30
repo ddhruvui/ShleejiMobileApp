@@ -294,9 +294,14 @@ nothing to change before a commit or a publish.
   its top left to drag it to another place, in either column, and a bin at its
   bottom right to delete it. Outside edit mode, tap one for the full screen:
   swipe or use the arrows at the sides to turn to another, choose the goal it
-  belongs to, and tap the picture (or go back) to close it. **Pictures that are not uploaded yet stay on the phone**,
-  are marked "Only on this phone", and upload when you ask; one leaves the
-  phone's own list only after its upload worked. Under it, your **affirmations**
+  belongs to, and tap the picture (or go back) to close it. **Every picture is also kept
+  on the phone**, so the board and full screen work without a network. The phone
+  and the board are synced when the app starts, when you pull to refresh and when
+  the page opens. **Pictures that are not uploaded yet stay on the phone**, marked
+  "Only on this phone", and are tried again at every sync (or at once with
+  "Upload"); one leaves the phone's own list only after its upload worked.
+  Choosing a goal for a shared picture, moving it or deleting it needs a
+  connection. Under it, your **affirmations**
   and **dreams to try**, which can become a project. The screen stays awake here.
 - **People: calls** — who to ring twice a month or monthly; check off who you've
   called and drag a grip to reorder within a section. The backend unchecks
@@ -443,6 +448,7 @@ Shleeji/
 ├── App.js                     # Safe area + Shell
 ├── pages.js                   # The pages and the views inside each (mirrors web src/pages.ts)
 ├── state/useAppData.js        # Shared data and every change to a todo task, with its syncs
+├── state/dreamPhotos.js       # Dream Board pictures: kept on the phone, synced with the board
 ├── theme/useTheme.js          # System, light or dark: the choice and where it is kept
 ├── theme/index.js             # Design tokens: light and dark colours, type ramp, spacing, radii, shadows, tab-bar clearance
 ├── screens/
@@ -483,7 +489,7 @@ Shleeji/
 │   ├── AddButton.js           # Shared icon-only "+" (right of the part it adds to)
 │   ├── HeaderModal.js  ConfirmModal.js  EcdPicker.js
 │   ├── PhotoTile.js           # One picture of the two-column grid (Dream Board, Goals)
-│   ├── DreamBoard.js          # Pictures (ImageKit, or still on the phone), affirmations, dreams to try
+│   ├── DreamBoard.js          # Pictures (shared, or still on the phone), affirmations, dreams to try
 │   ├── AffirmationsList.js    # Daily affirmations list (backend-synced)
 │   ├── AffirmationModal.js    # Add/edit (+ delete) affirmation sheet
 │   ├── CallModal.js           # Add/edit call modal (name + biweekly/monthly)
@@ -524,6 +530,7 @@ Shleeji/
     ├── sunrise.js             # where the sun and beads stand, the day's line, moments (mirrors web)
     ├── counts.js              # averages, totals, the words beside a habit (mirrors web)
     ├── patterns.js            # misses by weekday, the small change, smaller days (mirrors web)
+    ├── photoFiles.js          # the picture files in the app's documents
     ├── planner.js             # calendar, coming up, plan alerts, spreading (mirrors web)
     ├── lists.js               # put a list's items in the todo under its header
     ├── reorder.js             # drag-to-reorder arithmetic: done/undone bounds, drop index, row shifts (mirrors web utils/reorder.ts)
@@ -573,7 +580,7 @@ npm run test:watch   # re-run on save
 
 Tests use `jest-expo` and React Native Testing Library and live in
 `__tests__/`: the UI kit, the ECD/date helpers, the drag-to-reorder arithmetic (`reorder`) and list (`ReorderableList`, incl. drops after a reorder), the Today task filter (`today`), its progress and streak helpers (`progress`, `sunrise`), counts, patterns, the planner, reminders and their scheduling (`reminders`, `notifications`), the newer API modules (`api/board`, incl. the ImageKit upload), the restart line helpers and API (`restart`, `api/restart`), the habit-streak lookup (`goalSync`), the journal markers, date helpers and API modules (`journalMarkup`, `journal`, `api/journal`, and `api/tasks`' journal date on done), TaskCard, TodayList and the task forms (incl. Add task's AI box, `TaskSuggestBox`),
-the Dream Board, Counter, Reminders, Calls, the sunrise, beads, calendars and
+the Dream Board, its pictures on the phone and their sync (`state/dreamPhotos`), Counter, Reminders, Calls, the sunrise, beads, calendars and
 tab bar (`SkyAndBeads`), every other panel, the Journal, and the shell with its
 pages, Next bar, moments and dialogs (`screens/Shell`). All API modules are mocked per test file, so **tests never
 touch a backend**. They query by role and accessible label, the way a
@@ -619,8 +626,12 @@ Builds and OTA updates always use the production backend and data
   cron marks the event done when it deletes the finished todo task.
 - Affirmations and Calls need the `/affirmations` and `/calls` endpoints; each
   shows its own inline error until then, and the rest of the page keeps working.
-- Kept in AsyncStorage: pictures not uploaded yet (`dreamPhotos`), the last
-  reminder settings, the theme choice (`tah-theme`), and the old tap counter's
+- Dream Board pictures are kept as files in the app's documents
+  (`dream-photos/`, about 1600 px wide), which the system never clears;
+  uninstalling the app or clearing its data does. A picture taken off the board
+  is deleted from the phone at the next sync.
+- Kept in AsyncStorage: the Dream Board as last seen (`dreamBoard`), pictures
+  not uploaded yet (`dreamPhotos`), the last reminder settings, the theme choice (`tah-theme`), and the old tap counter's
   total until you save or drop it.
   Everything else lives in the backend and syncs with the web app.
 - **Keyboard on Android (edge-to-edge)**: the window isn't resized for the
@@ -640,6 +651,7 @@ Builds and OTA updates always use the production backend and data
   into its physical-keyboard toolbar until it restarts.
 - The Dream Board keeps the phone from auto-locking while it is open
   (`expo-keep-awake`); normal auto-lock resumes as soon as you leave it.
-- The redesign added no native modules (no new Expo packages), so it can ship as
-  an OTA update (`npm run publish`) — no new native build is needed.
+- The redesign added no native modules, and `expo-file-system` (the kept
+  pictures) already comes with `expo` itself, so both can ship as an OTA update
+  (`npm run publish`) — no new native build is needed.
   `@react-navigation/*` is no longer used and can go with the next native build.

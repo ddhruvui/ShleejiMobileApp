@@ -119,10 +119,27 @@ describe("photos", () => {
     ]);
   });
 
+  it("doesn't send the file again when only the board missed it", async () => {
+    const sent = { url: "https://ik.io/x/sea.jpg", fileId: "f1", width: 800, height: 600 };
+    apiFetch.mockResolvedValueOnce(AUTH).mockRejectedValueOnce(new Error("Network request failed"));
+    global.fetch.mockResolvedValue({ ok: true, json: async () => sent });
+    const onSent = jest.fn();
+    await expect(photos.upload({ uri: "file:///sea.jpg" }, { onSent })).rejects.toThrow("Network");
+    expect(onSent).toHaveBeenCalledWith(sent);
+
+    apiFetch.mockClear();
+    await photos.upload({ uri: "file:///sea.jpg", sent });
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(calls()).toEqual([["POST", "/photos", { ...sent, caption: "", goalId: null }]]);
+  });
+
   it("puts nothing on the board when the upload is refused", async () => {
     apiFetch.mockResolvedValueOnce(AUTH);
-    global.fetch.mockResolvedValue({ ok: false, json: async () => ({ message: "Too large" }) });
-    await expect(photos.upload({ uri: "file:///a.jpg" })).rejects.toThrow("Too large");
+    global.fetch.mockResolvedValue({ ok: false, status: 400, json: async () => ({ message: "Too large" }) });
+    await expect(photos.upload({ uri: "file:///a.jpg" })).rejects.toMatchObject({
+      message: "Too large",
+      status: 400,
+    });
     expect(calls()).toEqual([["GET", "/photos/upload-auth"]]);
   });
 
