@@ -39,6 +39,7 @@ const COUNTS = [
 
 const onSave = jest.fn(() => Promise.resolve(true));
 const onCountsChanged = jest.fn();
+const onDelete = jest.fn(() => Promise.resolve());
 const renderPanel = (props) =>
   render(
     <CounterPanel
@@ -46,6 +47,7 @@ const renderPanel = (props) =>
       habits={["Dhun"]}
       today={TODAY}
       onSave={onSave}
+      onDelete={onDelete}
       onCountsChanged={onCountsChanged}
       {...props}
     />,
@@ -59,7 +61,7 @@ beforeEach(async () => {
 describe("CounterPanel", () => {
   it("won't save a count for a day that hasn't come yet", async () => {
     renderPanel();
-    fireEvent.changeText(await screen.findByLabelText("Total that day"), "500");
+    fireEvent.changeText(await screen.findByLabelText("Add to count"), "500");
     fireEvent.press(screen.getByRole("button", { name: /^Day,/ }));
     fireEvent(screen.getByTestId("datetimepicker"), "onChange", { type: "set" }, new Date(2026, 11, 25));
     expect(screen.getByText("Pick today or an earlier day.")).toBeTruthy();
@@ -91,7 +93,7 @@ describe("CounterPanel", () => {
     expect(screen.queryByTestId("counter-trackpad")).toBeNull();
     const save = () => screen.getByRole("button", { name: "Save count" });
     expect(save()).toBeDisabled();
-    fireEvent.changeText(screen.getByLabelText("Total that day"), "1,200");
+    fireEvent.changeText(screen.getByLabelText("Add to count"), "1,200");
     fireEvent.press(save());
     await waitFor(() =>
       expect(onSave).toHaveBeenCalledWith({
@@ -102,22 +104,30 @@ describe("CounterPanel", () => {
       }),
     );
     // Saved: ready for the next one
-    await waitFor(() => expect(screen.getByLabelText("Total that day").props.value).toBe(""));
+    await waitFor(() => expect(screen.getByLabelText("Add to count").props.value).toBe(""));
 
     fireEvent.changeText(screen.getByLabelText("10-minute average"), "78x");
     expect(screen.getByText("Use whole numbers above zero.")).toBeTruthy();
     expect(save()).toBeDisabled();
   });
 
+  it("says what the day has so far, and that a new number is added", async () => {
+    renderPanel({
+      counts: [count("x", 2400, null, TODAY), count("y", 600, null, TODAY)],
+    });
+    expect(screen.getByText("3,000 so far that day. This is added to it.")).toBeTruthy();
+    await waitFor(() => expect(AsyncStorage.multiGet).toHaveBeenCalled());
+  });
+
   it("clears what was saved, not what was typed since", async () => {
     let finish;
     onSave.mockImplementationOnce(() => new Promise((r) => (finish = r)));
     renderPanel();
-    fireEvent.changeText(screen.getByLabelText("Total that day"), "1200");
+    fireEvent.changeText(screen.getByLabelText("Add to count"), "1200");
     fireEvent.press(screen.getByRole("button", { name: "Save count" }));
     fireEvent.changeText(screen.getByLabelText("10-minute average"), "785");
     await act(async () => finish(true));
-    expect(screen.getByLabelText("Total that day").props.value).toBe("");
+    expect(screen.getByLabelText("Add to count").props.value).toBe("");
     expect(screen.getByLabelText("10-minute average").props.value).toBe("785");
   });
 
@@ -133,12 +143,11 @@ describe("CounterPanel", () => {
   it("lists every count by its kind, newest first, and deletes one after asking", async () => {
     renderPanel();
     expect(screen.getByText("10-minute average, Thursday, December 10")).toBeTruthy();
-    expect(screen.getByText("Total, Monday, November 30")).toBeTruthy();
+    expect(screen.getByText("Added to count, Monday, November 30")).toBeTruthy();
     fireEvent.press(screen.getByRole("button", { name: "Delete 780 from Thursday, December 10" }));
-    expect(countsApi.remove).not.toHaveBeenCalled();
+    expect(onDelete).not.toHaveBeenCalled();
     fireEvent.press(await screen.findByRole("button", { name: "Delete" }));
-    await waitFor(() => expect(countsApi.remove).toHaveBeenCalledWith("a"));
-    expect(onCountsChanged).toHaveBeenCalledWith(COUNTS.slice(1));
+    await waitFor(() => expect(onDelete).toHaveBeenCalledWith(COUNTS[0]));
   });
 
   it("says how to start when there is nothing to count", async () => {
@@ -179,7 +188,14 @@ describe("CounterPanel", () => {
       await leaveOld();
       renderPanel({ counts: [count("t", 1000, null, TODAY)] });
       fireEvent.press(await screen.findByRole("button", { name: "Add to today's total" }));
-      await waitFor(() => expect(countsApi.update).toHaveBeenCalledWith("t", { count: 1469 }));
+      await waitFor(() => expect(countsApi.create).toHaveBeenCalledWith({
+          date: TODAY,
+          habitName: "Dhun",
+          count: 469,
+          minutes: null,
+        }),
+      );
+      expect(countsApi.update).not.toHaveBeenCalled();
     });
 
     it("is dropped only after asking", async () => {

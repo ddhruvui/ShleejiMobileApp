@@ -11,7 +11,7 @@ import * as projectsApi from "../api/projects";
 import * as restartApi from "../api/restart";
 import * as tasksApi from "../api/tasks";
 import * as vacationsApi from "../api/vacations";
-import { COUNT_MINUTES, countText, countsFor, totalOn, withCountText } from "../utils/counts";
+import { COUNT_MINUTES, afterCountDeleted, countText, countsFor, withCountText } from "../utils/counts";
 import { addDaysToDateKey, getEcdDateKey, todayDateKey } from "../utils/ecd";
 import {
   fetchOneStepStreaks,
@@ -596,12 +596,11 @@ export default function useAppData({ openView }) {
    */
   const writeHabitDetail = async (date, habitName, detail) => {
     const current = await journalApi.get(date);
+    const before = detailFor(current.habits, habitName);
+    const after = detail(before);
+    if (after === before) return;
     const saved = await journalApi.save(date, {
-      habits: withHabitDetail(
-        current.habits,
-        habitName,
-        detail(detailFor(current.habits, habitName)),
-      ),
+      habits: withHabitDetail(current.habits, habitName, after),
       base: { habits: current.habits },
     });
     if (date === todayDateKey()) setTodayPage(saved);
@@ -625,23 +624,27 @@ export default function useAppData({ openView }) {
   };
 
   /**
-   * Save a day's counts: one total and one ten-minute average per day (a new
-   * one replaces it). They show beside the habit in the Journal, and counting
-   * today's habit ticks it too. Resolves to whether it was saved.
+   * Save a day's counts. A total is always added to the day, as its own entry,
+   * so nothing saved earlier (here or on the web) is ever overwritten; the
+   * ten-minute average is one per day, and a new one replaces it. They show
+   * beside the habit in the Journal, and counting today's habit ticks it too.
+   * Resolves to whether the numbers were saved.
    */
   const saveCounts = async ({ habitName, date, total, inTen }) => {
+    let added = false;
     try {
-      if (total !== null) {
-        const before = totalOn(counts, habitName, date);
-        if (before) await countsApi.update(before._id, { count: total });
-        else await countsApi.create({ date, habitName, count: total, minutes: null });
-      }
       if (inTen !== null) {
         const before = countsFor(counts, habitName).find(
           (c) => c.date === date && c.source === "app",
         );
         if (before) await countsApi.update(before._id, { count: inTen });
         else await countsApi.create({ date, habitName, count: inTen, minutes: COUNT_MINUTES });
+      }
+      // Last, so a save that failed before it can be repeated without adding twice
+      if (total !== null) {
+        const made = await countsApi.create({ date, habitName, count: total, minutes: null });
+        added = true;
+        setCounts((prev) => [...prev, made]);
       }
       const all = await countsApi.getAll();
       setCounts(all);
@@ -666,9 +669,31 @@ export default function useAppData({ openView }) {
       setActionError(null);
       return true;
     } catch (err) {
+      if (!added) {
+        setActionError(err.message);
+        setDetailError(err.message);
+        return false;
+      }
+      // The number is in: the form must clear, or saving again adds it twice
+      setDetailTask(null);
+      setActionError(`your count was added, but not everything else: ${err.message}`);
+      return true;
+    }
+  };
+
+  /** Delete one count, and take it out of that day's Journal line. */
+  const deleteCount = async (count) => {
+    await countsApi.remove(count._id);
+    const left = counts.filter((c) => c._id !== count._id);
+    setCounts(left);
+    const { date, habitName } = count;
+    try {
+      await writeHabitDetail(date, habitName, (detail) =>
+        afterCountDeleted(detail, countText(left, habitName, date)),
+      );
+      setActionError(null);
+    } catch (err) {
       setActionError(err.message);
-      setDetailError(err.message);
-      return false;
     }
   };
 
@@ -803,6 +828,7 @@ export default function useAppData({ openView }) {
     shelveProject,
     saveHabitDetail,
     saveCounts,
+    deleteCount,
     keepEvening,
     tickNext,
     answerNext,

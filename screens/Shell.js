@@ -303,6 +303,7 @@ export default function Shell() {
               .filter((name) => isCountable(name, counts))}
             today={today}
             onSave={app.saveCounts}
+            onDelete={app.deleteCount}
             onCountsChanged={app.setCounts}
           />
         );

@@ -15,7 +15,6 @@ import {
   malaText,
   plotRange,
   summarizeCounts,
-  totalOn,
 } from "../utils/counts";
 import { longDate } from "../utils/planner";
 import { colors, spacing, type, themed } from "../theme";
@@ -56,7 +55,7 @@ async function loadOldTotal() {
  * A total left by the old tap counter is offered once, and only leaves the
  * phone's storage after it was saved or the user said to drop it.
  */
-export default function CounterPanel({ counts, habits, today, onSave, onCountsChanged }) {
+export default function CounterPanel({ counts, habits, today, onSave, onDelete, onCountsChanged }) {
   const [deleting, setDeleting] = useState(null);
   const [all, setAll] = useState(false);
   const [error, setError] = useState(null);
@@ -84,11 +83,7 @@ export default function CounterPanel({ counts, habits, today, onSave, onCountsCh
     setSaving(true);
     try {
       // Added to what the day already has, so neither number is lost
-      const before = totalOn(counts, habit, today);
-      if (before) await countsApi.update(before._id, { count: before.count + oldTotal });
-      else {
-        await countsApi.create({ date: today, habitName: habit, count: oldTotal, minutes: null });
-      }
+      await countsApi.create({ date: today, habitName: habit, count: oldTotal, minutes: null });
       await forgetOldTotal();
       onCountsChanged(await countsApi.getAll());
       setError(null);
@@ -101,8 +96,7 @@ export default function CounterPanel({ counts, habits, today, onSave, onCountsCh
 
   const handleDelete = async () => {
     try {
-      await countsApi.remove(deleting._id);
-      onCountsChanged(counts.filter((c) => c._id !== deleting._id));
+      await onDelete(deleting);
       setError(null);
       setDeleting(null);
     } catch (err) {
@@ -254,7 +248,7 @@ export default function CounterPanel({ counts, habits, today, onSave, onCountsCh
                 key={c._id}
                 first={i === 0}
                 name={countLabel(c)}
-                detail={`${c.minutes === null ? "Total" : `${c.minutes}-minute average`}, ${longDate(c.date)}`}
+                detail={`${c.minutes === null ? "Added to count" : `${c.minutes}-minute average`}, ${longDate(c.date)}`}
                 right={
                   <IconButton
                     icon="trash-outline"

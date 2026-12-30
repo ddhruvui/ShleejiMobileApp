@@ -6,8 +6,8 @@ import { COUNT_MINUTES, formatNumber, parseCount, totalOn } from "../utils/count
 import { colors, spacing, type, themed } from "../theme";
 
 /**
- * The day's two numbers for one habit, both optional and kept apart: the total
- * count, and the ten-minute average. Only the second one feeds the overall
+ * The day's two numbers for one habit, both optional and kept apart: a number to
+ * add to the day's count, and the ten-minute average. Only the second one feeds the overall
  * average. They are typed in, from the program that does the counting.
  * `pickDay` shows the day, so a count can be added later. `onSave(entry)`
  * resolves to whether it was saved. Mirrors web FE `CountForm`.
@@ -47,16 +47,16 @@ export default function CountForm({ habitName, counts, today, pickDay, onSave, o
         </Text>
       ) : null}
       <TextField
-        label="Total that day"
+        label="Add to count"
         value={total}
         onChangeText={setTotal}
         keyboardType="number-pad"
         style={styles.field}
       />
       <Text style={styles.hint}>
-        {already
-          ? `Saved as ${formatNumber(already.count)}. A new number replaces it.`
-          : "Everything you counted, however long it took."}
+        {already > 0
+          ? `${formatNumber(already)} so far that day. This is added to it.`
+          : "Save as often as you like. Every number is added to that day."}
       </Text>
       <TextField
         label={`${COUNT_MINUTES}-minute average`}

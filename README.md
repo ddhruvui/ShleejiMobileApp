@@ -280,8 +280,9 @@ nothing to change before a commit or a publish.
   project task is marked done and **retained in the project** as a
   completed step (its date is kept for the record)
 - **Counter** — for numbers another program counted; nothing is tapped or timed
-  here. A day takes two separate, optional numbers: the **total** you counted,
-  however long it took, and your **10-minute average**. Only the second goes
+  here. A day takes two separate, optional numbers: one to **add to the count**,
+  as often as you like, and your **10-minute average**. Every number is added to
+  that day, never put in place of an earlier one. Only the second goes
   into the overall average, so a long day never changes it, and days without a
   count never pull it down. Totals add up per month and for all time, shown as
   malas of 108 and the count left over ("68 malas, 56 counts"); the average

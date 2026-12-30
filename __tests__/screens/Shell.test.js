@@ -69,6 +69,7 @@ jest.mock("../../api/counts", () => ({
   getAll: jest.fn(() => Promise.resolve([])),
   create: jest.fn((body) => Promise.resolve({ _id: `c-${body.minutes}`, ...body })),
   update: jest.fn(),
+  remove: jest.fn(() => Promise.resolve({})),
 }));
 jest.mock("../../api/reminders", () => ({ get: jest.fn(() => Promise.reject(new Error("offline"))) }));
 jest.mock("../../api/journal", () => ({
@@ -1005,7 +1006,7 @@ describe("Moments", () => {
       Promise.all(countsApi.create.mock.results.map((r) => r.value)),
     );
     const sheet = within(await screen.findByTestId("count-sheet"));
-    fireEvent.changeText(sheet.getByLabelText(/total/i), "2,400");
+    fireEvent.changeText(sheet.getByLabelText("Add to count"), "2,400");
     fireEvent.changeText(sheet.getByLabelText(/10-minute average/i), "785");
     fireEvent.press(sheet.getByRole("button", { name: /^Save/ }));
     await waitFor(() => expect(countsApi.create).toHaveBeenCalledTimes(2));
@@ -1019,6 +1020,62 @@ describe("Moments", () => {
     expect(journalApi.save).toHaveBeenCalledWith(today, {
       habits: ["Dhun - 2,400 total · 785 in 10 min"],
       base: { habits: [] },
+    });
+  });
+
+  describe("adding to the count", () => {
+    const entry = { habitName: "Dhun", date: "2026-12-20", total: 600, inTen: null };
+    const first = { _id: "c1", ...entry, count: 2400, minutes: null, source: "app" };
+    const openCounter = async (saved) => {
+      countsApi.getAll.mockImplementation(() => Promise.resolve([...saved]));
+      countsApi.create.mockImplementation((body) => {
+        const made = { _id: `c${saved.length + 1}`, source: "app", ...body };
+        saved.push(made);
+        return Promise.resolve(made);
+      });
+      await renderToday();
+      tab("goals");
+      view("Counter");
+      await waitFor(() => expect(mockPageProps.Counter.counts).toHaveLength(saved.length));
+    };
+
+    it("adds every total of a day, never over an earlier one", async () => {
+      await openCounter([first]);
+      await act(async () => mockPageProps.Counter.onSave(entry));
+      await act(async () => mockPageProps.Counter.onSave({ ...entry, total: 100 }));
+      expect(countsApi.update).not.toHaveBeenCalled();
+      expect(mockPageProps.Counter.counts.map((c) => c.count)).toEqual([2400, 600, 100]);
+      expect(journalApi.save).toHaveBeenLastCalledWith(entry.date, {
+        habits: ["Dhun - 3,100 total"],
+        base: { habits: [] },
+      });
+    });
+
+    it("never asks for a number again once it was added", async () => {
+      await openCounter([first]);
+      journalApi.get.mockRejectedValueOnce(new Error("offline"));
+      let saved;
+      await act(async () => (saved = await mockPageProps.Counter.onSave(entry)));
+      expect(saved).toBe(true);
+      expect(screen.getByText(/your count was added, but not everything else: offline/)).toBeTruthy();
+
+      // Not added: the form keeps the number
+      countsApi.create.mockRejectedValueOnce(new Error("offline"));
+      await act(async () => (saved = await mockPageProps.Counter.onSave(entry)));
+      expect(saved).toBe(false);
+    });
+
+    it("takes a deleted count out of the Journal line", async () => {
+      const wrong = { ...first, _id: "c2", count: 1 };
+      await openCounter([first, wrong]);
+      journalApi.get.mockResolvedValueOnce({ habits: ["Dhun - 2,401 total"] });
+      await act(async () => mockPageProps.Counter.onDelete(wrong));
+      expect(countsApi.remove).toHaveBeenCalledWith("c2");
+      expect(mockPageProps.Counter.counts).toEqual([first]);
+      expect(journalApi.save).toHaveBeenLastCalledWith(entry.date, {
+        habits: ["Dhun - 2,400 total"],
+        base: { habits: ["Dhun - 2,401 total"] },
+      });
     });
   });
 });

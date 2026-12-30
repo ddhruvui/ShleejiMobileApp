@@ -1,7 +1,8 @@
 /**
  * Counts, typed in from the program that does the counting. Two numbers that
  * never mix:
- *  - the day's total, however long it took (`minutes: null`)
+ *  - the day's total, however long it took (`minutes: null`): every number
+ *    saved is added to it, as an entry of its own
  *  - how many fitted in ten minutes (`minutes: 10`), the only one averaged
  * Both are optional. A day without a count is unknown, never zero, so it can't
  * pull the average down.
@@ -63,9 +64,11 @@ export function parseCount(text) {
   return Number.isInteger(n) && n > 0 ? n : null;
 }
 
-/** The habit's total on one day, or undefined when it wasn't written down. */
+/** Everything added to the habit's count on one day; 0 when nothing was. */
 export const totalOn = (counts, habitName, date) =>
-  countsFor(counts, habitName, null).find((c) => c.date === date);
+  countsFor(counts, habitName, null)
+    .filter((c) => c.date === date)
+    .reduce((sum, c) => sum + c.count, 0);
 
 /** The beads of one mala. */
 export const BEADS_PER_MALA = 108;
@@ -91,7 +94,7 @@ export function countText(counts, habitName, date) {
   const total = totalOn(counts, habitName, date);
   const tens = countsFor(counts, habitName).filter((c) => c.date === date);
   return [
-    total && `${formatNumber(total.count)} total`,
+    total > 0 && `${formatNumber(total)} total`,
     tens.length > 0 &&
       `${tens.map((c) => formatNumber(c.count)).join(" and ")} in ${COUNT_MINUTES} min`,
   ]
@@ -111,4 +114,14 @@ export function withCountText(detail, text, saved) {
     return !part.split(",").every((n) => saved.includes(Number(n.trim())));
   });
   return [...kept, text].filter(Boolean).join(" · ");
+}
+
+/**
+ * The same line after one of the day's counts was deleted. A line this page
+ * never wrote counts on stays as the user left it.
+ */
+export function afterCountDeleted(detail, text) {
+  return withCountText(detail, "", []) === detail
+    ? detail
+    : withCountText(detail, text, []);
 }
