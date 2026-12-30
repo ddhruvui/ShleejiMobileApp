@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { Image, StyleSheet, View, Text, Pressable } from "react-native";
+import { StyleSheet, View, Text, Pressable } from "react-native";
 import AddButton from "./AddButton";
 import Mala from "./Mala";
 import * as goalsApi from "../api/goals";
@@ -31,7 +31,8 @@ import { colors, radii, spacing, type, themed } from "../theme";
 import CollapseToggle, { previewNames } from "./CollapseToggle";
 import ReorderableList from "./ReorderableList";
 import DragGrip from "./DragGrip";
-import { targetPriority } from "../utils/reorder";
+import PhotoTile, { PHOTO_GAP, photoRatio } from "./PhotoTile";
+import { masonry, targetPriority } from "../utils/reorder";
 import { averageLine, countsFor, isCountable, summarizeCounts } from "../utils/counts";
 import { todayDateKey } from "../utils/ecd";
 import { shortDate } from "../utils/planner";
@@ -69,7 +70,7 @@ function sortSteps(steps) {
 
 /**
  * Goals (mirrors web FE `GoalsPanel`): why the daily habits are done. Each
- * goal shows its Dream Board picture, how its habits went this week, a mala of
+ * goal shows its Dream Board pictures, how its habits went this week, a mala of
  * every day ever kept per habit, and asks once a month whether the goal itself
  * is closer. Finished projects stand on the shelf below.
  *
@@ -88,7 +89,7 @@ export default function GoalsSection({
   const [goals, setGoals] = useState([]);
   /** Current/best streak of a started step, keyed by lower-cased step name. */
   const [streaks, setStreaks] = useState(null);
-  // Context: a goal still works without its picture or the shelf
+  // Context: a goal still works without its pictures or the shelf
   const [photos, setPhotos] = useState([]);
   const [shelf, setShelf] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -502,7 +503,7 @@ export default function GoalsSection({
             key={goal._id}
             goal={goal}
             reorder={goalReorder}
-            photo={photos.find((p) => p.goalId === goal._id)}
+            photos={photos.filter((p) => p.goalId === goal._id)}
             week={weekLine(goal)}
             answer={
               goal.checkins?.find((c) => c.month === todayDateKey().slice(0, 7))?.answer
@@ -689,7 +690,7 @@ export default function GoalsSection({
 function GoalCard({
   goal,
   reorder,
-  photo,
+  photos,
   week,
   answer,
   onCheckin,
@@ -700,6 +701,7 @@ function GoalCard({
   const [menuOpen, setMenuOpen] = useState(false);
   // Collapsed hides the steps (the progress stays) — every goal starts open
   const [open, setOpen] = useState(true);
+  const photoSlots = masonry(photos.map(photoRatio));
   const total = goal.steps.length;
   // Anything non-pending counts (covers legacy statuses from old data)
   const underProgressCount = goal.steps.filter(
@@ -784,12 +786,24 @@ function GoalCard({
           </View>
         )}
 
-        {open && photo ? (
-          <Image
-            source={{ uri: photosApi.sized(photo.url, 1000) }}
-            accessibilityLabel={photo.caption || `A picture for ${goal.name}`}
-            style={styles.photo}
-          />
+        {open && photos.length > 0 ? (
+          <View style={styles.photos} testID={`goal-${goal._id}-photos`}>
+            {[0, 1].map((column) => (
+              <View key={column} style={styles.photoColumn}>
+                {photos.map((photo, i) =>
+                  photoSlots[i].column === column ? (
+                    <PhotoTile
+                      key={photo._id}
+                      uri={photosApi.sized(photo.url, 500)}
+                      ratio={photoRatio(photo)}
+                      caption={photo.caption}
+                      label={photo.caption || `A picture for ${goal.name}`}
+                    />
+                  ) : null,
+                )}
+              </View>
+            ))}
+          </View>
         ) : null}
         {open && week ? <Text style={styles.week}>{week}</Text> : null}
         {open ? children : null}
@@ -1010,12 +1024,16 @@ const styles = themed(() => StyleSheet.create({
     alignItems: "center",
     gap: spacing.xs,
   },
-  photo: {
-    height: 160,
+  // The Dream Board's two columns, inside the card
+  photos: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: PHOTO_GAP,
     marginHorizontal: spacing.lg,
-    marginBottom: spacing.md,
-    borderRadius: radii.md,
-    backgroundColor: colors.surfaceMuted,
+    marginBottom: spacing.xs,
+  },
+  photoColumn: {
+    flex: 1,
   },
   week: {
     ...type.callout,

@@ -632,6 +632,8 @@ describe("Tasks — drag to reorder", () => {
     const grip = screen.getByTestId("grip-t2");
     fireEvent(grip, "responderGrant", touch(100, 100, 1));
     expect(mainScroll().props.scrollEnabled).toBe(false); // the page holds still
+    // …and a drag down from the top never pulls to refresh (Android)
+    expect(mainScroll().props.refreshControl.props.enabled).toBe(false);
     fireEvent(grip, "responderMove", touch(40, 100, 2));
     fireEvent(grip, "responderRelease", touch(40, 40, 3));
 

@@ -1,6 +1,8 @@
 import {
   clampMove,
   dropIndex,
+  masonry,
+  masonryAfterMove,
   moveBounds,
   rowPitch,
   rowShift,
@@ -124,5 +126,24 @@ describe("targetPriority", () => {
   it("is the priority of the task now at the drop index", () => {
     expect(targetPriority([0, 1, 2, 3], 3)).toBe(3);
     expect(targetPriority([4, 5, 6], 0)).toBe(4);
+  });
+});
+
+describe("masonry", () => {
+  it("puts each item under the shorter column, by the heights on screen", () => {
+    expect(masonry([200, 100, 100, 50], [230, 100, 120, 50])).toEqual([
+      { column: 0, top: 0 },
+      { column: 1, top: 0 },
+      { column: 1, top: 100 },
+      { column: 0, top: 230 },
+    ]);
+  });
+
+  it("lays the items out again as if one had moved, listed in their old order", () => {
+    expect(masonryAfterMove([200, 100, 100], [200, 100, 100], 1, 0)).toEqual([
+      { column: 1, top: 0 },
+      { column: 0, top: 0 },
+      { column: 0, top: 100 },
+    ]);
   });
 });

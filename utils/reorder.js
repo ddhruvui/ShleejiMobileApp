@@ -77,3 +77,37 @@ export function rowShift(i, from, to, draggedHeight) {
 export function targetPriority(priorities, to) {
   return priorities[to];
 }
+
+/* ── Two columns of pictures ──
+   Each item goes under the shorter column, so moving one can send others
+   across. A drag therefore lays the whole grid out again for every place the
+   item could land, and picks the one nearest the finger. */
+
+/**
+ * Where each item sits: its column (0 or 1) and its top. The column is chosen
+ * by `sizes` (known before anything is drawn), the top adds up the `heights`
+ * measured on screen.
+ */
+export function masonry(sizes, heights = sizes) {
+  const filled = [0, 0];
+  const tops = [0, 0];
+  return sizes.map((size, i) => {
+    const column = filled[0] <= filled[1] ? 0 : 1;
+    const top = tops[column];
+    filled[column] += size;
+    tops[column] += heights[i];
+    return { column, top };
+  });
+}
+
+/** `masonry` once item `from` has moved to `to`; slots stay in the old order. */
+export function masonryAfterMove(sizes, heights, from, to) {
+  const order = sizes.map((_, i) => i);
+  order.splice(to, 0, order.splice(from, 1)[0]);
+  const laid = masonry(order.map((i) => sizes[i]), order.map((i) => heights[i]));
+  const slots = [];
+  order.forEach((i, at) => {
+    slots[i] = laid[at];
+  });
+  return slots;
+}

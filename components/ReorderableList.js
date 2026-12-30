@@ -1,6 +1,15 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, PanResponder, StyleSheet, View } from "react-native";
-import { clampMove, dropIndex, moveBounds, rowPitch, rowShift, travel } from "../utils/reorder";
+import {
+  clampMove,
+  dropIndex,
+  masonry,
+  masonryAfterMove,
+  moveBounds,
+  rowPitch,
+  rowShift,
+  travel,
+} from "../utils/reorder";
 import { shadows } from "../theme";
 
 /**
@@ -24,6 +33,12 @@ import { shadows } from "../theme";
  * style the row being dragged. `gripLabel(item)` names the grip for screen
  * readers ("Reorder <label>" by default). Used for a header's tasks and for
  * the headers themselves.
+ *
+ * `columns` lays the items out in two columns, each under the shorter one
+ * (the Dream Board's pictures): `{ width, gap, sizeOf }`, where `width` is one
+ * column's and `sizeOf(item)` an item's height before it is drawn. The dragged
+ * item then follows the finger both ways, and the others move to where they
+ * will sit once it is dropped.
  */
 const noGroup = () => 0;
 
@@ -35,6 +50,7 @@ export default function ReorderableList({
   gripLabel,
   onMove,
   onDragStateChange,
+  columns,
   children,
 }) {
   const ids = items.map(getId);
@@ -46,7 +62,7 @@ export default function ReorderableList({
   // reliably re-fired when a row only *moves* (react-native-web reports size
   // changes only), so a stored `y` goes stale after the first reorder.
   const heights = useRef({});
-  const offsets = useRef(new Map()); // id → Animated.Value (translateY)
+  const offsets = useRef(new Map()); // id → Animated.ValueXY
   const responders = useRef([]); // index → PanResponder, created once
   const session = useRef(null);
   const saving = useRef(false);
@@ -55,25 +71,32 @@ export default function ReorderableList({
   // Handlers outlive renders (a PanResponder keeps its gesture state), so they
   // read the current list through this ref.
   const latest = useRef(null);
-  latest.current = { ids, groups, items, orderKey, onMove, onDragStateChange, getLabel };
+  latest.current = { ids, groups, items, orderKey, onMove, onDragStateChange, getLabel, columns };
 
   const offsetFor = (id) => {
-    if (!offsets.current.has(id)) offsets.current.set(id, new Animated.Value(0));
+    if (!offsets.current.has(id)) offsets.current.set(id, new Animated.ValueXY({ x: 0, y: 0 }));
     return offsets.current.get(id);
   };
+
+  // In columns the offsets stay on the JS side: the native driver keeps its own
+  // copy, and puts it back when an item is mounted afresh in the other column.
+  const useNativeDriver = !columns;
+
+  const glide = (id, toValue, duration) =>
+    Animated.timing(offsetFor(id), { toValue, duration, useNativeDriver }).start();
 
   const resetOffsets = (animated) => {
     for (const value of offsets.current.values()) {
       value.stopAnimation();
       if (animated) {
         Animated.spring(value, {
-          toValue: 0,
+          toValue: { x: 0, y: 0 },
           speed: 24,
           bounciness: 0,
-          useNativeDriver: true,
+          useNativeDriver,
         }).start();
       } else {
-        value.setValue(0);
+        value.setValue({ x: 0, y: 0 });
       }
     }
   };
@@ -98,9 +121,34 @@ export default function ReorderableList({
 
   const begin = (index) => {
     if (session.current) return; // one drag at a time
-    const { ids: list } = latest.current;
+    const { ids: list, items: all, groups: groupList, columns: grid } = latest.current;
     const sizes = list.map((id) => heights.current[id]);
     if (sizes.some((h) => h == null)) return; // not laid out yet
+    if (grid) {
+      const estimates = all.map(grid.sizeOf);
+      const home = masonry(estimates, sizes);
+      const [lo, hi] = moveBounds(groupList, index);
+      // For each place it may land: how far every item is from home
+      const landings = [];
+      for (let to = lo; to <= hi; to++) {
+        landings.push({
+          to,
+          shifts: masonryAfterMove(estimates, sizes, index, to).map((slot, i) => ({
+            x: (slot.column - home[i].column) * (grid.width + grid.gap),
+            y: slot.top - home[i].top,
+          })),
+        });
+      }
+      session.current = {
+        from: index,
+        to: index,
+        landings,
+        landing: landings[index - lo],
+      };
+      setActiveId(list[index]);
+      latest.current.onDragStateChange?.(true);
+      return;
+    }
     // Rows are stacked edge to edge in render order (each wrapper holds its
     // card's margin), so each top is the sum of the heights above it.
     let top = 0;
@@ -114,16 +162,34 @@ export default function ReorderableList({
     latest.current.onDragStateChange?.(true);
   };
 
-  const drag = (dy) => {
+  const dragInColumns = (s, dx, dy) => {
+    const { ids: list } = latest.current;
+    offsetFor(list[s.from]).setValue({ x: dx, y: dy });
+    const distance = ({ shifts }) =>
+      Math.hypot(shifts[s.from].x - dx, shifts[s.from].y - dy);
+    const nearest = s.landings.reduce((a, b) => (distance(b) < distance(a) ? b : a));
+    if (nearest === s.landing) return;
+    s.landing = nearest;
+    s.to = nearest.to;
+    list.forEach((id, i) => {
+      if (i !== s.from) glide(id, nearest.shifts[i], 160);
+    });
+  };
+
+  const drag = (dx, dy) => {
     const s = session.current;
     if (!s) return;
+    if (s.landings) {
+      dragInColumns(s, dx, dy);
+      return;
+    }
     const { ids: list, groups: groupList } = latest.current;
     const { rows, from } = s;
     const [lo, hi] = moveBounds(groupList, from);
     const min = rows[lo].top - rows[from].top;
     const max = rows[hi].top + rows[hi].height - (rows[from].top + rows[from].height);
     const clamped = Math.max(min, Math.min(max, dy));
-    offsetFor(list[from]).setValue(clamped);
+    offsetFor(list[from]).setValue({ x: 0, y: clamped });
 
     const to = dropIndex(rows, groupList, from, clamped);
     if (to === s.to) return;
@@ -133,11 +199,7 @@ export default function ReorderableList({
       const shift = rowShift(i, from, to, rowPitch(rows, from));
       if (shift === s.shifts[i]) return;
       s.shifts[i] = shift;
-      Animated.timing(offsetFor(id), {
-        toValue: shift,
-        duration: 160,
-        useNativeDriver: true,
-      }).start();
+      glide(id, { x: 0, y: shift }, 160);
     });
   };
 
@@ -153,11 +215,11 @@ export default function ReorderableList({
     }
     // Settle the dragged row into its slot and hold it there until the save
     // and refetch re-render the list.
-    Animated.timing(offsetFor(latest.current.ids[s.from]), {
-      toValue: travel(s.rows, s.from, s.to),
-      duration: 120,
-      useNativeDriver: true,
-    }).start();
+    glide(
+      latest.current.ids[s.from],
+      s.landings ? s.landing.shifts[s.from] : { x: 0, y: travel(s.rows, s.from, s.to) },
+      120,
+    );
     commitMove(s.from, s.to);
   };
 
@@ -169,7 +231,7 @@ export default function ReorderableList({
         // Keep the gesture once it started: the ScrollView must not steal it.
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: () => begin(index),
-        onPanResponderMove: (_, g) => drag(g.dy),
+        onPanResponderMove: (_, g) => drag(g.dx, g.dy),
         onPanResponderRelease: () => end(true),
         onPanResponderTerminate: () => end(false),
       });
@@ -193,8 +255,8 @@ export default function ReorderableList({
     const label = getLabel(items[index]);
     const [lo, hi] = moveBounds(groups, index);
     const actions = [
-      ...(index > lo ? [{ name: "moveUp", label: "Move up" }] : []),
-      ...(index < hi ? [{ name: "moveDown", label: "Move down" }] : []),
+      ...(index > lo ? [{ name: "moveUp", label: columns ? "Move earlier" : "Move up" }] : []),
+      ...(index < hi ? [{ name: "moveDown", label: columns ? "Move later" : "Move down" }] : []),
     ];
     return {
       lifted: activeId === ids[index],
@@ -203,7 +265,7 @@ export default function ReorderableList({
         accessible: true,
         accessibilityRole: "button",
         accessibilityLabel: gripLabel ? gripLabel(items[index]) : `Reorder ${label}`,
-        accessibilityHint: "Drag up or down to move it.",
+        accessibilityHint: columns ? "Drag to move it." : "Drag up or down to move it.",
         accessibilityActions: actions,
         onAccessibilityAction: (e) => {
           if (e.nativeEvent.actionName === "moveUp") stepMove(index, -1);
@@ -213,26 +275,39 @@ export default function ReorderableList({
     };
   };
 
+  const renderItem = (item, index) => {
+    const id = ids[index];
+    return (
+      <Animated.View
+        key={id}
+        testID={`reorder-row-${id}`}
+        onLayout={(e) => {
+          heights.current[id] = e.nativeEvent.layout.height;
+        }}
+        style={[
+          { transform: offsetFor(id).getTranslateTransform() },
+          activeId === id && styles.lifted,
+        ]}
+      >
+        {children(item, index, handleFor(index))}
+      </Animated.View>
+    );
+  };
+
+  if (!columns) return <View>{items.map(renderItem)}</View>;
+
+  const slots = masonry(items.map(columns.sizeOf));
   return (
-    <View>
-      {items.map((item, index) => {
-        const id = ids[index];
-        return (
-          <Animated.View
-            key={id}
-            testID={`reorder-row-${id}`}
-            onLayout={(e) => {
-              heights.current[id] = e.nativeEvent.layout.height;
-            }}
-            style={[
-              { transform: [{ translateY: offsetFor(id) }] },
-              activeId === id && styles.lifted,
-            ]}
-          >
-            {children(item, index, handleFor(index))}
-          </Animated.View>
-        );
-      })}
+    <View style={[styles.columns, { gap: columns.gap }]}>
+      {[0, 1].map((column) => (
+        <View
+          key={column}
+          // The dragged item's column goes over the other one
+          style={[styles.column, slots[ids.indexOf(activeId)]?.column === column && styles.above]}
+        >
+          {items.map((item, i) => (slots[i].column === column ? renderItem(item, i) : null))}
+        </View>
+      ))}
     </View>
   );
 }
@@ -242,5 +317,15 @@ const styles = StyleSheet.create({
   lifted: {
     zIndex: 2,
     ...shadows.raised,
+  },
+  columns: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+  },
+  column: {
+    flex: 1,
+  },
+  above: {
+    zIndex: 1,
   },
 });

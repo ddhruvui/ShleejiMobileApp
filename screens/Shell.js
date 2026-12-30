@@ -286,7 +286,13 @@ export default function Shell() {
           />
         );
       case "dreams":
-        return <DreamBoard goals={goals} onOpenProjects={() => openView("projects")} />;
+        return (
+          <DreamBoard
+            goals={goals}
+            onOpenProjects={() => openView("projects")}
+            onDragStateChange={setDragging}
+          />
+        );
       case "counter":
         return (
           <CounterPanel

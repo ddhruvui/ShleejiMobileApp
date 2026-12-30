@@ -12,6 +12,7 @@ import * as goalsApi from "../api/goals";
 import * as tasksApi from "../api/tasks";
 import * as headersApi from "../api/headers";
 import * as insightsApi from "../api/insights";
+import * as photosApi from "../api/photos";
 
 // Every network-backed module the panel (and utils/goalSync) imports — no
 // test ever reaches the backend.
@@ -37,6 +38,10 @@ jest.mock("../api/insights", () => ({
   getStats: jest.fn(),
   getLatest: jest.fn(),
   generate: jest.fn(),
+}));
+jest.mock("../api/photos", () => ({
+  getAll: jest.fn(),
+  sized: (url, width) => `${url}?w=${width}`,
 }));
 
 const HEALTH = {
@@ -88,6 +93,7 @@ beforeEach(() => {
   goalsApi.create.mockResolvedValue({});
   goalsApi.update.mockResolvedValue({});
   goalsApi.remove.mockResolvedValue({});
+  photosApi.getAll.mockResolvedValue([]);
   headersApi.getAll.mockResolvedValue([ONE_STEP]);
   headersApi.create.mockResolvedValue(ONE_STEP);
   tasksApi.getAll.mockResolvedValue([
@@ -187,6 +193,21 @@ describe("GoalsSection — rendering", () => {
     expect(screen.getByLabelText(`Add step to ${HEALTH.name}`)).toBeTruthy();
     expect(screen.getByLabelText(`More actions for ${HEALTH.name}`)).toBeTruthy();
     expect(screen.getByLabelText("More actions for Walk 10k steps")).toBeTruthy();
+  });
+});
+
+describe("GoalsSection — pictures", () => {
+  it("shows every picture of a goal, on its own card only", async () => {
+    photosApi.getAll.mockResolvedValue([
+      { _id: "p1", url: "https://ik.io/sea.jpg", caption: "The sea", goalId: "g1" },
+      { _id: "p2", url: "https://ik.io/hut.jpg", caption: "", goalId: null },
+      { _id: "p3", url: "https://ik.io/run.jpg", caption: "", goalId: "g1" },
+    ]);
+    renderPanel();
+    const grid = await screen.findByTestId("goal-g1-photos");
+    expect(within(grid).getByText("The sea")).toBeTruthy();
+    expect(within(grid).getByLabelText(`A picture for ${HEALTH.name}`)).toBeTruthy();
+    expect(screen.queryAllByTestId(/^goal-.*-photos$/)).toHaveLength(1);
   });
 });
 

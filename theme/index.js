@@ -38,7 +38,6 @@ const LIGHT = {
   dangerBorder: "#EFC2B6",
   dangerText: "#A02F1A",
   dangerPressed: "#862513",
-  dangerOnDark: "#FF6B6B",
   onTone: "#FFFFFF", // on a strong success, warning, info or danger
 
   warning: "#B86A00",
